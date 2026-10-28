@@ -25,16 +25,8 @@
     }
 
     /**
-     * 获取指定尺寸的 gather 映射表（带 LFU-Aging 缓存）
-     *
-     * 混淆/解混淆统一改写为 gather 形式：dst[j] = src[gather[j]]
-     * 生成时直接遍历曲线（j = curve[i]）一步写出两张表：
-     * - encrypt：gatherEncrypt[curve[i]] = curve[(i - offset + total) % total]
-     * - decrypt：gatherDecrypt[curve[i]] = curve[(i + offset) % total]
-     *
-     * 与 scatter 形式 dst[to[i]] = src[from[i]] 完全等价，但跨线程只需传输一张表，
-     * 且目标写入变为顺序访问。
-     *
+     * 获取指定尺寸的 gather 映射表（LFU-Aging 缓存）
+     * 映射形式：dst[j] = src[gather[j]]，encrypt / decrypt 各一张表
      * @param {number} width
      * @param {number} height
      * @returns {{gatherEncrypt: Uint32Array, gatherDecrypt: Uint32Array}}
@@ -59,11 +51,8 @@
             gatherEncrypt = new Uint32Array(total),
             gatherDecrypt = new Uint32Array(total);
 
-        // 直接由曲线生成两张 gather 表，省去逆曲线中间数组与一次完整遍历：
-        // 对曲线位置 i，令 j = curve[i]，则
-        //   gatherDecrypt[j] = curve[(i + offset) % total]
-        //   gatherEncrypt[j] = curve[(i - offset + total) % total]
-        // offset 取值范围为 [0, total]，因此单次加减即可完成取模
+        // 由曲线位置 i 直接生成两张表：j = curve[i]
+        // decrypt 取 curve[i+offset]，encrypt 取 curve[i-offset]；单次加减即可取模
         for (let i = 0; i < total; i++) {
             const j = curve[i];
             let kDec = i + offset;

@@ -82,7 +82,7 @@
 
         /**
          * 提交像素映射任务到空闲 Worker，无空闲时排队
-         * @param {{srcBuffer: ArrayBuffer, gather: Uint32Array, totalPixels: number}} task - gather 映射表由主线程按操作方向选择
+         * @param {{srcBuffer: ArrayBuffer, gather: Uint32Array, totalPixels: number}} task
          * @returns {Promise<ArrayBuffer>} dstBuffer
          */
         process(task) {
@@ -249,7 +249,7 @@
             const newImageData = new ImageData(canvas.width, canvas.height);
             const dstU32 = new Uint32Array(newImageData.data.buffer);
 
-            // gather 形式：dst[j] = src[gather[j]]，与 scatter 映射完全等价
+            // gather 映射：dst[j] = src[gather[j]]
             for (let j = 0; j < totalPixels; j++) {
                 dstU32[j] = srcU32[gather[j]];
             }
@@ -266,7 +266,7 @@
             imageData.processed = true;
             imageData.size = newBlob.size;
 
-            // 复用当前 canvas 生成缩略图，避免对刚编码的整图再次解码
+            // 复用 canvas 生成缩略图，避免二次解码
             await updateThumbnail(imageData.id, newBlob, canvas);
             updateImageInfo(imageData.id);
         } finally {
@@ -302,7 +302,7 @@
             const srcBuffer = imgData.data.buffer.slice(imgData.data.byteOffset, imgData.data.byteOffset + imgData.data.byteLength);
 
             // --- 阶段 2：像素映射（Worker 池）---
-            // 只传当前方向的一张 gather 表，避免每张图克隆 410 MB 的 curve + shiftedCurve
+            // 只传当前方向的一张 gather 表，避免重复克隆索引数据
             const { gatherEncrypt, gatherDecrypt } = getCachedCurve(canvas.width, canvas.height);
             const dstBuffer = await pool.process({
                 srcBuffer: srcBuffer,
@@ -326,7 +326,7 @@
             imageData.processed = true;
             imageData.size = newBlob.size;
 
-            // 复用当前 canvas 生成缩略图，避免对刚编码的整图再次解码
+            // 复用 canvas 生成缩略图，避免二次解码
             await updateThumbnail(imageData.id, newBlob, canvas);
             updateImageInfo(imageData.id);
         } finally {

@@ -126,7 +126,7 @@
     /**
      * 将已解码源按目标尺寸绘制到缩略图 canvas
      * @param {HTMLCanvasElement} canvas
-     * @param {ImageBitmap|HTMLCanvasElement} bitmap - 已解码的 ImageBitmap 或池化 Canvas
+     * @param {ImageBitmap|HTMLCanvasElement} bitmap - 已解码源
      * @param {number} drawWidth
      * @param {number} drawHeight
      */
@@ -140,7 +140,7 @@
 
     /**
      * 将已解码源缩放后编码为缩略图 Blob
-     * @param {ImageBitmap|HTMLCanvasElement} bitmap - 已解码的 ImageBitmap 或池化 Canvas
+     * @param {ImageBitmap|HTMLCanvasElement} bitmap - 已解码源
      * @param {number} maxWidth
      * @param {number} maxHeight
      * @returns {Promise<Blob>}
@@ -177,10 +177,8 @@
     /**
      * 更新缩略图显示
      * @param {string} imageId - 图片 ID
-     * @param {Blob} blob - 图片 Blob 对象（未提供 source 时用于解码）
-     * @param {ImageBitmap|HTMLCanvasElement} [source] - 可复用的已解码源，传入时跳过整图二次解码
-     *
-     * 使用 ImageBitmap 或调用方已有的 canvas 将内容绘制到缩略图 canvas
+     * @param {Blob} blob - 未提供 source 时用于解码
+     * @param {ImageBitmap|HTMLCanvasElement} [source] - 可复用的已解码源
      */
     async function updateThumbnail(imageId, blob, source) {
         let bitmap = source || null;
@@ -212,7 +210,7 @@
         } catch (e) {
             logWarn(t('log.category.image'), t('log.msg.thumbUpdateFailed', { msg: e.message || e }));
         } finally {
-            // 仅关闭本函数自己创建的 ImageBitmap，调用方传入的源由调用方管理
+            // 只关闭自己创建的 ImageBitmap
             if (ownsBitmap) bitmap?.close();
         }
     }
