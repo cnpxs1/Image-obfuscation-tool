@@ -8,6 +8,8 @@
     // Worker 常驻曲线的整池内存预算：4K 曲线 33 MB × 7 个 Worker 会到 231 MB，
     // 超出则改为逐张传递；1080p 约 8 MB，可以常驻。
     const CURVE_CACHE_BUDGET_BYTES = 96 * 1024 * 1024;
+    // 复用缓冲的上限（只保留一块）：超过此值不再缓存，避免大图长期占住内存
+    const MAX_SPARE_BYTES = 256 * 1024 * 1024;
 
     /** 像素置换 Worker 内联代码（Blob URL 方式创建，沿用 canvasToBmpAsync 的模式） */
     const PIXEL_WORKER_CODE = `
@@ -25,9 +27,13 @@
             var srcBuffer = data.srcBuffer;
             var totalPixels = data.totalPixels;
             var encrypt = data.encrypt;
+            var needBytes = totalPixels * 4;
+
+            // 复用主线程上一轮归还的输出缓冲：省掉每次 205 MB 的分配与缺页
+            var recycle = data.recycleBuffer;
+            var dstBuffer = (recycle && recycle.byteLength === needBytes) ? recycle : new ArrayBuffer(needBytes);
 
             var srcU32 = new Uint32Array(srcBuffer);
-            var dstBuffer = new ArrayBuffer(totalPixels * 4);
             var dstU32 = new Uint32Array(dstBuffer);
 
             // 按曲线序推进；拆分循环只为去掉每轮的取模分支
@@ -85,7 +91,27 @@
             this._blobUrl = null;  // 所有 Worker 共享的 Blob URL
             this.workers = [];     // { worker, busy, curveKey }
             this.queue = [];       // { task, resolve, reject }
+            this._spare = null;    // 上一轮归还的输出缓冲（{ bytes, buffer }），仅保留一块
             this._init();
+        }
+
+        /** 取出可复用的输出缓冲（尺寸不符或无备用时返回 null） */
+        _takeSpare(bytes) {
+            const spare = this._spare;
+            if (spare && spare.bytes === bytes) {
+                this._spare = null;
+                return spare.buffer;
+            }
+            return null;
+        }
+
+        /**
+         * 归还输出缓冲供下一轮复用（调用方必须保证不再读写该 buffer）。
+         * 只保留一块且限制上限，避免大图占住过多内存。
+         */
+        recycle(buffer) {
+            if (!buffer || buffer.byteLength > MAX_SPARE_BYTES) return;
+            this._spare = { bytes: buffer.byteLength, buffer: buffer };
         }
 
         _init() {
@@ -163,10 +189,18 @@
                 message.offset = task.offset;
             }
 
+            // 复用上一轮归还的输出缓冲；一并 transfer 给 Worker
+            const transfer = [task.srcBuffer];
+            const recycle = this._takeSpare(task.totalPixels * 4);
+            if (recycle) {
+                message.recycleBuffer = recycle;
+                transfer.push(recycle);
+            }
+
             // srcBuffer 用 Transferable 传递，Worker 获取所有权
             // 包裹 try/catch：若 Worker 在排队期间被意外终止，postMessage 可能同步抛异常
             try {
-                entry.worker.postMessage(message, [task.srcBuffer]);
+                entry.worker.postMessage(message, transfer);
                 if (needCurve) entry.curveKey = task.key;
             } catch (e) {
                 entry.worker.terminate();
@@ -231,6 +265,7 @@
             }
             this.workers = [];
             this.queue = [];
+            this._spare = null;
         }
     }
 
@@ -368,6 +403,10 @@
             ctx.putImageData(newImageData, 0, 0);
 
             const newBlob = await canvasToBlobPromise(canvas, 'image/png');
+            // 编码完成后画布内容已固化，dstBuffer 不再被读写，可归还给池复用到下一轮。
+            // 必须放在 putImageData 之后且等编码完成：并发批量时若提前归还，
+            // 下一任务可能在本任务画布完成快照前覆写该缓冲。
+            pool.recycle(dstBuffer);
             await storage.set('current_' + imageData.id, newBlob);
 
             imageData.scrambleLevel = (imageData.scrambleLevel || 0) + (operation === 'encrypt' ? 1 : -1);
