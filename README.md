@@ -104,7 +104,7 @@ pnpm preview        # 预览 dist/static 多文件产物
 - 构建会剔除自有 HTML/JS/CSS 的注释与多余空白（HTML 由 html-minifier-terser 处理，JS/CSS 由 esbuild 压缩）；第三方库的 `/*! ... */` 版权注释会保留，多文件产物仍附带 `assets/*/LICENSE`。
 - 分步构建：`pnpm build:static`、`pnpm build:single`、`pnpm zip`；`build:single` 会自动先执行 `build:static`，确保内联的是最新产物。
 - GitHub Actions（`.github/workflows/ci.yml`）在 push 到 `main`/`dev` 或 PR 时仅构建多文件静态站点，并将 `dist/static` 上传为 `static-web` artifact；不构建单文件与压缩包。
-- push 到 `main`/`dev` 时，workflow 还会把多文件产物镜像到仓库根 `dist/` 并自动提交推送；自动提交带有跳过 CI 的标记，避免循环触发。
+- push 到 `main`/`dev` 时，workflow 还会把多文件产物镜像到仓库 `docs/` 并自动提交推送；自动提交带有跳过 CI 的标记，避免循环触发。
 
 ---
 
@@ -120,12 +120,12 @@ pnpm preview        # 预览 dist/static 多文件产物
 2. 执行 `pnpm dev`，访问 Vite 输出的地址（默认 `http://localhost:5173`）
 
 ### 三、无 Node 环境预览
-无 Node 环境时可直接使用仓库根 `dist/`（CI 自动更新的多文件站点）或发布包中的 `dist/static/`、`dist/single/` 产物。若已获得包含 `assets/` 的源码包（或已在其他环境中执行过 `pnpm sync-assets`），也可使用 `python server.py` 或 `python -m http.server 8080` 启动静态服务器；`server.py` 仍保留 gzip 与 no-cache 支持。
+无 Node 环境时可直接使用仓库 `docs/`（CI 自动更新的多文件站点）或发布包中的 `dist/static/`、`dist/single/` 产物。若已获得包含 `assets/` 的源码包（或已在其他环境中执行过 `pnpm sync-assets`），也可使用 `python server.py` 或 `python -m http.server 8080` 启动静态服务器；`server.py` 仍保留 gzip 与 no-cache 支持。
 
 ### 四、在线预览（GitHub Pages）
 直接访问在线地址：<https://cnpxs1.github.io/Image-obfuscation-tool/>
 
-该站点由 CI 自动更新的仓库根 `dist/` 部署；`dist/static/` 与 `dist/single/` 是本地构建输出。源码根目录的 `assets/` 由 pnpm 生成且不入库，直接以源码根目录部署将缺少第三方库降级副本。
+该站点由 CI 自动更新的仓库 `docs/` 部署（GitHub Pages 发布源需设为 `docs/`）；本地 `dist/` 下的产物不入库。源码根目录的 `assets/` 由 pnpm 生成且不入库，直接以源码根目录部署将缺少第三方库降级副本。
 
 **温馨提示**：工具不兼容 IE 等老旧浏览器；处理 4K 及以上超大分辨率图片时，处理速度受设备 CPU/内存性能影响，请耐心等待运算完成。
 
@@ -193,11 +193,12 @@ Image-obfuscation-tool/
 │   ├── build-entry.js    # Vite 构建占位入口
 │   ├── build-single.mjs  # 生成完全自包含的单文件 HTML
 │   └── zip-static.mjs    # 调用 7-Zip 打包静态站点 zip 与 7z
-├── dist/                 # 构建产物（不入库；static/ 与 single/ 本地生成，根目录由 CI 更新）
+├── dist/                 # 本地构建产物（不入库）
 │   ├── static/           # 多文件静态站点
 │   ├── single/           # index.html
 │   ├── image-obfuscation-tool-static.zip   # 静态站点压缩包（兼容性优先）
 │   └── image-obfuscation-tool-static.7z    # 静态站点压缩包（体积优先）
+├── docs/                 # 由 CI 从 dist/static 镜像，GitHub Pages 发布源（入库）
 ├── server.py             # 无构建预览用的 gzip 静态服务器
 ├── sw.js                 # Service Worker，PWA 离线缓存
 ├── manifest.json         # PWA 应用清单
