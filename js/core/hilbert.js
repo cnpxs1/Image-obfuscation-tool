@@ -15,13 +15,17 @@
     // 希尔伯特曲线缓存 — LFU-Aging 策略（新条目以平均频率起步 + 周期性老化）
     const curveCache = new Map();
     const MAX_CACHE_SIZE = 20;
+    // 曲线按像素数占用内存（每条 = 4 字节/像素）。单条 51 MP 曲线就有 205 MB，
+    // 只按条数限制会让缓存无上限增长（20 条大图可达 4 GB），因此再加一道字节预算。
+    const MAX_CACHE_BYTES = 256 * 1024 * 1024;
+    let curveCacheBytes = 0;
     let accessCounter = 0, cacheHits = 0, cacheMisses = 0, cacheEvictions = 0;
 
     function logCacheStats() {
         const q = cacheHits + cacheMisses, s = curveCache.size;
         if (!q) return;
         const f = [...curveCache.values()].map(e => e.frequency);
-        logLog(t('log.msg.curveCacheStats', { hitRate: (cacheHits/q*100).toFixed(1), hits: cacheHits, q: q, size: s, max: MAX_CACHE_SIZE, minF: s?Math.min(...f):0, maxF: s?Math.max(...f):0, evictions: cacheEvictions, access: accessCounter }));
+        logLog(t('log.msg.curveCacheStats', { hitRate: (cacheHits/q*100).toFixed(1), hits: cacheHits, q: q, size: s, max: MAX_CACHE_SIZE + '条/' + (MAX_CACHE_BYTES / 1048576) + 'MB', minF: s?Math.min(...f):0, maxF: s?Math.max(...f):0, evictions: cacheEvictions, access: accessCounter }));
     }
 
     /**
@@ -54,20 +58,27 @@
             // 黄金比例偏移，范围 [0, total]，单次加减即可取模
             offset = Math.round((Math.sqrt(5) - 1) / 2 * total);
 
-        if (curveCache.size >= MAX_CACHE_SIZE) {
+        // 淘汰：同时受条数与字节预算约束，但至少保留一条
+        // （否则超预算的巨图会每次都被淘汰、每次重新生成）
+        const newBytes = curve.byteLength;
+        while (curveCache.size > 0 &&
+               (curveCache.size >= MAX_CACHE_SIZE || curveCacheBytes + newBytes > MAX_CACHE_BYTES)) {
             let m = Infinity, o = Infinity, v = null;
             for (const [k, e] of curveCache) {
                 e.frequency >>= 1;  // 老化
                 if (e.frequency < m || (e.frequency === m && e.lastAccess < o))
                     { m = e.frequency; o = e.lastAccess; v = k; }
             }
-            v !== null && curveCache.delete(v);
+            if (v === null) break;
+            curveCacheBytes -= curveCache.get(v).data.curve.byteLength;
+            curveCache.delete(v);
             cacheEvictions++;
         }
         let s = 0;
         for (const e of curveCache.values()) s += e.frequency;
         const n = curveCache.size;
         curveCache.set(key, { data: { curve, offset }, frequency: n ? Math.max(1, Math.ceil(s / n)) : 1, lastAccess: accessCounter });
+        curveCacheBytes += newBytes;
         if (shouldLog) logCacheStats();
         return { curve, offset };
     }
