@@ -5,20 +5,48 @@
 
     // ---- Worker 池并发处理 ----
 
-    /** 像素映射 Worker 内联代码（Blob URL 方式创建，沿用 canvasToBmpAsync 的模式） */
+    // Worker 常驻曲线的整池内存预算：4K 曲线 33 MB × 7 个 Worker 会到 231 MB，
+    // 超出则改为逐张传递；1080p 约 8 MB，可以常驻。
+    const CURVE_CACHE_BUDGET_BYTES = 96 * 1024 * 1024;
+
+    /** 像素置换 Worker 内联代码（Blob URL 方式创建，沿用 canvasToBmpAsync 的模式） */
     const PIXEL_WORKER_CODE = `
+        // 曲线按尺寸缓存，同一尺寸只克隆一次
+        var curve = null;
+        var offset = 0;
+
         self.onmessage = function(e) {
-            var srcBuffer = e.data.srcBuffer;
-            var gather = e.data.gather;
-            var totalPixels = e.data.totalPixels;
+            var data = e.data;
+            if (data.curve) {
+                curve = data.curve;
+                offset = data.offset;
+            }
+
+            var srcBuffer = data.srcBuffer;
+            var totalPixels = data.totalPixels;
+            var encrypt = data.encrypt;
 
             var srcU32 = new Uint32Array(srcBuffer);
             var dstBuffer = new ArrayBuffer(totalPixels * 4);
             var dstU32 = new Uint32Array(dstBuffer);
 
-            // gather 形式：目标顺序写、源随机读；映射方向由主线程选择后传入
-            for (var j = 0; j < totalPixels; j++) {
-                dstU32[j] = srcU32[gather[j]];
+            // 按曲线序推进；拆分循环只为去掉每轮的取模分支
+            var i;
+            if (encrypt) {
+                for (i = 0; i < offset; i++) {
+                    dstU32[curve[i]] = srcU32[curve[i - offset + totalPixels]];
+                }
+                for (; i < totalPixels; i++) {
+                    dstU32[curve[i]] = srcU32[curve[i - offset]];
+                }
+            } else {
+                var tail = totalPixels - offset;
+                for (i = 0; i < tail; i++) {
+                    dstU32[curve[i]] = srcU32[curve[i + offset]];
+                }
+                for (; i < totalPixels; i++) {
+                    dstU32[curve[i]] = srcU32[curve[i + offset - totalPixels]];
+                }
             }
 
             // Transferable 回传 dstBuffer，零拷贝
@@ -55,7 +83,7 @@
         constructor(size) {
             this.size = size;
             this._blobUrl = null;  // 所有 Worker 共享的 Blob URL
-            this.workers = [];     // { worker, busy }
+            this.workers = [];     // { worker, busy, curveKey }
             this.queue = [];       // { task, resolve, reject }
             this._init();
         }
@@ -67,7 +95,7 @@
             for (let i = 0; i < this.size; i++) {
                 try {
                     const worker = new Worker(this._blobUrl);
-                    this.workers.push({ worker: worker, busy: false });
+                    this.workers.push({ worker: worker, busy: false, curveKey: null });
                 } catch (e) {
                     // file:// 下 Chrome 拒绝 Worker，标记失败并清理
                     this._failed = true;
@@ -82,7 +110,7 @@
 
         /**
          * 提交像素映射任务到空闲 Worker，无空闲时排队
-         * @param {{srcBuffer: ArrayBuffer, gather: Uint32Array, totalPixels: number}} task
+         * @param {{srcBuffer: ArrayBuffer, curve: Uint32Array, offset: number, key: string, encrypt: boolean, totalPixels: number}} task - 曲线、偏移与方向由主线程传入
          * @returns {Promise<ArrayBuffer>} dstBuffer
          */
         process(task) {
@@ -121,10 +149,25 @@
                 self._processQueue();
             };
 
+            // 曲线仅在尺寸变化时发送；超出内存预算的大图逐张发送
+            const cacheable = task.curve.byteLength * this.size <= CURVE_CACHE_BUDGET_BYTES;
+            const needCurve = !cacheable || entry.curveKey !== task.key;
+            const message = {
+                srcBuffer: task.srcBuffer,
+                totalPixels: task.totalPixels,
+                encrypt: task.encrypt,
+                key: task.key
+            };
+            if (needCurve) {
+                message.curve = task.curve;
+                message.offset = task.offset;
+            }
+
             // srcBuffer 用 Transferable 传递，Worker 获取所有权
             // 包裹 try/catch：若 Worker 在排队期间被意外终止，postMessage 可能同步抛异常
             try {
-                entry.worker.postMessage(task, [task.srcBuffer]);
+                entry.worker.postMessage(message, [task.srcBuffer]);
+                if (needCurve) entry.curveKey = task.key;
             } catch (e) {
                 entry.worker.terminate();
                 entry.busy = false;
@@ -171,7 +214,7 @@
             if (this._failed || !this._blobUrl) return;
             try {
                 const worker = new Worker(this._blobUrl);
-                this.workers.push({ worker: worker, busy: false });
+                this.workers.push({ worker: worker, busy: false, curveKey: null });
             } catch (_) {
                 // 重建失败（如 file:// 限制），不改变池状态
             }
@@ -242,17 +285,14 @@
             // 获取像素数据
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const totalPixels = canvas.width * canvas.height;
-            const { gatherEncrypt, gatherDecrypt } = getCachedCurve(canvas.width, canvas.height);
-            const gather = operation === 'encrypt' ? gatherEncrypt : gatherDecrypt;
+            const { curve, offset } = getCachedCurve(canvas.width, canvas.height);
 
             const srcU32 = new Uint32Array(imgData.data.buffer, imgData.data.byteOffset, totalPixels);
             const newImageData = new ImageData(canvas.width, canvas.height);
             const dstU32 = new Uint32Array(newImageData.data.buffer);
 
-            // gather 映射：dst[j] = src[gather[j]]
-            for (let j = 0; j < totalPixels; j++) {
-                dstU32[j] = srcU32[gather[j]];
-            }
+            // 按曲线序推进，与 Worker 内实现完全一致
+            permutePixelsByCurve(srcU32, dstU32, curve, offset, operation === 'encrypt');
 
             ctx.putImageData(newImageData, 0, 0);
 
@@ -278,7 +318,7 @@
     /**
      * 并发单张图片处理（Worker 池版本）
      * 阶段 1（主线程）：storage.get → createImageBitmap → getImageData → 提取 srcBuffer
-     * 阶段 2（Worker）：像素映射循环 dst[j] = src[gather[j]]
+     * 阶段 2（Worker）：按曲线序置换 dst[curve[i]] = src[curve[i ± offset]]
      * 阶段 3（主线程）：new ImageData → putImageData → encode PNG → storage.set → updateThumbnail
      * @param {Object} imageData - 图片数据对象
      * @param {string} operation - 操作类型：'encrypt'|'decrypt'|'restore'
@@ -301,12 +341,15 @@
             // 注意：必须考虑 byteOffset，getImageData 的 ArrayBuffer 可能并非从偏移 0 开始
             const srcBuffer = imgData.data.buffer.slice(imgData.data.byteOffset, imgData.data.byteOffset + imgData.data.byteLength);
 
-            // --- 阶段 2：像素映射（Worker 池）---
-            // 只传当前方向的一张 gather 表，避免重复克隆索引数据
-            const { gatherEncrypt, gatherDecrypt } = getCachedCurve(canvas.width, canvas.height);
+            // --- 阶段 2：像素置换（Worker 池）---
+            // 曲线按尺寸复用，偏移与方向随任务传入
+            const { curve, offset } = getCachedCurve(canvas.width, canvas.height);
             const dstBuffer = await pool.process({
                 srcBuffer: srcBuffer,
-                gather: operation === 'encrypt' ? gatherEncrypt : gatherDecrypt,
+                curve: curve,
+                offset: offset,
+                key: canvas.width + 'x' + canvas.height,
+                encrypt: operation === 'encrypt',
                 totalPixels: totalPixels
             });
 
