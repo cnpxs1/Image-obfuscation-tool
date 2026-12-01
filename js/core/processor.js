@@ -337,9 +337,15 @@
             const ctx = drawBitmapToCanvas(canvas, bitmap, { willReadFrequently: true });
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const totalPixels = canvas.width * canvas.height;
-            // 分离 ArrayBuffer（getImageData 返回的 buffer 可能与 Canvas 共享，不能直接 Transfer）
-            // 注意：必须考虑 byteOffset，getImageData 的 ArrayBuffer 可能并非从偏移 0 开始
-            const srcBuffer = imgData.data.buffer.slice(imgData.data.byteOffset, imgData.data.byteOffset + imgData.data.byteLength);
+            // 直接把 ImageData 的 ArrayBuffer 交给 Worker（Transferable 零拷贝）。
+            // getImageData 返回的 ImageData 独占其 buffer，画布不会共享同一块内存，
+            // 且置换完成后不再使用 imgData（写回走的是 Worker 返回的 dstBuffer），
+            // 因此无需复制；51 MP 图可省下一次 205 MB 拷贝（约 48 ms）。
+            // 仅当 buffer 不是从偏移 0 开始时退回复制（规范未保证，实测 Chrome 恒为 0）。
+            const buf = imgData.data.buffer;
+            const srcBuffer = (imgData.data.byteOffset === 0 && imgData.data.byteLength === buf.byteLength)
+                ? buf
+                : buf.slice(imgData.data.byteOffset, imgData.data.byteOffset + imgData.data.byteLength);
 
             // --- 阶段 2：像素置换（Worker 池）---
             // 曲线按尺寸复用，偏移与方向随任务传入
