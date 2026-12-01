@@ -83,7 +83,7 @@ Image-obfuscation-tool 是一款**纯前端运行**的图像工具，依托**希
 ```bash
 pnpm install        # 安装 Vite、Viewer.js、fflate、iro.js 等依赖
 pnpm dev            # 启动 Vite 开发服务器（默认 http://localhost:5173）
-pnpm build          # 生成多文件站点、单文件 HTML，并调用 7-Zip 打包 zip
+pnpm build          # 生成多文件站点、单文件 HTML，并调用 7-Zip 打包静态站点 zip 与 7z
 pnpm preview        # 预览 dist/static 多文件产物
 ```
 
@@ -93,16 +93,17 @@ pnpm preview        # 预览 dist/static 多文件产物
 | --- | --- |
 | `dist/static/` | 多文件静态站点，可直接部署到任意静态服务器 |
 | `dist/single/index.html` | 完全自包含的单文件 HTML（第三方库与图标均已内联） |
-| `dist/single/index.zip` | 单文件 HTML 经 7-Zip 最高压缩等级（`-mx=9`）打包的压缩包 |
+| `dist/image-obfuscation-tool-static.zip` | `dist/static` 经 7-Zip 打包的 zip（`-mx=9`，deflate，兼容性最好） |
+| `dist/image-obfuscation-tool-static.7z` | `dist/static` 经 7-Zip 打包的 7z（`-mx=9`，LZMA2，体积更小） |
 
 `dist/static/` 与 `dist/single/` 是本地构建输出；`dist/` 根下的其他文件由 CI 自动更新。`pnpm dev` 只启动源码开发服务器，不会写入 `dist/static/`。
 
 - `assets/` 下的第三方库副本由 `pnpm sync-assets` 从 `node_modules` 生成，已加入 `.gitignore`；`pnpm dev` / `pnpm build` 会自动执行同步。
-- 单文件打包依赖本机 7-Zip，脚本会自动探测常见安装路径，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe` 路径。
+- 静态站点打包依赖本机 7-Zip，脚本会自动探测常见安装路径，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe` 路径。
 - 单文件 HTML 保持 CDN 优先加载，CDN 失败时使用内联的 Viewer.js / fflate / iro.js 降级。
 - 构建会剔除自有 HTML/JS/CSS 的注释与多余空白（HTML 由 html-minifier-terser 处理，JS/CSS 由 esbuild 压缩）；第三方库的 `/*! ... */` 版权注释会保留，多文件产物仍附带 `assets/*/LICENSE`。
 - 分步构建：`pnpm build:static`、`pnpm build:single`、`pnpm zip`；`build:single` 会自动先执行 `build:static`，确保内联的是最新产物。
-- GitHub Actions（`.github/workflows/ci.yml`）在 push 到 `main`/`dev` 或 PR 时仅构建多文件静态站点，并将 `dist/static` 上传为 `static-web` artifact；不构建单文件与 zip。
+- GitHub Actions（`.github/workflows/ci.yml`）在 push 到 `main`/`dev` 或 PR 时仅构建多文件静态站点，并将 `dist/static` 上传为 `static-web` artifact；不构建单文件与压缩包。
 - push 到 `main`/`dev` 时，workflow 还会把多文件产物镜像到仓库根 `dist/` 并自动提交推送；自动提交带有跳过 CI 的标记，避免循环触发。
 
 ---
@@ -112,7 +113,7 @@ pnpm preview        # 预览 dist/static 多文件产物
 ### 一、使用构建产物（推荐）
 1. 安装依赖并构建：`pnpm install && pnpm build`
 2. 多文件部署：将 `dist/static/` 上传到任意静态服务器
-3. 单文件使用：直接打开 `dist/single/index.html`，或分发 `dist/single/index.zip`
+3. 静态站点分发：`dist/image-obfuscation-tool-static.zip` / `.7z` 解压即为站点根目录；单文件使用直接打开 `dist/single/index.html`
 
 ### 二、本地开发
 1. 执行 `pnpm install`
@@ -191,10 +192,12 @@ Image-obfuscation-tool/
 │   ├── sync-assets.mjs   # 从 node_modules 同步第三方库到 assets/
 │   ├── build-entry.js    # Vite 构建占位入口
 │   ├── build-single.mjs  # 生成完全自包含的单文件 HTML
-│   └── zip-single.mjs    # 调用 7-Zip 打包单文件 zip
+│   └── zip-static.mjs    # 调用 7-Zip 打包静态站点 zip 与 7z
 ├── dist/                 # 构建产物（不入库；static/ 与 single/ 本地生成，根目录由 CI 更新）
 │   ├── static/           # 多文件静态站点
-│   └── single/           # index.html + index.zip
+│   ├── single/           # index.html
+│   ├── image-obfuscation-tool-static.zip   # 静态站点压缩包（兼容性优先）
+│   └── image-obfuscation-tool-static.7z    # 静态站点压缩包（体积优先）
 ├── server.py             # 无构建预览用的 gzip 静态服务器
 ├── sw.js                 # Service Worker，PWA 离线缓存
 ├── manifest.json         # PWA 应用清单
