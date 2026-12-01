@@ -302,6 +302,28 @@
     }
 
     /**
+     * 处理完成后的统一收尾：写入当前 Blob → 更新元数据 → 刷新缩略图与信息展示
+     * 串行降级路径与 Worker 并发路径共用，避免两处元数据记账逻辑漂移
+     * @param {Object} imageData - 图片数据对象
+     * @param {HTMLCanvasElement} canvas - 已写入处理后像素的画布，用于生成缩略图（避免二次解码）
+     * @param {Blob} newBlob - 已编码的 PNG
+     * @param {string} operation - 'encrypt' | 'decrypt'
+     */
+    async function commitProcessedResult(imageData, canvas, newBlob, operation) {
+        await storage.set(`current_${imageData.id}`, newBlob);
+
+        // 仅在存储成功后更新元数据，避免写入失败时级别与实际 Blob 错位
+        imageData.scrambleLevel = (imageData.scrambleLevel || 0) + (operation === 'encrypt' ? 1 : -1);
+        imageData.format = 'PNG';
+        imageData.processed = true;
+        imageData.size = newBlob.size;
+
+        // 复用 canvas 生成缩略图，避免二次解码
+        await updateThumbnail(imageData.id, newBlob, canvas);
+        updateImageInfo(imageData.id);
+    }
+
+    /**
      * 处理单张图片（串行版本，Worker 不可用时降级使用）
      */
     async function processSingleImage(imageData, operation) {
@@ -333,17 +355,7 @@
 
             // 生成新 Blob (PNG 格式存储)
             const newBlob = await canvasToBlobPromise(canvas, 'image/png');
-            await storage.set(`current_${imageData.id}`, newBlob);
-
-            // 仅在存储成功后更新元数据，避免写入失败时级别与实际 Blob 错位
-            imageData.scrambleLevel = (imageData.scrambleLevel || 0) + (operation === 'encrypt' ? 1 : -1);
-            imageData.format = 'PNG';
-            imageData.processed = true;
-            imageData.size = newBlob.size;
-
-            // 复用 canvas 生成缩略图，避免二次解码
-            await updateThumbnail(imageData.id, newBlob, canvas);
-            updateImageInfo(imageData.id);
+            await commitProcessedResult(imageData, canvas, newBlob, operation);
         } finally {
             if (bitmap) bitmap.close();
             releaseCanvasToPool(canvas);
@@ -407,16 +419,7 @@
             // 必须放在 putImageData 之后且等编码完成：并发批量时若提前归还，
             // 下一任务可能在本任务画布完成快照前覆写该缓冲。
             pool.recycle(dstBuffer);
-            await storage.set('current_' + imageData.id, newBlob);
-
-            imageData.scrambleLevel = (imageData.scrambleLevel || 0) + (operation === 'encrypt' ? 1 : -1);
-            imageData.format = 'PNG';
-            imageData.processed = true;
-            imageData.size = newBlob.size;
-
-            // 复用 canvas 生成缩略图，避免二次解码
-            await updateThumbnail(imageData.id, newBlob, canvas);
-            updateImageInfo(imageData.id);
+            await commitProcessedResult(imageData, canvas, newBlob, operation);
         } finally {
             if (bitmap) bitmap.close();
             releaseCanvasToPool(canvas);
