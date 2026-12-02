@@ -112,11 +112,14 @@
      * @returns {{width: number, height: number}}
      */
     function getThumbnailSize(container, imgWidth, imgHeight) {
-        // getBoundingClientRect 比 clientWidth/clientHeight 更可靠，会触发布局重算
-        const rect = container.getBoundingClientRect();
-        const maxWidth = rect.width || 250;
-        const maxHeight = rect.height || 150;
-        const scale = Math.min(maxWidth / imgWidth, maxHeight / imgHeight, 1);
+        // 尺寸由 updateThumbnail 统一测量并缓存，这里直接复用，避免每张图再强制回流一次
+        let metrics = thumbnailMetrics;
+        if (!metrics) {
+            const rect = container.getBoundingClientRect();
+            metrics = { width: rect.width || 250, height: rect.height || 150, dpr: window.devicePixelRatio || 1 };
+            if (rect.width > 0 && rect.height > 0) thumbnailMetrics = metrics;
+        }
+        const scale = Math.min(metrics.width / imgWidth, metrics.height / imgHeight, 1);
         return {
             width: Math.round(imgWidth * scale),
             height: Math.round(imgHeight * scale)
@@ -174,6 +177,16 @@
             : ['image/jpeg', 0.9];
     }
 
+    // 缩略图容器尺寸缓存：批量处理时每个图像都量一次 getBoundingClientRect 会强制回流，
+    // 同一窗口尺寸下网格单元格尺寸一致，量一次即可；resize 与切换视图时失效
+    let thumbnailMetrics = null;
+
+    function invalidateThumbnailMetrics() {
+        thumbnailMetrics = null;
+    }
+
+    window.addEventListener('resize', invalidateThumbnailMetrics);
+
     /**
      * 更新缩略图显示
      * @param {string} imageId - 图片 ID
@@ -190,9 +203,15 @@
             const dpr = window.devicePixelRatio || 1;
             const item = getImageItemEl(imageId);
             const container = item?.querySelector('.thumbnail-container');
-            const rect = container?.getBoundingClientRect();
-            const maxWidth = (rect?.width || 250) * dpr;
-            const maxHeight = (rect?.height || 150) * dpr;
+            let metrics = thumbnailMetrics;
+            if (!metrics) {
+                const rect = container?.getBoundingClientRect();
+                metrics = { width: rect?.width || 250, height: rect?.height || 150, dpr: dpr };
+                // 元素尚未渲染时量不到真实尺寸，只当次兜底，不做缓存
+                if (rect && rect.width > 0 && rect.height > 0) thumbnailMetrics = metrics;
+            }
+            const maxWidth = metrics.width * metrics.dpr;
+            const maxHeight = metrics.height * metrics.dpr;
 
             // 2. 基于实际容器尺寸生成缩略图缓存
             const thumbBlob = await generateThumbnailBlob(bitmap, maxWidth, maxHeight);

@@ -457,13 +457,22 @@ function updateImageInfo(imageId) {
 
     if (cache.sizeRow) {
         const hasSize = imageData.width > 0 && imageData.height > 0;
-        cache.sizeRow.innerHTML = `<span>${hasSize ?
+        const html = `<span>${hasSize ?
             `${imageData.width}×${imageData.height}` :
             '<span style="color: #999; font-style: italic;">' + t('status.unknownSize') + '</span>'}</span>`;
+        // innerHTML 会重新解析节点，尺寸没变时不必重建
+        if (cache.sizeRowHtml !== html) {
+            cache.sizeRow.innerHTML = html;
+            cache.sizeRowHtml = html;
+        }
     }
 
     if (cache.fileSize) {
-        cache.fileSize.textContent = t('status.formatLine', { fmt: imageData.format || 'N/A', size: formatFileSize(imageData.size) });
+        const text = t('status.formatLine', { fmt: imageData.format || 'N/A', size: formatFileSize(imageData.size) });
+        if (cache.fileSizeText !== text) {
+            cache.fileSize.textContent = text;
+            cache.fileSizeText = text;
+        }
     }
 
     if (cache.statusBadge) {
@@ -472,8 +481,9 @@ function updateImageInfo(imageId) {
         cache.statusBadge.textContent = statusInfo.text;
     }
 
-    // 操作按钮文字（语言切换后刷新）
-    if (cache.actions) {
+    // 操作按钮文字只在语言切换后刷新，避免每次更新都遍历按钮
+    if (cache.actions && typeof I18n !== 'undefined' && cache.actionsLang !== I18n.langId) {
+        cache.actionsLang = I18n.langId;
         const btnText = {
             encrypt: t('common.encrypt'),
             decrypt: t('common.decrypt'),

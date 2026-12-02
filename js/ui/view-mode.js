@@ -71,6 +71,8 @@ async function switchViewMode() {
         currentViewMode = currentViewMode === 'grid' ? 'list' : 'grid';
         saveViewModePreference();
         updateViewModeButtonUi();
+        // 布局变了，缩略图容器尺寸需要重新测量
+        if (typeof invalidateThumbnailMetrics === 'function') invalidateThumbnailMetrics();
 
         // 遍历所有现有图片项，动态修改其显示样式和缩略图内容
         const items = document.querySelectorAll('.image-item');
