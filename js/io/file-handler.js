@@ -59,10 +59,16 @@ var isProcessing;
         const id = Date.now().toString(36) + (_batchIdCounter++).toString(36) + Math.random().toString(36).substring(2);
         let blob;
         let originalFormat = file.type.split('/')[1]?.toUpperCase() || 'UNKNOWN';
+        // File 直接存 IndexedDB 会因 name/lastModified 元数据走更慢的序列化路径；
+        // slice 得到同字节的纯 Blob（零拷贝），存储耗时回到正常水平
+        const canSlice = file instanceof Blob && !!file.type;
+        if (canSlice) blob = file.slice(0, file.size, file.type);
         try {
-            // 优先使用 arrayBuffer
-            const buffer = await file.arrayBuffer();
-            blob = new Blob([buffer], { type: file.type });
+            if (!canSlice) {
+                // 仅在拿不到可复用 Blob 时读取
+                const buffer = await file.arrayBuffer();
+                blob = new Blob([buffer], { type: file.type });
+            }
         } catch (firstError) {
             logWarn(file.name, t('log.msg.arrayBufferFailed', { msg: firstError.message || firstError }));
             try {
