@@ -47,8 +47,8 @@
                 const [mime, quality] = await getThumbnailEncodeParams();
                 thumbBlob = await canvasToBlobPromise(canvas, mime, quality);
 
-                // 4. 缓存压缩结果，供后续直接使用
-                await storage.set(`thumb_${imageData.id}`, thumbBlob);
+                // 4. 缓存压缩结果，供后续直接使用（记录布局键，切回网格时据此判断是否重建）
+                await saveThumbCache(imageData.id, thumbBlob, getThumbnailMetrics(thumbnailContainer).key);
             } else {
                 // 5. 缓存命中：用压缩缩略图绘制（跳过原图解码）
                 await drawThumbnailFromBlob(canvas, thumbBlob, thumbnailContainer);
@@ -68,6 +68,10 @@
      * @returns {Promise<void>}
      */
     async function prefetchThumbnailCache(imageData) {
+        // 列表模式只显示占位符，无需预生成；且此时量到的 60×60 会在切回网格时被丢弃。
+        // 跳过也避免了「删除旧缓存 → 重建」之间插入一次列表尺寸写入的竞态
+        if (typeof currentViewMode === 'string' && currentViewMode === 'list') return;
+
         const existing = await storage.get(`thumb_${imageData.id}`);
         if (existing) return;
 
@@ -86,7 +90,7 @@
             const thumbBlob = await withImageBitmap(fullBlob, bitmap =>
                 generateThumbnailBlob(bitmap, maxWidth, maxHeight)
             );
-            await storage.set(`thumb_${imageData.id}`, thumbBlob);
+            await saveThumbCache(imageData.id, thumbBlob, metrics.key);
         } catch (e) {
             // 预缓存失败不阻塞主流程，滚动时会走正常的缓存未命中路径
         }
@@ -148,6 +152,40 @@
     }
 
     window.addEventListener('resize', invalidateThumbnailMetrics);
+
+    /** 缩略图缓存对应的布局键（imageId → key），用于切换视图时判断是否需要重建 */
+    const thumbLayoutKeys = new Map();
+
+    /** 写入缩略图缓存并记录其布局键 */
+    async function saveThumbCache(imageId, blob, layoutKey) {
+        await storage.set(`thumb_${imageId}`, blob);
+        thumbLayoutKeys.set(imageId, layoutKey);
+    }
+
+    /**
+     * 删除与网格布局不匹配的缩略图缓存
+     * 列表模式下容器只有 60×60，按它生成的缓存切回网格后会被放大显示而发糊；
+     * 这里直接删掉，交给懒加载按网格尺寸重建
+     * @param {Array} imageList - 图片数据数组
+     * @returns {Promise<number>} 实际删除的数量
+     */
+    async function dropMismatchedThumbCaches(imageList) {
+        if (!Array.isArray(imageList) || imageList.length === 0) return 0;
+        const targetKey = 'grid@' + (window.devicePixelRatio || 1);
+        const jobs = [];
+        for (const imageData of imageList) {
+            if (!imageData || !imageData.id) continue;
+            // 本次会话没有写入过缓存：本来就无需删除，懒加载会直接重建
+            if (!thumbLayoutKeys.has(imageData.id)) continue;
+            if (thumbLayoutKeys.get(imageData.id) === targetKey) continue;
+            // 先记账，避免重建前反复进入时重复删除
+            thumbLayoutKeys.set(imageData.id, targetKey);
+            jobs.push(storage.delete(`thumb_${imageData.id}`).catch(() => { }));
+        }
+        if (jobs.length === 0) return 0;
+        await Promise.all(jobs);
+        return jobs.length;
+    }
 
     /**
      * 计算缩略图在容器内的缩放尺寸
@@ -238,7 +276,7 @@
 
             // 2. 基于实际容器尺寸生成缩略图缓存
             const thumbBlob = await generateThumbnailBlob(bitmap, maxWidth, maxHeight);
-            await storage.set(`thumb_${imageId}`, thumbBlob);
+            await saveThumbCache(imageId, thumbBlob, metrics.key);
 
             // 3. 非列表模式下，同步更新 DOM 中的 canvas 显示
             if (currentViewMode !== 'list' && container) {

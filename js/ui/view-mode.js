@@ -74,6 +74,11 @@ async function switchViewMode() {
         // 布局变了，缩略图容器尺寸需要重新测量
         if (typeof invalidateThumbnailMetrics === 'function') invalidateThumbnailMetrics();
 
+        // 切回网格前清掉按列表尺寸生成的缩略图缓存，避免 60×60 被放大显示
+        if (currentViewMode === 'grid' && typeof dropMismatchedThumbCaches === 'function') {
+            await dropMismatchedThumbCaches(images);
+        }
+
         // 遍历所有现有图片项，动态修改其显示样式和缩略图内容
         const items = document.querySelectorAll('.image-item');
         for (const imageItem of items) {
