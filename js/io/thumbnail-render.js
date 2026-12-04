@@ -33,6 +33,8 @@
         canvas.style.cssText = 'display:block;max-width:100%;max-height:100%';
 
         try {
+            const metrics = getThumbnailMetrics(thumbnailContainer);
+
             // 1. 优先使用已缓存的缩略图
             let thumbBlob = await storage.get(`thumb_${imageData.id}`);
 
@@ -41,16 +43,21 @@
                 const fullBlob = await storage.get(`current_${imageData.id}`);
                 if (!fullBlob) return canvas;
 
-                await drawThumbnailFromBlob(canvas, fullBlob, thumbnailContainer);
+                thumbBlob = await withImageBitmap(fullBlob, async (bitmap) => {
+                    // 缓存统一按 CSS×DPR 生成，与 updateThumbnail / prefetchThumbnailCache 保持一致
+                    const blob = await generateThumbnailBlob(
+                        bitmap, metrics.width * metrics.dpr, metrics.height * metrics.dpr
+                    );
+                    // 首屏直接用原图绘制显示画布，不经过有损压缩的缓存
+                    const size = getThumbnailSize(thumbnailContainer, bitmap.width, bitmap.height);
+                    drawThumbnail(canvas, bitmap, size.width, size.height);
+                    return blob;
+                });
 
-                // 3. 导出为压缩格式（WebP 优先）
-                const [mime, quality] = await getThumbnailEncodeParams();
-                thumbBlob = await canvasToBlobPromise(canvas, mime, quality);
-
-                // 4. 缓存压缩结果，供后续直接使用（记录布局键，切回网格时据此判断是否重建）
-                await saveThumbCache(imageData.id, thumbBlob, getThumbnailMetrics(thumbnailContainer).key);
+                // 3. 写入缓存并记录布局键
+                await saveThumbCache(imageData.id, thumbBlob, metrics.key);
             } else {
-                // 5. 缓存命中：用压缩缩略图绘制（跳过原图解码）
+                // 4. 缓存命中：用压缩缩略图绘制（跳过原图解码）
                 await drawThumbnailFromBlob(canvas, thumbBlob, thumbnailContainer);
             }
         } catch (e) {
