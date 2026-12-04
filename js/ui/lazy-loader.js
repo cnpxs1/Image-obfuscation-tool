@@ -8,11 +8,12 @@
  * 仅当图片项进入视口时才加载缩略图，减少初始渲染开销
  */
 class ImageLazyLoader {
-    /** @param {{ rootMargin?: string, threshold?: number }} [options] */
+    /** @param {{ root?: Element|null, rootMargin?: string, threshold?: number }} [options] */
     constructor(options = {}) {
         this.loaded = new Set();
         this.loading = new Set();
         this.queued = new Map();
+        this.root = options.root || null;
         this.rootMargin = options.rootMargin || '200px';
         this.threshold = options.threshold || 0.01;
 
@@ -24,6 +25,8 @@ class ImageLazyLoader {
                 }
             }
         }, {
+            // 独立滚动后必须以主区为 root，否则 observer 参照的是视口而不是滚动容器
+            root: this.root,
             rootMargin: this.rootMargin,
             threshold: this.threshold
         });

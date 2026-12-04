@@ -1,7 +1,8 @@
-// 图片混淆工具 — 日志系统（四级：Error / Warn / Info / Log）
-// =============================================
-// 日志系统
-// =============================================
+// 图片混淆工具 — 日志系统（数据 + DevTools 风格面板）
+//
+// 数据层：LogManager（最多 100 条，error / warn / info 三级）
+// 展示层：级别过滤、文本搜索、时间戳开关、自动滚动、复制、清空
+// 窗口行为（拖动 / 缩放 / 停靠 / 移动端抽屉）在 js/ui/log-window.js
 
 // 日志存根赋值（变量已在 loader.js 中通过 let 声明，此处覆盖接管日志系统）
 // 注意：使用赋值而非 let 声明，避免重复声明导致的 SyntaxError
@@ -10,23 +11,18 @@ logInfo = function(fileName, reason, metadata) { console.info('[INFO] ' + fileNa
 logWarn = function(fileName, reason, metadata) { console.warn('[WARN] ' + fileName + ' - ' + reason, metadata || {}); };
 logError = function(fileName, reason, metadata) { console.error('[ERROR] ' + fileName + ' - ' + reason, metadata || {}); };
 
-// ==================== 日志系统（四级：Error / Warn / Info / Log） ====================
+// ==================== 日志数据层 ====================
 
-// MAX_LOGS、LEVEL_COLORS、LEVEL_ORDER 已在 constants.js 中定义，此处直接引用
 /** @type {Array<Object>} 日志数据存储 */
 let logs = [];
 
-/** 按当前界面语言格式化日志时间；自定义语言的 meta.lang 非法时回退 zh-CN */
+/** 按当前界面语言格式化日志时间（HH:mm:ss.SSS）；自定义语言 locale 非法时回退 zh-CN */
 function formatLogTimestamp(timestamp) {
-    const options = {
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-    };
-    const locale = (typeof I18n !== 'undefined' && I18n.locale) || 'zh-CN';
+    const pad = (n, len) => String(n).padStart(len || 2, '0');
     try {
-        return timestamp.toLocaleString(locale, options);
+        return pad(timestamp.getHours()) + ':' + pad(timestamp.getMinutes()) + ':' + pad(timestamp.getSeconds()) + '.' + pad(timestamp.getMilliseconds(), 3);
     } catch (e) {
-        return timestamp.toLocaleString('zh-CN', options);
+        return '00:00:00.000';
     }
 }
 
@@ -109,39 +105,34 @@ const LogManager = {
     }
 };
 
-// LOG_LEVEL_HIERARCHY 已在 constants.js 中定义，此处直接引用
-
 /** 检查给定级别是否满足当前日志输出阈值 */
 function shouldOutputLog(level) {
     if (logLevel === 'off') return false;
     return LOG_LEVEL_HIERARCHY.indexOf(level) <= LOG_LEVEL_HIERARCHY.indexOf(logLevel);
 }
 
-// ---- 日志 API（同步 UI 面板 + 控制台）----
+// ---- 日志 API（同步 UI 面板 + 控制台） ----
 
 // 主日志函数（赋值覆盖早期存根，接管日志系统）
 logError = function(fileName, reason, metadata = {}) {
     if (!shouldOutputLog('error')) return;
     LogManager.add(fileName, reason, 'error', metadata);
     console.error(`[ERROR] ${fileName} - ${reason}`, metadata);
-    updateLogFab();
-    if (logPanelVisible) renderLogPanel(currentFilter);
+    refreshLogUi();
 };
 
 logWarn = function(fileName, reason, metadata = {}) {
     if (!shouldOutputLog('warn')) return;
     LogManager.add(fileName, reason, 'warn', metadata);
     _origConsoleWarn(`[WARN] ${fileName} - ${reason}`, metadata);
-    updateLogFab();
-    if (logPanelVisible) renderLogPanel(currentFilter);
+    refreshLogUi();
 };
 
 logInfo = function(fileName, reason, metadata = {}) {
     if (!shouldOutputLog('info')) return;
     LogManager.add(fileName, reason, 'info', metadata);
     _origConsoleLog(`[INFO] ${fileName} - ${reason}`, metadata);
-    updateLogFab();
-    if (logPanelVisible) renderLogPanel(currentFilter);
+    refreshLogUi();
 };
 
 logLog = function(...args) {
@@ -149,47 +140,67 @@ logLog = function(...args) {
     _origConsoleLog(...args);
 };
 
-// ---- UI 状态 ----
+// ==================== 面板状态 ====================
 
 let logPanelVisible = false;
-let currentFilter = new Set(); // 空集 = 全部, 多选: 'error'/'warn'/'info'
-/** 跟踪列表中已渲染的日志 ID，用于增量更新 */
-let renderedLogIds = new Set();
-/** 上次渲染的筛选键，用于判断是否需要全量重建 */
-let lastFilter = '';
+/** @type {Set<string>} 空集 = 全部；可多选 error / warn / info */
+let currentFilter = new Set();
+let logSearchText = '';
+let logShowTimestamp = true;
+let logAutoscroll = true;
+let lastLogTrigger = null;
 
-// ---- 悬浮按钮 ----
-
-function updateLogFab() {
-    const fab = document.getElementById('logFab');
-    if (!fab) return; // DOM 尚未加载完成，跳过更新
-    const counts = LogManager.getCounts();
-    const total = counts.error + counts.warn + counts.info;
-
-    if (total === 0) {
-        fab.style.display = 'none';
-        return;
-    }
-
-    fab.style.display = 'flex';
-    const highest = LogManager.getHighestLevel();
-    fab.style.borderColor = LEVEL_COLORS[highest];
-
-    let html = '';
-    for (const lv of LEVEL_ORDER) {
-        const count = counts[lv];
-        if (count === 0) continue;
-        const color = LEVEL_COLORS[lv];
-        const displayCount = count > 99 ? '99+' : count;
-        html += `<div class="log-fab-level">
-            ${LOG_ICONS[lv]}
-            <span class="log-fab-count" style="color:${color};background:${color}15;">${displayCount}</span>
-        </div>`;
-    }
-    fab.innerHTML = html;
+function logEl(id) {
+    return document.getElementById(id);
 }
 
-// ---- 日志面板 ----
+function logPanelEl() {
+    return logEl('logPanel');
+}
+
+function logListEl() {
+    return logEl('logPanelList');
+}
+
+/** 读取布尔偏好；缺省使用 defaultValue */
+function readLogPref(key, defaultValue) {
+    try {
+        const saved = localStorage.getItem(key);
+        if (saved === '0') return false;
+        if (saved === '1') return true;
+    } catch (e) { /* 忽略 */ }
+    return defaultValue;
+}
+
+function writeLogPref(key, value) {
+    try { localStorage.setItem(key, value ? '1' : '0'); } catch (e) { /* 忽略 */ }
+}
+
+function initLogPreferences() {
+    logShowTimestamp = readLogPref('ui-log-timestamps', true);
+    logAutoscroll = readLogPref('ui-log-autoscroll', true);
+    const panel = logPanelEl();
+    if (panel) panel.classList.toggle('hide-timestamps', !logShowTimestamp);
+    const tsBtn = logEl('logTimestampBtn');
+    if (tsBtn) tsBtn.setAttribute('aria-pressed', logShowTimestamp ? 'true' : 'false');
+    const autoBtn = logEl('logAutoscrollBtn');
+    if (autoBtn) autoBtn.setAttribute('aria-pressed', logAutoscroll ? 'true' : 'false');
+}
+
+// ==================== 渲染 ====================
+
+/** 当前过滤条件（级别 + 搜索）下的日志 */
+function getFilteredLogs() {
+    let list = LogManager.getByLevels(currentFilter);
+    const keyword = logSearchText.trim().toLowerCase();
+    if (keyword) {
+        list = list.filter(l => {
+            const haystack = (l.fileName + ' ' + l.reason).toLowerCase();
+            return haystack.indexOf(keyword) !== -1;
+        });
+    }
+    return list;
+}
 
 /** 创建单个日志条目 DOM 元素 */
 function createLogItem(l) {
@@ -199,7 +210,7 @@ function createLogItem(l) {
 
     const ts = document.createElement('span');
     ts.className = 'log-timestamp';
-    ts.textContent = `[${l.formattedTime}]`;
+    ts.textContent = l.formattedTime;
 
     const file = document.createElement('span');
     file.className = 'log-file';
@@ -208,73 +219,31 @@ function createLogItem(l) {
 
     const reason = document.createElement('span');
     reason.className = 'log-reason';
-    reason.textContent = `- ${l.reason}`;
+    reason.textContent = l.reason;
 
     item.append(ts, file, reason);
     return item;
 }
 
-/** 清理 renderedLogIds 中已被 LogManager 移除的过期 ID */
-function pruneRenderedIds(filteredLogs) {
-    const liveIds = new Set(filteredLogs.map(l => l.id));
-    for (const id of renderedLogIds) {
-        if (!liveIds.has(id)) renderedLogIds.delete(id);
-    }
+/** 列表是否贴近底部（自动滚动的跟随条件） */
+function isLogListNearBottom(list) {
+    if (!list) return true;
+    return list.scrollHeight - list.scrollTop - list.clientHeight < 40;
 }
 
-function renderLogPanel(levels) {
-    currentFilter = levels;
-    const list = document.getElementById('logPanelList');
-    const stats = document.getElementById('logStats');
-    const filteredLogs = LogManager.getByLevels(levels);
+function updateLogStatusText(shown) {
+    const statusEl = logEl('logStatusText');
+    if (!statusEl) return;
+    const total = logs.length;
+    statusEl.textContent = t('log.status', { total: total, shown: shown });
+}
 
-    // 过滤器变化 → 全量重建
-    const filterKey = levels.size === 0 ? '' : [...levels].sort().join(',');
-    if (filterKey !== lastFilter) {
-        lastFilter = filterKey;
-        renderedLogIds.clear();
-
-        if (filteredLogs.length === 0) {
-            list.innerHTML = '<div class="log-panel-empty">' + t('log.empty') + '</div>';
-        } else {
-            const frag = document.createDocumentFragment();
-            for (let i = filteredLogs.length - 1; i >= 0; i--) {
-                frag.appendChild(createLogItem(filteredLogs[i]));
-                renderedLogIds.add(filteredLogs[i].id);
-            }
-            list.innerHTML = '';
-            list.appendChild(frag);
-        }
-    } else {
-        // 同过滤器 → 增量追加新日志到顶部
-        pruneRenderedIds(filteredLogs);
-        const newLogs = filteredLogs.filter(l => !renderedLogIds.has(l.id));
-        if (newLogs.length === 0) {
-            renderStats(stats, levels);
-            return;
-        }
-
-        const empty = list.querySelector('.log-panel-empty');
-        if (empty) empty.remove();
-
-        const frag = document.createDocumentFragment();
-        for (let i = newLogs.length - 1; i >= 0; i--) {
-            frag.appendChild(createLogItem(newLogs[i]));
-            renderedLogIds.add(newLogs[i].id);
-        }
-        list.insertBefore(frag, list.firstChild);
-
-        // 超出上限时移除底部旧 DOM 节点，同步清理 renderedLogIds 防止内存泄漏
-        while (list.children.length > MAX_LOGS) {
-            const last = list.lastElementChild;
-            if (last && last.dataset && last.dataset.logId) {
-                renderedLogIds.delete(last.dataset.logId);
-            }
-            last.remove();
-        }
-    }
-
-    renderStats(stats, levels);
+function updateLogTitleCounts(counts) {
+    const host = logEl('logTitleCounts');
+    if (!host) return;
+    host.innerHTML = ['error', 'warn', 'info'].map(lv => {
+        return `<span class="log-title-count is-${lv}">${counts[lv]}</span>`;
+    }).join('');
 }
 
 /** 渲染底部统计筛选按钮 */
@@ -282,49 +251,264 @@ function renderStats(statsEl, levels) {
     const counts = LogManager.getCounts();
     const allActive = levels.size === 0;
     statsEl.innerHTML = LEVEL_ORDER.map(lv => {
-        const color = LEVEL_COLORS[lv];
         const active = levels.has(lv) ? ' active' : '';
-        const borderStyle = allActive ? `border-color:${color};` : '';
-        return `<button class="log-stat-btn${active}" data-level="${lv}" style="color:${color};${borderStyle}">
-            ${LOG_ICONS[lv]} ${counts[lv]}
+        return `<button type="button" class="log-stat-btn${active}" data-level="${lv}" aria-pressed="${levels.has(lv) ? 'true' : 'false'}">
+            ${LOG_ICONS[lv]} <span>${counts[lv]}</span>
         </button>`;
     }).join('');
 }
 
+/**
+ * 渲染日志面板
+ * @param {Set<string>} [levels] - 级别过滤；省略时沿用 currentFilter
+ */
+function renderLogPanel(levels) {
+    const list = logListEl();
+    if (!list) return;
+    if (levels) currentFilter = levels;
+
+    const filtered = getFilteredLogs();
+    const wasNearBottom = isLogListNearBottom(list);
+    const previousScrollTop = list.scrollTop;
+    const statsEl = logEl('logStats');
+
+    if (statsEl) renderStats(statsEl, currentFilter);
+
+    if (filtered.length === 0) {
+        const emptyText = logs.length === 0 ? t('log.empty') : t('log.searchEmpty');
+        list.innerHTML = '<div class="log-panel-empty">' + escapeHtml(emptyText) + '</div>';
+    } else {
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < filtered.length; i++) {
+            frag.appendChild(createLogItem(filtered[i]));
+        }
+        list.innerHTML = '';
+        list.appendChild(frag);
+    }
+
+    updateLogStatusText(filtered.length);
+    const counts = LogManager.getCounts();
+    updateLogTitleCounts(counts);
+
+    if (logAutoscroll && (wasNearBottom || !logPanelVisible)) {
+        list.scrollTop = list.scrollHeight;
+    } else {
+        list.scrollTop = previousScrollTop;
+    }
+    updateJumpLatestVisibility();
+}
+
+function updateJumpLatestVisibility() {
+    const list = logListEl();
+    const btn = logEl('logJumpLatest');
+    if (!list || !btn) return;
+    const show = list.scrollHeight - list.scrollTop - list.clientHeight > 60;
+    if (show) btn.removeAttribute('hidden');
+    else btn.setAttribute('hidden', '');
+}
+
+function scrollLogToLatest() {
+    const list = logListEl();
+    if (!list) return;
+    list.scrollTop = list.scrollHeight;
+    updateJumpLatestVisibility();
+}
+
+// ==================== 悬浮按钮 / 侧栏计数 ====================
+
+function updateLogFab() {
+    const fab = logEl('logFab');
+    const counts = LogManager.getCounts();
+    const total = counts.error + counts.warn + counts.info;
+
+    const sideCount = logEl('log-side-count');
+    if (sideCount) sideCount.textContent = total > 99 ? '99+' : String(total);
+
+    if (!fab) return;
+    if (total === 0 || logPanelVisible) {
+        fab.style.display = 'none';
+        return;
+    }
+
+    fab.style.display = 'flex';
+    fab.innerHTML = LEVEL_ORDER.map(lv => {
+        const count = counts[lv];
+        if (count === 0) return '';
+        return `<div class="log-fab-level" data-level="${lv}">
+            ${LOG_ICONS[lv]}
+            <span class="log-fab-count">${count > 99 ? '99+' : count}</span>
+        </div>`;
+    }).join('');
+}
+
+/** 新日志到达时的增量刷新：计数 + 面板 */
+function refreshLogUi() {
+    updateLogFab();
+    if (logPanelVisible) renderLogPanel(currentFilter);
+}
+
+// ==================== 打开 / 关闭 ====================
+
 function openLogPanel() {
+    const panel = logPanelEl();
+    if (!panel) return;
+    if (!logPanelVisible) lastLogTrigger = document.activeElement;
     logPanelVisible = true;
-    logPanelOverlayEl.classList.add('open');
-    currentFilter = new Set();
-    lastFilter = ''; // 强制全量重建
-    renderLogPanel(new Set());
+    panel.classList.add('is-open');
+    panel.setAttribute('aria-hidden', 'false');
+    updateLogFab();
+    renderLogPanel(currentFilter);
+    if (window.LogWindow && typeof window.LogWindow.onOpen === 'function') {
+        window.LogWindow.onOpen();
+    }
+    var mobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+    // 移动端不把焦点放到搜索框，避免抽屉一打开就弹出软键盘；最小化时搜索框不可见
+    var focusTarget = (mobile || panel.classList.contains('is-minimized'))
+        ? logEl('logPanelClose')
+        : (logEl('logSearch') || panel);
+    var trigger = lastLogTrigger;
+    var sidebar = document.getElementById('sidebar');
+    var applyFocus = function () {
+        if (!panel || !panel.classList.contains('is-open')) return;
+        var active = document.activeElement;
+        if (active && active !== document.body && panel.contains(active)) return;
+        // 用户若在动画期间点了别的控件，不要抢焦点
+        if (active && active !== document.body && active !== trigger &&
+            !(sidebar && sidebar.contains(active))) return;
+        try { (focusTarget || panel).focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
+    };
+    // 抽屉的 visibility 过渡结束前焦点会失败，补一次延迟聚焦
+    setTimeout(applyFocus, 0);
+    setTimeout(applyFocus, 220);
 }
 
 function closeLogPanel() {
+    const panel = logPanelEl();
+    if (!panel) return;
     logPanelVisible = false;
-    logPanelOverlayEl.classList.remove('open');
+    panel.classList.remove('is-open');
+    panel.setAttribute('aria-hidden', 'true');
+    updateLogFab();
+    if (window.LogWindow && typeof window.LogWindow.onClose === 'function') {
+        window.LogWindow.onClose();
+    }
+    var restore = (lastLogTrigger && document.contains(lastLogTrigger)) ? lastLogTrigger : logEl('logFab');
+    var sidebar = document.getElementById('sidebar');
+    if (restore && sidebar && sidebar.contains(restore) && sidebar.getAttribute('aria-hidden') === 'true') {
+        restore = document.getElementById('menu-btn') || logEl('logFab');
+    }
+    if (restore && typeof restore.focus === 'function') {
+        try { restore.focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
+    }
+    lastLogTrigger = null;
 }
 
-/**
- * 切换日志浮动面板的显示/隐藏状态
- */
 function toggleLogPanel() {
     if (logPanelVisible) closeLogPanel();
     else openLogPanel();
 }
 
-/**
- * 清空所有日志记录并关闭日志面板
- */
+/** 清空所有日志记录（面板保持打开状态） */
 function clearAllLogs() {
     LogManager.clear();
-    renderedLogIds.clear();
-    lastFilter = '';
+    logSearchText = '';
+    const search = logEl('logSearch');
+    if (search) search.value = '';
     updateLogFab();
-    if (logPanelVisible) {
-        renderLogPanel(new Set());
-        closeLogPanel();
+    if (logPanelVisible) renderLogPanel(currentFilter);
+}
+
+// ==================== 搜索 / 开关 / 复制 ====================
+
+function setLogSearch(text) {
+    logSearchText = String(text || '');
+    if (logPanelVisible) renderLogPanel(currentFilter);
+}
+
+function toggleLogTimestamp() {
+    logShowTimestamp = !logShowTimestamp;
+    writeLogPref('ui-log-timestamps', logShowTimestamp);
+    const panel = logPanelEl();
+    if (panel) panel.classList.toggle('hide-timestamps', !logShowTimestamp);
+    const btn = logEl('logTimestampBtn');
+    if (btn) btn.setAttribute('aria-pressed', logShowTimestamp ? 'true' : 'false');
+}
+
+function toggleLogAutoscroll() {
+    logAutoscroll = !logAutoscroll;
+    writeLogPref('ui-log-autoscroll', logAutoscroll);
+    const btn = logEl('logAutoscrollBtn');
+    if (btn) btn.setAttribute('aria-pressed', logAutoscroll ? 'true' : 'false');
+    if (logAutoscroll) scrollLogToLatest();
+}
+
+/** 复制当前过滤后的纯文本日志 */
+function copyFilteredLogs() {
+    const filtered = getFilteredLogs();
+    if (filtered.length === 0) {
+        showToast(logSearchText.trim() ? t('log.searchEmpty') : t('log.empty'), 'info');
+        return;
+    }
+    const text = filtered.map(l => `[${l.formattedTime}] ${l.level.toUpperCase()} ${l.fileName} - ${l.reason}`).join('\n');
+    const done = () => showToast(t('log.copied'), 'success');
+    const fail = () => showToast(t('log.copyFailed'), 'error');
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(done).catch(function () {
+            fallbackCopy(text) ? done() : fail();
+        });
+    } else {
+        fallbackCopy(text) ? done() : fail();
     }
 }
 
-// ---- 事件绑定（日志面板） ----
-// （合并到下方 DOMContentLoaded 统一入口中）
+/** 旧浏览器 / 非安全上下文的复制回退 */
+function fallbackCopy(text) {
+    try {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.top = '-1000px';
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        return ok;
+    } catch (e) {
+        return false;
+    }
+}
+
+// ==================== 事件绑定 ====================
+
+/** 在 DOMContentLoaded 后由 events.js 调用 */
+function initLogUI() {
+    initLogPreferences();
+
+    const search = logEl('logSearch');
+    if (search) {
+        search.addEventListener('input', function () { setLogSearch(search.value); });
+    }
+    const tsBtn = logEl('logTimestampBtn');
+    if (tsBtn) tsBtn.addEventListener('click', toggleLogTimestamp);
+    const autoBtn = logEl('logAutoscrollBtn');
+    if (autoBtn) autoBtn.addEventListener('click', toggleLogAutoscroll);
+    const copyBtn = logEl('logCopyBtn');
+    if (copyBtn) copyBtn.addEventListener('click', copyFilteredLogs);
+    const clearBtn = logEl('logClearBtn');
+    if (clearBtn) clearBtn.addEventListener('click', clearAllLogs);
+    const jumpBtn = logEl('logJumpLatest');
+    if (jumpBtn) jumpBtn.addEventListener('click', scrollLogToLatest);
+
+    const list = logListEl();
+    if (list) {
+        list.addEventListener('scroll', function () {
+            updateJumpLatestVisibility();
+        }, { passive: true });
+    }
+
+    // 日志面板的关闭 / 悬浮按钮在 events.js 中绑定，避免重复监听
+    updateLogFab();
+    renderLogPanel(new Set());
+}

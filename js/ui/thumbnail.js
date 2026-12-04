@@ -52,9 +52,9 @@
         infoDiv.className = 'image-info';
         infoDiv.id = `info-${imageData.id}`;
         infoDiv.innerHTML = `
-            <div class="text-multiline" style="font-weight: bold;">${escapeHtml(imageData.name)}</div>
+            <div class="image-name" title="${escapeHtml(imageData.name)}">${escapeHtml(imageData.name)}</div>
             <div class="image-info-row">
-                <span>${imageData.width > 0 ? `${imageData.width}×${imageData.height}` : '<span style="color:#999;">' + t('status.unknownSize') + '</span>'}</span>
+                <span>${imageData.width > 0 ? `${imageData.width}×${imageData.height}` : '<span style="color:var(--text-faint);">' + t('status.unknownSize') + '</span>'}</span>
             </div>
             <div class="file-size">${t('status.formatLine', { fmt: imageData.format || 'N/A', size: formatFileSize(imageData.size) })}</div>
             <div class="status-badge ${statusClass}">${statusText}</div>

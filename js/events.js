@@ -21,7 +21,9 @@ if (typeof I18n !== 'undefined' && I18n._ready) {
 document.addEventListener('DOMContentLoaded', function() {
     // 初始化高频 DOM 元素缓存（避免后续重复查询）
     batchStatusEl = document.getElementById('batchStatus');
-    logPanelOverlayEl = document.getElementById('logPanelOverlay');
+
+    // 日志面板：过滤 / 搜索 / 时间戳 / 自动滚动 / 复制
+    initLogUI();
 
     // 统一设置关闭按钮图标
     document.getElementById('close-settings-btn').innerHTML = CLOSE_ICON_SVG;
@@ -29,16 +31,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // ---- 日志面板事件 ----
     const fab = document.getElementById('logFab');
-    const overlay = logPanelOverlayEl;
-    const panel = document.getElementById('logPanel');
 
     fab.addEventListener('click', toggleLogPanel);
-    document.getElementById('logPanelClose').addEventListener('click', closeLogPanel);
-    document.getElementById('logClearBtn').addEventListener('click', clearAllLogs);
-
-    overlay.addEventListener('click', function(e) {
-        if (e.target === overlay) closeLogPanel();
+    fab.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleLogPanel();
+        }
     });
+    document.getElementById('logPanelClose').addEventListener('click', closeLogPanel);
 
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape' && logPanelVisible) closeLogPanel();
@@ -57,26 +58,7 @@ document.addEventListener('DOMContentLoaded', function() {
         renderLogPanel(newFilter);
     });
 
-    // 移动端右滑关闭
-    let touchStartX = 0;
-    panel.addEventListener('touchstart', function(e) {
-        touchStartX = e.touches[0].clientX;
-    }, { passive: true });
-    panel.addEventListener('touchmove', function(e) {
-        const dx = e.touches[0].clientX - touchStartX;
-        if (dx > 0) {
-            panel.style.transform = `translateX(${dx}px)`;
-            panel.style.transition = 'none';
-        }
-    }, { passive: true });
-    panel.addEventListener('touchend', function(e) {
-        panel.style.transition = '';
-        const dx = e.changedTouches[0].clientX - touchStartX;
-        if (dx > 80) {
-            closeLogPanel();
-        }
-        panel.style.transform = '';
-    });
+    // 日志窗口的拖动 / 缩放 / 停靠 / 移动抽屉手势由 js/ui/log-window.js 统一处理
 
     // ---- 全局 resize 监听 ----
     window.addEventListener('resize', handleWindowResize);
@@ -538,8 +520,10 @@ document.addEventListener('DOMContentLoaded', function() {
     })();
 
     // 初始化图片懒加载器（IntersectionObserver）
+    // 主区是独立滚动容器，必须把 root 指向它，否则滚动到底不会触发加载
     imageLazyLoader = new ImageLazyLoader({
-        rootMargin: '300px',
+        root: document.getElementById('mainScroll'),
+        rootMargin: '0px 0px 400px 0px',
         threshold: 0.01
     });
 

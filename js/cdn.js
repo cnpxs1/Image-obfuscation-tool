@@ -136,7 +136,7 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
                 if (!viewerRes.promptShown) {
                     viewerRes.promptShown = true;
                     setTimeout(function() {
-                        alert((typeof t === 'function') ? t('alert.viewerLoadFailed') : '❌ Viewer.js 资源加载失败\n\n系统将使用基础图片查看器为您展示图片。\n如需完整功能，请检查网络连接或本地资源后刷新页面。');
+                        alert((typeof t === 'function') ? t('alert.viewerLoadFailed') : 'Viewer.js 资源加载失败\n\n系统将使用基础图片查看器为您展示图片。\n如需完整功能，请检查网络连接或本地资源后刷新页面。');
                     }, 100);
                 }
             }

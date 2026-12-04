@@ -1,5 +1,5 @@
 // 使用本机 7-Zip 将多文件静态站点（dist/static）压缩为 zip 与 7z（-mx=9）
-// 用法：node scripts/zip-single.mjs（由 pnpm build 自动调用）
+// 用法：node scripts/zip-static.mjs（由 pnpm build 自动调用）
 // 可通过环境变量 SEVEN_ZIP 指定 7z.exe 路径
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

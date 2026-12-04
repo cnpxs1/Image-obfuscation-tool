@@ -103,13 +103,40 @@ function staticBuildPlugin() {
     };
 }
 
+/** 开发模式下清理历史 Service Worker 与缓存，避免旧产物接管 dev 预览 */
+const DEV_SW_CLEANUP_SCRIPT = `<script>
+(function () {
+    if (!('serviceWorker' in navigator)) return;
+    var RELOAD_KEY = '__vite_dev_sw_cleaned__';
+    Promise.all([
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+        }),
+        window.caches ? caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+        }) : Promise.resolve()
+    ]).then(function () {
+        if (navigator.serviceWorker.controller && !sessionStorage.getItem(RELOAD_KEY)) {
+            sessionStorage.setItem(RELOAD_KEY, '1');
+            location.reload();
+        }
+    });
+})();
+</script>`;
+
 /** 开发服务器下移除 Service Worker 注册，避免 SW 缓存干扰 Vite HMR */
 function disableSwInDevPlugin() {
     return {
         name: 'disable-sw-in-dev',
         apply: 'serve',
         transformIndexHtml(html) {
-            return html.replace(/<script id="sw-register">[\s\S]*?<\/script>/, '');
+            // dev 下给本地 CSS 加请求级版本号，彻底绕开浏览器对 <link> 的旧缓存
+            const stamp = Date.now().toString(36);
+            return html
+                .replace(/<script id="sw-register">[\s\S]*?<\/script>/, '')
+                .replace(/(<link\b[^>]*href=")((?:\.\/)?css\/[^"]+\.css)(")/g,
+                    (match, prefix, href, suffix) => `${prefix}${href}?v=${stamp}${suffix}`)
+                .replace('</body>', () => `${DEV_SW_CLEANUP_SCRIPT}\n</body>`);
         },
     };
 }
@@ -120,6 +147,10 @@ export default defineConfig({
     publicDir: false,
     cacheDir: path.join(ROOT, 'node_modules/.vite'),
     server: {
+        // 开发预览禁用浏览器缓存，避免旧的 CSS/JS 与 HMR 叠加出“半新半旧”的界面
+        headers: {
+            'Cache-Control': 'no-store',
+        },
         watch: {
             // 构建产物与同步生成的 assets 不参与 dev 监听，避免 dev/build 互相干扰
             ignored: ['**/dist/**', '**/assets/**'],

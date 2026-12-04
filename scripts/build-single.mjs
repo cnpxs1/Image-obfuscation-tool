@@ -94,10 +94,26 @@ html = html.replace(
 // ---- 2. 设置单文件标志（早于所有脚本） ----
 html = html.replace('<head>', '<head>\n    <script>window.__SINGLE_FILE__ = true;</script>');
 
-// ---- 3. 内联 CSS ----
+/** 把 CSS 中指向 ../img/ 的 url() 内联为 data URI（URL 编码，体积小于 base64）
+ *  图标使用 CSS mask 引用，单文件下必须零请求，否则 file:// 会全部失效。 */
+function inlineCssAssets(css) {
+    return css.replace(/url\((['"]?)\.\.\/img\/([^)'"?]+)\1\)/g, (match, quote, rel) => {
+        const file = path.resolve(STATIC_DIR, 'img', rel);
+        if (file !== STATIC_DIR && !file.startsWith(STATIC_DIR + path.sep)) {
+            throw new Error(`非法的图标路径：${rel}`);
+        }
+        if (!fs.existsSync(file)) {
+            throw new Error(`缺少图标资源：img/${rel}`);
+        }
+        const svg = fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ').trim();
+        return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    });
+}
+
+// ---- 3. 内联 CSS（图标引用一并转为 data URI） ----
 html = html.replace(
     /<link\s+[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g,
-    (match, href) => `<style>\n${readStatic(href)}\n</style>`
+    (match, href) => `<style>\n${inlineCssAssets(readStatic(href))}\n</style>`
 );
 
 // ---- 4. 内联经典脚本（保持原有顺序） ----
@@ -117,6 +133,12 @@ const faviconData = 'data:image/svg+xml;base64,' + favicon.toString('base64');
 html = html.replace(
     /<link rel="icon"[^>]*>/,
     `<link rel="icon" href="${faviconData}" type="image/svg+xml">`
+);
+
+// 顶栏品牌徽标同样内联，单文件下不依赖外部 favicon.svg
+html = html.replace(
+    /(<img\b[^>]*?)\ssrc="(?:\.\/)?favicon\.svg"/g,
+    (match, prefix) => `${prefix} src="${faviconData}"`
 );
 
 // ---- 7. 压缩 HTML：剔除 HTML 注释与多余空白 ----

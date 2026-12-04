@@ -18,8 +18,6 @@ const OP = { encrypt: 'op.encrypt', decrypt: 'op.decrypt', restore: 'op.restore'
 // ==================== 高频 DOM 元素缓存（减少重复查询） ====================
 /** @type {HTMLElement|null} 批量操作状态栏，在 DOMContentLoaded 中初始化 */
 let batchStatusEl = null;
-/** @type {HTMLElement|null} 日志面板遮罩层 */
-let logPanelOverlayEl = null;
 
 function startProcessingTimer(n, op) { processingTimer = { s: performance.now(), n, op: OP[op] }; }
 
@@ -263,8 +261,15 @@ async function saveImageInFormat(imageData, format) {
  */
 function updateSaveButtonText() {
     const saveBtn = document.getElementById('save-format-btn');
-    if (saveBtn) {
-        saveBtn.textContent = selectedImages.size > 0 ? t('common.saveSelected') : t('common.saveAll');
+    if (!saveBtn) return;
+    const key = selectedImages.size > 0 ? 'common.saveSelected' : 'common.saveAll';
+    // 按钮内含图标，只改文案节点，避免 textContent 把图标一并清掉
+    const label = saveBtn.querySelector('[data-i18n]');
+    if (label) {
+        label.textContent = t(key);
+        label.setAttribute('data-i18n', key);
+    } else {
+        saveBtn.textContent = t(key);
     }
 }
 

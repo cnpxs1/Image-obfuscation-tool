@@ -227,6 +227,14 @@ var isProcessing;
         document.getElementById('add-images').click();
     });
 
+    // 键盘可达：Enter / Space 等同点击
+    dropZone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            dropZone.click();
+        }
+    });
+
     /**
      * 处理文件添加
      * @param {File[]} files - 文件数组

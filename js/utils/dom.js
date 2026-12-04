@@ -214,18 +214,24 @@ function isStorageEnabledForKey(key) {
 }
 
 /**
- * 创建 ImageBitmap 并自动管理生命周期（消除重复的 createImageBitmap + finally close 模式）
- * @param {Blob} blob - 图片 Blob
- * @param {(bitmap: ImageBitmap) => Promise<any>} callback
- * @returns {Promise<any>} callback 的返回值
+ * 显示一条 Toast（最多同时 1 条，3 秒后自动消失）
+ * @param {string} message - 文案
+ * @param {'info'|'success'|'error'} [type='info']
+ * @param {number} [duration=3000]
  */
-async function withImageBitmap(blob, callback) {
-    const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
-    try {
-        return await callback(bitmap);
-    } finally {
-        bitmap.close();
-    }
+function showToast(message, type = 'info', duration = 3000) {
+    const host = document.getElementById('toastHost');
+    if (!host) return;
+    host.innerHTML = '';
+    const toast = document.createElement('div');
+    toast.className = 'toast' + (type === 'error' ? ' is-error' : type === 'success' ? ' is-success' : '');
+    toast.textContent = String(message).trim();
+    host.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('is-visible'));
+    setTimeout(() => {
+        toast.classList.remove('is-visible');
+        setTimeout(() => toast.remove(), 240);
+    }, Math.max(800, duration));
 }
 
 /** 释放单个 img 元素的 Blob URL，避免内存泄漏 */
