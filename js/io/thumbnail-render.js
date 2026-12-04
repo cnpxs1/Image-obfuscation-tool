@@ -76,11 +76,12 @@
             if (!fullBlob) return;
 
             // 自适应：测量实际缩略图容器尺寸，而非硬编码固定值
+            // 与 updateThumbnail 共用同一份缓存，避免两条路径各量一次
             const item = getImageItemEl(imageData.id);
             const container = item?.querySelector('.thumbnail-container');
-            const dpr = window.devicePixelRatio || 1;
-            const maxWidth = (container?.clientWidth || 250) * dpr;
-            const maxHeight = (container?.clientHeight || 150) * dpr;
+            const metrics = getThumbnailMetrics(container);
+            const maxWidth = metrics.width * metrics.dpr;
+            const maxHeight = metrics.height * metrics.dpr;
 
             const thumbBlob = await withImageBitmap(fullBlob, bitmap =>
                 generateThumbnailBlob(bitmap, maxWidth, maxHeight)
@@ -104,6 +105,50 @@
         }
     }
 
+    // 缩略图容器尺寸缓存
+    // 批量处理时每张图都量一次 getBoundingClientRect 会强制回流；同一布局下网格/列表
+    // 的单元格尺寸一致，量一次即可。缓存键 = 视图模式 + devicePixelRatio，
+    // 因此切换视图、浏览器缩放、跨屏拖动都会自动失效，不依赖调用方记得手动清理。
+    let thumbnailMetrics = null;
+
+    /** 布局键：视图模式（以图片项自身的 class 为准）+ 当前 DPR */
+    function thumbnailLayoutKey(container) {
+        const item = container && typeof container.closest === 'function' ? container.closest('.image-item') : null;
+        const mode = item
+            ? (item.classList.contains('list-view') ? 'list' : 'grid')
+            : (typeof currentViewMode === 'string' ? currentViewMode : 'grid');
+        return mode + '@' + (window.devicePixelRatio || 1);
+    }
+
+    function invalidateThumbnailMetrics() {
+        thumbnailMetrics = null;
+    }
+
+    /**
+     * 取得缩略图容器尺寸（必要时测量）。元素不可测量（未渲染/隐藏）时只返回兜底值，不写缓存。
+     * @param {HTMLElement} [container] - 缩略图容器
+     * @returns {{key: string, width: number, height: number, dpr: number}}
+     */
+    function getThumbnailMetrics(container) {
+        const key = thumbnailLayoutKey(container);
+        if (thumbnailMetrics && thumbnailMetrics.key === key) return thumbnailMetrics;
+
+        const rect = container && typeof container.getBoundingClientRect === 'function'
+            ? container.getBoundingClientRect()
+            : null;
+        const metrics = {
+            key: key,
+            width: (rect && rect.width) || 250,
+            height: (rect && rect.height) || 150,
+            dpr: window.devicePixelRatio || 1,
+        };
+        // 元素尚未渲染时量不到真实尺寸，只当次兜底，不做缓存
+        if (rect && rect.width > 0 && rect.height > 0) thumbnailMetrics = metrics;
+        return metrics;
+    }
+
+    window.addEventListener('resize', invalidateThumbnailMetrics);
+
     /**
      * 计算缩略图在容器内的缩放尺寸
      * @param {HTMLElement} container - 缩略图容器元素
@@ -112,13 +157,8 @@
      * @returns {{width: number, height: number}}
      */
     function getThumbnailSize(container, imgWidth, imgHeight) {
-        // 尺寸由 updateThumbnail 统一测量并缓存，这里直接复用，避免每张图再强制回流一次
-        let metrics = thumbnailMetrics;
-        if (!metrics) {
-            const rect = container.getBoundingClientRect();
-            metrics = { width: rect.width || 250, height: rect.height || 150, dpr: window.devicePixelRatio || 1 };
-            if (rect.width > 0 && rect.height > 0) thumbnailMetrics = metrics;
-        }
+        // 尺寸统一由 getThumbnailMetrics 测量并缓存，这里直接复用，避免每张图再强制回流一次
+        const metrics = getThumbnailMetrics(container);
         const scale = Math.min(metrics.width / imgWidth, metrics.height / imgHeight, 1);
         return {
             width: Math.round(imgWidth * scale),
@@ -177,16 +217,6 @@
             : ['image/jpeg', 0.9];
     }
 
-    // 缩略图容器尺寸缓存：批量处理时每个图像都量一次 getBoundingClientRect 会强制回流，
-    // 同一窗口尺寸下网格单元格尺寸一致，量一次即可；resize 与切换视图时失效
-    let thumbnailMetrics = null;
-
-    function invalidateThumbnailMetrics() {
-        thumbnailMetrics = null;
-    }
-
-    window.addEventListener('resize', invalidateThumbnailMetrics);
-
     /**
      * 更新缩略图显示
      * @param {string} imageId - 图片 ID
@@ -200,16 +230,9 @@
             if (!bitmap) bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
 
             // 1. 获取实际容器尺寸（响应式网格下宽度可变，高度固定 150px）
-            const dpr = window.devicePixelRatio || 1;
             const item = getImageItemEl(imageId);
             const container = item?.querySelector('.thumbnail-container');
-            let metrics = thumbnailMetrics;
-            if (!metrics) {
-                const rect = container?.getBoundingClientRect();
-                metrics = { width: rect?.width || 250, height: rect?.height || 150, dpr: dpr };
-                // 元素尚未渲染时量不到真实尺寸，只当次兜底，不做缓存
-                if (rect && rect.width > 0 && rect.height > 0) thumbnailMetrics = metrics;
-            }
+            const metrics = getThumbnailMetrics(container);
             const maxWidth = metrics.width * metrics.dpr;
             const maxHeight = metrics.height * metrics.dpr;
 

@@ -483,7 +483,6 @@ function updateImageInfo(imageId) {
 
     // 操作按钮文字只在语言切换后刷新，避免每次更新都遍历按钮
     if (cache.actions && typeof I18n !== 'undefined' && cache.actionsLang !== I18n.langId) {
-        cache.actionsLang = I18n.langId;
         const btnText = {
             encrypt: t('common.encrypt'),
             decrypt: t('common.decrypt'),
@@ -495,6 +494,8 @@ function updateImageInfo(imageId) {
             const op = btn.dataset.operation;
             if (btnText[op]) btn.textContent = btnText[op];
         });
+        // 全部更新完成后再记账，避免中途异常留下「已刷新」的假状态
+        cache.actionsLang = I18n.langId;
     }
 }
 
