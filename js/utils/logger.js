@@ -238,14 +238,6 @@ function updateLogStatusText(shown) {
     statusEl.textContent = t('log.status', { total: total, shown: shown });
 }
 
-function updateLogTitleCounts(counts) {
-    const host = logEl('logTitleCounts');
-    if (!host) return;
-    host.innerHTML = ['error', 'warn', 'info'].map(lv => {
-        return `<span class="log-title-count is-${lv}">${counts[lv]}</span>`;
-    }).join('');
-}
-
 /** 渲染底部统计筛选按钮 */
 function renderStats(statsEl, levels) {
     const counts = LogManager.getCounts();
@@ -287,8 +279,6 @@ function renderLogPanel(levels) {
     }
 
     updateLogStatusText(filtered.length);
-    const counts = LogManager.getCounts();
-    updateLogTitleCounts(counts);
 
     if (logAutoscroll && (wasNearBottom || !logPanelVisible)) {
         list.scrollTop = list.scrollHeight;

@@ -167,7 +167,17 @@
     // ==================== 设置面板 ====================
 
     function settingsIsOpen() {
-        return !!settingsEl && window.getComputedStyle(settingsEl).display !== 'none';
+        return !!settingsEl && settingsEl.classList.contains('is-open');
+    }
+
+    /** 设置打开时压缩主内容区；左栏/顶栏两种入口分别从左右让位 */
+    function syncSettingsLayout() {
+        if (!appEl || !settingsEl) return;
+        var open = settingsIsOpen();
+        var fromSidebar = settingsEl.classList.contains('from-sidebar');
+        appEl.classList.toggle('settings-open', open);
+        appEl.classList.toggle('settings-open-sidebar', open && fromSidebar);
+        appEl.classList.toggle('settings-open-drawer', open && !fromSidebar);
     }
 
     /** 关闭设置后把焦点还给触发按钮；触发按钮在已收起的抽屉里时改还菜单按钮 */
@@ -204,16 +214,23 @@
     }
 
     if (settingsEl) {
-        settingsEl.addEventListener('click', function (e) {
-            if (e.target === settingsEl) closeSettings();
-        });
+        if (typeof MutationObserver !== 'undefined') {
+            new MutationObserver(syncSettingsLayout).observe(settingsEl, {
+                attributes: true,
+                attributeFilter: ['style', 'class']
+            });
+        }
     }
+
+    syncSettingsLayout();
 
     var settingsBtnEl = document.getElementById('settings-btn');
     var lastSettingsTrigger = null;
     if (settingsBtnEl) {
         settingsBtnEl.addEventListener('click', function () {
             if (!settingsIsOpen()) {
+                // 顶栏入口始终使用原来的右侧抽屉位置
+                settingsEl.classList.remove('from-sidebar');
                 lastSettingsTrigger = document.activeElement;
                 setTimeout(function () {
                     var closeBtn = document.getElementById('close-settings-btn');
@@ -222,6 +239,8 @@
                     }
                 }, 0);
             } else {
+                // 已从左栏打开时，顶栏按钮只切换位置，不关闭面板
+                if (settingsEl.classList.contains('from-sidebar')) return;
                 var target = lastSettingsTrigger;
                 lastSettingsTrigger = null;
                 restoreSettingsFocus(target);
@@ -242,14 +261,25 @@
     if (settingsSideBtn) {
         settingsSideBtn.addEventListener('click', function () {
             closeDrawer(false);
+            // 已在左栏位置打开时，再点同一按钮关闭
+            if (settingsIsOpen() && settingsEl.classList.contains('from-sidebar')) {
+                closeSettings();
+                // 保留左栏定位直到淡出结束，否则关闭瞬间会闪到右侧面板位置
+                setTimeout(function () {
+                    if (!settingsIsOpen()) settingsEl.classList.remove('from-sidebar');
+                }, 220);
+                return;
+            }
             openSettings();
+            // 从左栏打开：设置面板直接贴到左栏右侧；顶栏入口仍走旧位置
+            if (settingsEl) settingsEl.classList.add('from-sidebar');
         });
     }
 
     var logOpenBtn = document.getElementById('log-open-btn');
     if (logOpenBtn) {
         logOpenBtn.addEventListener('click', function () {
-            if (typeof openLogPanel === 'function') openLogPanel();
+            if (typeof toggleLogPanel === 'function') toggleLogPanel();
         });
     }
 
@@ -274,7 +304,6 @@
     // 避免复制 DOM 导致 events.js 绑定到隐藏节点。
 
     function proxyTarget(id) {
-        if (id === 'add-images' || id === 'dropZone') return document.getElementById('dropZone');
         return document.getElementById(id);
     }
 

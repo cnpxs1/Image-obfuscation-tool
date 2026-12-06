@@ -15,6 +15,10 @@
     var MIN_W = 360;
     var MIN_H = 240;
     var DOCK_MIN_H = 160;
+    var DRAG_MARGIN = 8;
+    // 允许面板溢出视口，但始终保留一块可抓取区域，避免拖出页面后找不回来
+    var EDGE_KEEP = 160;
+    var TITLE_KEEP = 40;
 
     var mobileMedia = window.matchMedia('(max-width: 767px)');
 
@@ -78,13 +82,16 @@
         };
     }
 
-    /** 把保存的矩形限制在可视范围内 */
+    /** 把保存的矩形限制为“可溢出但可抓回”的范围 */
     function clampRect(input) {
         var vp = viewport();
         var width = clamp(input.width || 560, MIN_W, Math.round(vp.w * 0.9));
         var height = clamp(input.height || 360, MIN_H, Math.round(vp.h * 0.8));
-        var left = clamp(input.left, 8, Math.max(8, vp.w - width - 8));
-        var top = clamp(input.top, 8, Math.max(8, vp.h - height - 8));
+        // 左右可超出视口，但至少保留 EDGE_KEEP 宽；垂直方向至少保留标题栏
+        var minLeft = EDGE_KEEP - width;
+        var maxLeft = Math.max(minLeft, vp.w - EDGE_KEEP);
+        var left = clamp(input.left, minLeft, maxLeft);
+        var top = clamp(input.top, 0, Math.max(0, vp.h - TITLE_KEEP));
         return { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
     }
 
@@ -205,6 +212,13 @@
         setMode(mode === 'dock' ? 'float' : 'dock');
     }
 
+    function onHeaderDoubleClick(e) {
+        if (isMobile() || minimized) return;
+        if (e.target.closest('button')) return;
+        e.preventDefault();
+        toggleDock();
+    }
+
     function toggleMinimize() {
         minimized = !minimized;
         syncMinimizeVisual();
@@ -236,27 +250,55 @@
     function startDrag(e) {
         if (!panel || e.button !== 0) return;
         if (e.target.closest('button')) return;
-        if (minimized) return;
 
         if (isMobile()) {
             startMobileDrag(e);
             return;
         }
-        if (mode !== 'float') return;
 
         e.preventDefault();
+        var vp = viewport();
         var r = panel.getBoundingClientRect();
-        dragState = {
-            pointerId: e.pointerId,
-            startX: e.clientX,
-            startY: e.clientY,
-            left: r.left,
-            top: r.top,
-            width: r.width,
-            height: r.height,
-            moved: false,
-            dockCandidate: false
-        };
+
+        // 停靠态也接受标题栏拖动：先只在超过阈值后转为悬浮，避免单击误取消停靠
+        if (mode === 'dock') {
+            dragState = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                left: r.left,
+                top: r.top,
+                width: r.width,
+                height: r.height,
+                moved: false,
+                fromDock: true,
+                canDock: false,
+                dockCandidate: false
+            };
+        } else {
+            // 最小化时面板只有标题栏高，拖动位置应沿用最小化前的完整尺寸
+            var baseWidth = minimized && rect ? rect.width : r.width;
+            var baseHeight = minimized && rect ? rect.height : r.height;
+            // 先按视口限制尺寸；位置允许溢出，但不允许面板尺寸无限大
+            var width = Math.min(baseWidth, Math.max(MIN_W, vp.w - DRAG_MARGIN * 2));
+            var height = Math.min(baseHeight, Math.max(MIN_H, vp.h - DRAG_MARGIN * 2));
+            if (!minimized && width !== r.width) panel.style.width = width + 'px';
+            if (!minimized && height !== r.height) panel.style.height = height + 'px';
+            dragState = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                left: r.left,
+                top: r.top,
+                width: width,
+                height: height,
+                moved: false,
+                fromDock: false,
+                canDock: true,
+                dockCandidate: false
+            };
+        }
+
         showDockPreview(false);
         document.addEventListener('pointermove', onDragMove);
         document.addEventListener('pointerup', onDragEnd);
@@ -271,15 +313,59 @@
         var dy = e.clientY - dragState.startY;
         if (Math.abs(dx) + Math.abs(dy) > 3) dragState.moved = true;
 
+        // 从停靠态拖出：超过阈值后先切换为悬浮，并让标题栏跟随指针
+        if (dragState.fromDock) {
+            if (!dragState.moved) return;
+            var vpDetach = viewport();
+            var base = rect || defaultRect();
+            var width = clamp(base.width, MIN_W, Math.max(MIN_W, vpDetach.w - DRAG_MARGIN * 2));
+            var height = clamp(base.height, MIN_H, Math.max(MIN_H, vpDetach.h - DRAG_MARGIN * 2));
+            var leftDetach = clamp(e.clientX - width / 2,
+                EDGE_KEEP - width,
+                Math.max(EDGE_KEEP - width, vpDetach.w - EDGE_KEEP));
+            var topDetach = clamp(e.clientY - 20, 0,
+                Math.max(0, vpDetach.h - TITLE_KEEP));
+
+            rect = {
+                left: Math.round(leftDetach),
+                top: Math.round(topDetach),
+                width: Math.round(width),
+                height: Math.round(height)
+            };
+            mode = 'float';
+            applyMode();
+            syncDockButton();
+            saveState();
+
+            var detached = panel.getBoundingClientRect();
+            dragState.left = detached.left;
+            dragState.top = detached.top;
+            dragState.width = detached.width;
+            dragState.height = detached.height;
+            dragState.startX = e.clientX;
+            dragState.startY = e.clientY;
+            dragState.fromDock = false;
+            dragState.canDock = false;
+            dragState.moved = true;
+            dx = 0;
+            dy = 0;
+        }
+
         var vp = viewport();
-        var left = clamp(dragState.left + dx, 0, Math.max(0, vp.w - dragState.width));
-        var top = clamp(dragState.top + dy, 0, Math.max(0, vp.h - dragState.height));
+        var minLeft = EDGE_KEEP - dragState.width;
+        var maxLeft = Math.max(minLeft, vp.w - EDGE_KEEP);
+        var left = clamp(dragState.left + dx, minLeft, maxLeft);
+        // 垂直方向允许向下溢出，但标题栏始终留在视口内
+        var top = clamp(dragState.top + dy, 0, Math.max(0, vp.h - TITLE_KEEP));
         panel.style.left = left + 'px';
         panel.style.top = top + 'px';
         panel.style.right = 'auto';
         panel.style.bottom = 'auto';
 
-        dragState.dockCandidate = pointerInDockZone(e.clientX, e.clientY);
+        var inDockZone = pointerInDockZone(e.clientX, e.clientY);
+        // 从停靠态刚拖出时，指针可能仍在停靠区；先离开一次才允许再次停靠
+        if (!inDockZone) dragState.canDock = true;
+        dragState.dockCandidate = dragState.canDock && inDockZone;
         showDockPreview(dragState.dockCandidate);
     }
 
@@ -291,23 +377,29 @@
         panel.classList.remove('is-dragging');
         showDockPreview(false);
 
+        // 只是点击了停靠态标题栏，没有拖动：保持停靠
+        if (state.fromDock) return;
+
         if (state.dockCandidate) {
             setMode('dock');
             return;
         }
         var r = panel.getBoundingClientRect();
-        rect = clampRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+        var width = minimized && rect ? rect.width : r.width;
+        var height = minimized && rect ? rect.height : r.height;
+        rect = clampRect({ left: r.left, top: r.top, width: width, height: height });
         applyMode();
         saveState();
     }
 
     function onDragCancel() {
         if (!dragState) return;
+        var wasFromDock = dragState.fromDock;
         stopDragListeners();
         dragState = null;
         panel.classList.remove('is-dragging');
         showDockPreview(false);
-        applyMode();
+        if (!wasFromDock) applyMode();
     }
 
     function onDragKeydown(e) {
@@ -513,6 +605,7 @@
         rect = savedRect ? clampRect(savedRect) : defaultRect();
 
         header.addEventListener('pointerdown', startDrag);
+        header.addEventListener('dblclick', onHeaderDoubleClick);
         panel.addEventListener('pointerdown', startResize);
         if (dockBtn) dockBtn.addEventListener('click', toggleDock);
         if (minimizeBtn) minimizeBtn.addEventListener('click', toggleMinimize);

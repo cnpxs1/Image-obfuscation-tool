@@ -46,6 +46,12 @@ const BUILTIN_LANGS_JSON = {
         "encrypt": "混淆",
         "decrypt": "解混淆",
         "restore": "还原",
+        "encryptAll": "混淆所有",
+        "encryptSelected": "混淆所选",
+        "decryptAll": "解混淆所有",
+        "decryptSelected": "解混淆所选",
+        "restoreAll": "还原所有",
+        "restoreSelected": "还原所选",
         "selectAll": "全选",
         "clearSelection": "清空选择",
         "deleteSelected": "删除所选",
@@ -82,7 +88,8 @@ const BUILTIN_LANGS_JSON = {
     "dropzone": {
         "title": "拖拽图片文件到这里，或点击选择文件",
         "subtitle": "支持 PNG、JPG、BMP、WebP 及 ZIP 批量导入",
-        "addButton": "添加图片"
+        "addButton": "添加图片",
+        "dropHint": "松开以导入图片"
     },
     "counter": {
         "total": "共 {n} 张图片",
@@ -469,6 +476,12 @@ const BUILTIN_LANGS_JSON = {
         "encrypt": "Obfuscate",
         "decrypt": "Deobfuscate",
         "restore": "Restore",
+        "encryptAll": "Obfuscate All",
+        "encryptSelected": "Obfuscate Selected",
+        "decryptAll": "Deobfuscate All",
+        "decryptSelected": "Deobfuscate Selected",
+        "restoreAll": "Restore All",
+        "restoreSelected": "Restore Selected",
         "selectAll": "Select All",
         "clearSelection": "Clear Selection",
         "deleteSelected": "Delete Selected",
@@ -505,7 +518,8 @@ const BUILTIN_LANGS_JSON = {
     "dropzone": {
         "title": "Drag image files here, or click to select files",
         "subtitle": "Supports PNG, JPG, BMP, WebP and ZIP batch import",
-        "addButton": "Add Images"
+        "addButton": "Add Images",
+        "dropHint": "Drop to import images"
     },
     "counter": {
         "total": "{n} images in total",

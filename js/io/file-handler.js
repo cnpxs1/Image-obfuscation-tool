@@ -187,51 +187,62 @@ var isProcessing;
     }
 
     // =============================================
-    // 拖拽功能
+    // 整区拖拽支持 - 主内容区任意位置都可放置文件
     // =============================================
 
-    const dropZone = document.getElementById('dropZone');
+    const mainArea = document.getElementById('mainArea');
+    let dragDepth = 0;
 
-    // =============================================
-    // 整页拖拽支持 - 在页面任意位置拖拽文件
-    // =============================================
+    const isFileDrag = (e) => {
+        return !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+    };
 
-    // 拖拽经过时：阻止默认行为并添加高亮样式
+    const setDragging = (on) => {
+        dragDepth = 0;
+        if (mainArea) mainArea.classList.toggle('is-drag-over', on);
+    };
+
+    if (mainArea) {
+        mainArea.addEventListener('dragenter', (e) => {
+            if (!isFileDrag(e)) return;
+            e.preventDefault();
+            dragDepth++;
+            mainArea.classList.add('is-drag-over');
+        });
+
+        mainArea.addEventListener('dragleave', () => {
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) mainArea.classList.remove('is-drag-over');
+        });
+
+        mainArea.addEventListener('dragover', (e) => {
+            if (!isFileDrag(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            mainArea.classList.add('is-drag-over');
+        });
+    }
+
+    // 拖拽经过页面时始终阻止浏览器默认打开文件
     document.addEventListener('dragover', (e) => {
+        if (!isFileDrag(e)) return;
         e.preventDefault();
-        dropZone.classList.add('drag-over');
+        e.dataTransfer.dropEffect = 'copy';
     });
 
-    // 拖拽离开时：智能判断鼠标位置再移除高亮
+    // 拖出窗口时清理高亮
     document.addEventListener('dragleave', (e) => {
-        if (e.relatedTarget === null || !dropZone.contains(e.relatedTarget)) {
-            dropZone.classList.remove('drag-over');
-        }
+        if (e.relatedTarget === null) setDragging(false);
     });
 
-    // 文件放置时：处理拖拽的文件
+    // 文件放置时：整页任意位置都可接收
     document.addEventListener('drop', (e) => {
         e.preventDefault();
-        dropZone.classList.remove('drag-over');
+        setDragging(false);
 
         const files = Array.from(e.dataTransfer.files);
         if (files.length > 0) {
             void handleFiles(files);
-        }
-    });
-
-    // =============================================
-    // 点击拖拽区域：触发文件选择
-    // =============================================
-    dropZone.addEventListener('click', () => {
-        document.getElementById('add-images').click();
-    });
-
-    // 键盘可达：Enter / Space 等同点击
-    dropZone.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            dropZone.click();
         }
     });
 

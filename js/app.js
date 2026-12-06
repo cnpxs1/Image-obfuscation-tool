@@ -257,20 +257,55 @@ async function saveImageInFormat(imageData, format) {
 // =============================================
 
 /**
+ * 更新批量操作按钮文字：未选择时“所有”，有选择时“所选”
+ */
+function updateBatchActionLabels() {
+    const hasSelection = selectedImages.size > 0;
+    const actions = [
+        ['encrypt-btn', hasSelection ? 'common.encryptSelected' : 'common.encryptAll'],
+        ['decrypt-btn', hasSelection ? 'common.decryptSelected' : 'common.decryptAll'],
+        ['restore-btn', hasSelection ? 'common.restoreSelected' : 'common.restoreAll']
+    ];
+    for (const [id, key] of actions) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        const label = btn.querySelector('[data-i18n]');
+        if (label) {
+            label.textContent = t(key);
+            label.setAttribute('data-i18n', key);
+        } else {
+            btn.textContent = t(key);
+        }
+    }
+}
+
+/**
  * 更新保存按钮文字
  */
 function updateSaveButtonText() {
-    const saveBtn = document.getElementById('save-format-btn');
-    if (!saveBtn) return;
     const key = selectedImages.size > 0 ? 'common.saveSelected' : 'common.saveAll';
-    // 按钮内含图标，只改文案节点，避免 textContent 把图标一并清掉
-    const label = saveBtn.querySelector('[data-i18n]');
-    if (label) {
-        label.textContent = t(key);
-        label.setAttribute('data-i18n', key);
-    } else {
-        saveBtn.textContent = t(key);
+    const saveButtons = [
+        document.getElementById('save-format-btn'),
+        document.getElementById('topbar-save-btn')
+    ];
+
+    for (const saveBtn of saveButtons) {
+        if (!saveBtn) continue;
+        // 按钮内含图标，只改文案节点，避免 textContent 把图标一并清掉
+        const label = saveBtn.querySelector('[data-i18n]');
+        if (label) {
+            label.textContent = t(key);
+            label.setAttribute('data-i18n', key);
+        } else {
+            saveBtn.textContent = t(key);
+        }
+        const text = t(key);
+        saveBtn.setAttribute('data-i18n-aria', key);
+        saveBtn.setAttribute('data-i18n-title', key);
+        saveBtn.setAttribute('aria-label', text);
+        saveBtn.setAttribute('title', text);
     }
+    updateBatchActionLabels();
 }
 
 /**
@@ -513,6 +548,8 @@ function updateImageCounter() {
 function toggleEmptyState(visible) {
     const emptyState = document.getElementById('emptyState');
     if (emptyState) {
-        emptyState.style.display = visible ? 'block' : 'none';
+        // 必须保持 flex：用 block 会覆盖 .empty-state 的纵向居中布局，
+        // 导致插图靠左、文字仍居中
+        emptyState.style.display = visible ? 'flex' : 'none';
     }
 }

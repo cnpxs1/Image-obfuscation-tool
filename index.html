@@ -63,22 +63,12 @@
             </div>
 
             <div class="topbar-actions" role="group" data-i18n-aria="shell.primaryActions" aria-label="主要操作">
-                <button type="button" class="btn btn-secondary" data-proxy="add-images"
+                <button type="button" class="btn btn-primary" data-proxy="add-images"
                         data-i18n-aria="common.addImages" data-i18n-title="common.addImages" aria-label="添加图片">
                     <span class="icon icon-import" aria-hidden="true"></span>
                     <span data-i18n="common.addImages">添加图片</span>
                 </button>
-                <button type="button" class="btn btn-primary" data-proxy="encrypt-btn"
-                        data-i18n-aria="common.encrypt" data-i18n-title="common.encrypt" aria-label="混淆">
-                    <span class="icon icon-lock" aria-hidden="true"></span>
-                    <span data-i18n="common.encrypt">混淆</span>
-                </button>
-                <button type="button" class="btn btn-secondary" data-proxy="restore-btn"
-                        data-i18n-aria="common.restore" data-i18n-title="common.restore" aria-label="还原">
-                    <span class="icon icon-restore" aria-hidden="true"></span>
-                    <span data-i18n="common.restore">还原</span>
-                </button>
-                <button type="button" class="btn btn-secondary" data-proxy="save-format-btn"
+                <button id="topbar-save-btn" type="button" class="btn btn-secondary" data-proxy="save-format-btn"
                         data-i18n-aria="common.saveAll" data-i18n-title="common.saveAll" aria-label="保存所有">
                     <span class="icon icon-save" aria-hidden="true"></span>
                     <span data-i18n="common.saveAll">保存所有</span>
@@ -134,7 +124,7 @@
                 <section class="side-block">
                     <h2 class="side-title" data-i18n="shell.batchTitle">批量操作</h2>
                     <div class="side-actions">
-                        <button id="encrypt-btn" type="button" class="btn btn-primary btn-block">
+                        <button id="encrypt-btn" type="button" class="btn btn-secondary btn-block">
                             <span class="icon icon-lock" aria-hidden="true"></span>
                             <span data-i18n="common.encrypt">混淆</span>
                         </button>
@@ -147,8 +137,8 @@
                             <span data-i18n="common.restore">还原</span>
                         </button>
                         <div class="side-actions-row">
-                            <button id="select-all" type="button" class="btn btn-ghost btn-sm" data-i18n="common.selectAll">全选</button>
-                            <button id="clear-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="common.clearSelection">清空选择</button>
+                            <button id="select-all" type="button" class="btn btn-primary btn-sm" data-i18n="common.selectAll">全选</button>
+                            <button id="clear-selection" type="button" class="btn btn-secondary btn-sm" data-i18n="common.clearSelection">清空选择</button>
                         </div>
                         <button id="clear-all" type="button" class="btn btn-danger-ghost btn-block" data-i18n="common.deleteSelected">删除所选</button>
                         <button id="save-format-btn" type="button" class="btn btn-primary btn-block">
@@ -246,15 +236,7 @@
                         </div>
                     </div>
 
-                    <div class="drop-zone" id="dropZone" role="button" tabindex="0" data-i18n-aria="dropzone.title" aria-label="拖拽图片文件到这里，或点击选择文件">
-                        <input type="file" accept="image/*,.zip" id="add-images" multiple style="display: none;">
-                        <div class="drop-inner">
-                            <span class="drop-icon icon icon-import" aria-hidden="true"></span>
-                            <p class="drop-title" data-i18n="dropzone.title">拖拽图片文件到这里，或点击选择文件</p>
-                            <p class="drop-sub" data-i18n="dropzone.subtitle">支持 PNG、JPG、BMP、WebP 及 ZIP 批量导入</p>
-                            <span class="btn btn-primary drop-action" data-i18n="dropzone.addButton">添加图片</span>
-                        </div>
-                    </div>
+                    <input type="file" accept="image/*,.zip" id="add-images" multiple style="display: none;">
 
                     <div class="status-region" aria-live="polite">
                         <div class="batch-status" id="batchStatus"></div>
@@ -263,12 +245,12 @@
 
                     <div class="image-list" id="imageList">
                         <div class="empty-state" id="emptyState">
-                            <svg class="empty-art" viewBox="0 0 160 120" fill="none" stroke="currentColor" aria-hidden="true">
-                                <rect x="12" y="20" width="136" height="84" rx="10" opacity=".28"></rect>
-                                <rect x="28" y="36" width="44" height="36" rx="6" opacity=".5"></rect>
-                                <circle cx="96" cy="48" r="12" opacity=".5"></circle>
-                                <path d="M32 92l24-22 18 16 14-12 26 24" opacity=".5" stroke-linejoin="round"></path>
-                                <path d="M64 20V8M80 20V8M96 20V8" opacity=".3" stroke-linecap="round"></path>
+                            <svg class="empty-art" viewBox="0 0 180 120" aria-hidden="true">
+                                <rect class="empty-art-tint" x="10" y="10" width="160" height="100" rx="18"/>
+                                <rect class="empty-art-blue" x="30" y="28" width="52" height="40" rx="10"/>
+                                <circle class="empty-art-green" cx="132" cy="48" r="22"/>
+                                <path class="empty-art-coral" d="M30 102V70l40 32Z"/>
+                                <path class="empty-art-sand" d="M150 102h-34a34 34 0 0 1 34-34Z"/>
                             </svg>
                             <h2 class="empty-title" data-i18n="empty.title">还没有图片</h2>
                             <p class="empty-desc" data-i18n="empty.desc">拖入图片或选择文件开始，所有处理都在本地完成。</p>
@@ -282,12 +264,19 @@
                 </div>
             </div>
 
+            <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+                <span class="icon icon-import" aria-hidden="true"></span>
+                <span class="drop-overlay-text" data-i18n="dropzone.dropHint">松开以导入图片</span>
+            </div>
+
+            <!-- Toast 宿主：相对主内容区水平居中 -->
+            <div class="toast-host" id="toastHost" aria-live="polite" aria-atomic="true"></div>
+
             <!-- ==================== 日志窗口 / 底部抽屉 ==================== -->
             <section class="log-panel" id="logPanel" role="region" data-i18n-aria="log.title" aria-label="日志" aria-hidden="true" tabindex="-1">
                 <header class="log-panel-header" id="logDragHandle">
                     <span class="log-grip" aria-hidden="true"></span>
                     <span class="log-panel-title" data-i18n="log.title">日志</span>
-                    <div class="log-title-counts" id="logTitleCounts" aria-hidden="true"></div>
                     <div class="log-window-actions">
                         <button type="button" id="logDockBtn" class="icon-btn icon-btn-sm" aria-pressed="false"
                                 data-i18n-title="log.dock" data-i18n-aria="log.dock" aria-label="停靠到底部">
@@ -364,8 +353,8 @@
     </div>
 
     <!-- ==================== 设置面板（桌面侧滑 / 移动全屏） ==================== -->
-    <div id="settings-container" class="settings-overlay" style="display: none;">
-        <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div id="settings-container" class="settings-overlay" aria-hidden="true">
+        <div class="settings-panel" role="dialog" aria-modal="false" aria-labelledby="settings-title">
             <header class="settings-head">
                 <h2 id="settings-title" data-i18n="settings.title">高级设置</h2>
                 <button id="close-settings-btn" type="button" class="icon-btn icon-btn-sm"
@@ -496,9 +485,6 @@
             </div>
         </div>
     </div>
-
-    <!-- Toast 宿主：最多同时显示 1 条 -->
-    <div class="toast-host" id="toastHost" aria-live="polite" aria-atomic="true"></div>
 
     <!-- ============================================================
          脚本加载（按依赖顺序排列，file:// 兼容方案，无 ES Module）

@@ -161,24 +161,34 @@ document.addEventListener('DOMContentLoaded', function() {
     if (settingsBtn && settingsContainer) {
         settingsBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            const isHidden = settingsContainer.style.display === 'none' || settingsContainer.style.display === '';
-            settingsContainer.style.display = isHidden ? 'block' : 'none';
-
-            if (isHidden) {
+            const isOpen = settingsContainer.classList.contains('is-open');
+            if (!isOpen) {
+                settingsContainer.classList.add('is-open');
+                settingsContainer.setAttribute('aria-hidden', 'false');
                 if (!colorPickerInstance) {
                     updateColorInputs(null);
                     setTimeout(() => initColorPicker(), 100);
                 }
-            } else {
-                disconnectColorPicker();
+                return;
             }
+
+            // 已从左栏打开：切到顶栏位置，不关闭
+            if (settingsContainer.classList.contains('from-sidebar')) {
+                settingsContainer.classList.remove('from-sidebar');
+                return;
+            }
+
+            settingsContainer.classList.remove('is-open');
+            settingsContainer.setAttribute('aria-hidden', 'true');
+            disconnectColorPicker();
         });
 
         if (closeSettingsBtn) {
             closeSettingsBtn.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                settingsContainer.style.display = 'none';
+                settingsContainer.classList.remove('is-open');
+                settingsContainer.setAttribute('aria-hidden', 'true');
                 disconnectColorPicker();
             });
         }

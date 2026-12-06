@@ -38,6 +38,12 @@
         "encrypt": "Obfuscate",
         "decrypt": "Deobfuscate",
         "restore": "Restore",
+        "encryptAll": "Obfuscate All",
+        "encryptSelected": "Obfuscate Selected",
+        "decryptAll": "Deobfuscate All",
+        "decryptSelected": "Deobfuscate Selected",
+        "restoreAll": "Restore All",
+        "restoreSelected": "Restore Selected",
         "selectAll": "Select All",
         "clearSelection": "Clear Selection",
         "deleteSelected": "Delete Selected",
@@ -74,7 +80,8 @@
     "dropzone": {
         "title": "Drag image files here, or click to select files",
         "subtitle": "Supports PNG, JPG, BMP, WebP and ZIP batch import",
-        "addButton": "Add Images"
+        "addButton": "Add Images",
+        "dropHint": "Drop to import images"
     },
     "counter": {
         "total": "{n} images in total",

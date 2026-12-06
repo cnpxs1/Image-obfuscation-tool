@@ -747,7 +747,12 @@
 }
 
 .log-panel.docked .log-panel-header {
-    cursor: default;
+    cursor: grab;
+}
+
+.log-panel.is-dragging .log-panel-header,
+.log-panel.docked .log-panel-header:active {
+    cursor: grabbing;
 }
 
 .log-grip {
@@ -771,34 +776,6 @@
     text-transform: uppercase;
     color: var(--text-muted);
 }
-
-.log-title-counts {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-left: var(--sp-1);
-    font-size: 11px;
-    color: var(--text-faint);
-    font-variant-numeric: tabular-nums;
-}
-
-.log-title-count {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.log-title-count::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-.log-title-count.is-error { color: var(--danger); }
-.log-title-count.is-warn { color: var(--warning); }
-.log-title-count.is-info { color: var(--accent); }
 
 .log-window-actions {
     display: flex;

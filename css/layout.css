@@ -40,6 +40,35 @@
     min-width: 0;
 }
 
+/* 桌面端让顶栏操作按钮的左边缘对齐左栏右边界 */
+@media (min-width: 1024px) {
+    .topbar {
+        grid-template-columns: calc(var(--sidebar-w) - var(--sp-4)) minmax(0, 1fr) auto;
+        padding-left: 0;
+    }
+
+    .topbar-brand {
+        padding-left: var(--sp-4);
+    }
+
+    /* 分割线对齐左栏右边界，按钮在其右侧留出间距 */
+    .topbar-actions {
+        position: relative;
+        padding-left: var(--sp-3);
+    }
+
+    .topbar-actions::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 1px;
+        height: 20px;
+        background: var(--border);
+        transform: translateY(-50%);
+    }
+}
+
 .brand-mark {
     display: inline-flex;
     align-items: center;
@@ -82,7 +111,7 @@
 .topbar-actions {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: var(--sp-2);
     min-width: 0;
 }
@@ -363,84 +392,39 @@
     flex: 0 0 auto;
 }
 
-/* ==================== 拖放区 ==================== */
-.drop-zone {
-    position: relative;
-    margin-bottom: var(--sp-4);
-    padding: var(--sp-6) var(--sp-4);
-    border: 1.5px dashed var(--border-strong);
-    border-radius: var(--r-md);
-    background: var(--surface);
-    text-align: center;
-    cursor: pointer;
-    transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
-}
-
-.drop-zone:hover {
-    border-color: var(--accent);
-    background: var(--surface);
-}
-
-.drop-zone.drag-over {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-}
-
-.drop-inner {
-    display: flex;
+/* ==================== 整区拖放 ==================== */
+.drop-overlay {
+    position: absolute;
+    inset: var(--sp-3);
+    z-index: 30;
+    display: none;
     flex-direction: column;
     align-items: center;
-    gap: var(--sp-1);
+    justify-content: center;
+    gap: var(--sp-2);
+    border: 2px dashed var(--accent);
+    border-radius: var(--r-lg);
+    background: var(--accent-soft-solid);
+    color: var(--accent);
+    font-size: var(--fs-15);
+    font-weight: 600;
     pointer-events: none;
 }
 
-.drop-icon {
-    width: 28px;
-    height: 28px;
-    margin-bottom: var(--sp-1);
-    color: var(--accent);
+.main-area.is-drag-over .drop-overlay {
+    display: flex;
 }
 
-.drop-title {
-    font-size: var(--fs-14);
-    font-weight: 500;
+/* 已有图片时用半透明模糊蒙版，保留图片轮廓又让提示层清晰可读 */
+.app[data-has-images="true"] .main-area.is-drag-over .drop-overlay {
+    background: var(--drag-mask);
+    -webkit-backdrop-filter: blur(10px) saturate(1.05);
+    backdrop-filter: blur(10px) saturate(1.05);
 }
 
-.drop-sub {
-    font-size: var(--fs-12);
-    color: var(--text-muted);
-}
-
-.drop-action {
-    margin-top: var(--sp-2);
-}
-
-/* 已有图片时，拖放区收成细条，避免挤压列表 */
-.app[data-has-images="true"] .drop-zone {
-    padding: var(--sp-2) var(--sp-4);
-}
-
-.app[data-has-images="true"] .drop-inner {
-    flex-direction: row;
-    justify-content: center;
-    gap: var(--sp-3);
-}
-
-.app[data-has-images="true"] .drop-icon {
-    width: 18px;
-    height: 18px;
-    margin: 0;
-}
-
-.app[data-has-images="true"] .drop-title {
-    font-size: var(--fs-13);
-    font-weight: 400;
-    color: var(--text-muted);
-}
-
-.app[data-has-images="true"] .drop-sub,
-.app[data-has-images="true"] .drop-action {
-    display: none;
+.drop-overlay .icon {
+    width: 32px;
+    height: 32px;
 }
 
 /* ==================== 状态与计数 ==================== */
@@ -492,20 +476,35 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 300px;
+    min-height: 360px;
     padding: var(--sp-6) var(--sp-4);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--r-lg);
-    background: var(--surface);
     text-align: center;
 }
 
 .empty-art {
-    width: 160px;
+    width: 180px;
     height: 120px;
     margin-bottom: var(--sp-2);
-    color: var(--accent);
-    opacity: 0.75;
+}
+
+.empty-art-tint {
+    fill: var(--empty-tint);
+}
+
+.empty-art-blue {
+    fill: var(--empty-blue);
+}
+
+.empty-art-green {
+    fill: var(--empty-green);
+}
+
+.empty-art-coral {
+    fill: var(--empty-coral);
+}
+
+.empty-art-sand {
+    fill: var(--empty-sand);
 }
 
 .empty-title {
@@ -525,11 +524,7 @@
     color: var(--text-faint);
 }
 
-/* 没有图片时，空白页本身就是拖放区；有图片后再显示紧凑拖放条 */
-.app:not([data-has-images="true"]) .drop-zone {
-    display: none;
-}
-
+/* 没有图片时，空状态直接铺在内容区，整区都是拖放目标 */
 /* ==================== 移动端底部操作条 ==================== */
 .bottombar {
     grid-area: bottombar;
@@ -564,14 +559,22 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-settings);
-    background: var(--overlay);
+    background: transparent;
     overflow: hidden;
+    pointer-events: none;
+    visibility: hidden;
+    transition: visibility 0s linear var(--dur-2);
+}
+
+.settings-overlay.is-open {
+    visibility: visible;
+    transition: visibility 0s linear 0s;
 }
 
 .settings-panel {
     display: flex;
     flex-direction: column;
-    width: min(440px, 100%);
+    width: min(var(--settings-w), 100%);
     height: 100vh;
     height: 100dvh;
     margin-left: auto;
@@ -579,6 +582,19 @@
     overscroll-behavior: contain;
     background: var(--surface);
     box-shadow: var(--shadow-3);
+    pointer-events: auto;
+    opacity: 0;
+    transform: translateX(16px) scale(0.99);
+    transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+
+.settings-overlay.is-open .settings-panel {
+    opacity: 1;
+    transform: none;
+}
+
+.settings-overlay:not(.is-open) .settings-panel {
+    pointer-events: none;
 }
 
 .settings-head {
@@ -600,6 +616,36 @@
 
 .settings-body {
     padding: var(--sp-1) var(--sp-5) var(--sp-6);
+}
+
+/* 从左栏打开：面板紧贴侧栏右侧，作为侧栏的延伸；顶栏入口仍用右侧抽屉 */
+@media (min-width: 1024px) {
+    .settings-overlay .settings-panel {
+        height: calc(100dvh - var(--topbar-h));
+        margin-top: var(--topbar-h);
+    }
+
+    .settings-overlay.from-sidebar .settings-panel {
+        width: min(var(--settings-w), calc(100vw - var(--sidebar-w)));
+        margin-left: var(--sidebar-w);
+        margin-right: auto;
+        border-left: 0;
+        box-shadow: var(--shadow-2);
+    }
+
+    /* 打开设置时压缩主内容区，避免被面板覆盖 */
+    .app .main-area {
+        transition: margin-left var(--dur-2) var(--ease),
+                    margin-right var(--dur-2) var(--ease);
+    }
+
+    .app.settings-open-sidebar .main-area {
+        margin-left: var(--settings-w);
+    }
+
+    .app.settings-open-drawer .main-area {
+        margin-right: var(--settings-w);
+    }
 }
 
 .setting-section {
@@ -815,16 +861,17 @@
 
 /* ==================== Toast ==================== */
 .toast-host {
-    position: fixed;
-    top: calc(var(--topbar-h) + var(--sp-3));
-    left: 50%;
+    position: absolute;
+    top: var(--sp-3);
+    left: 0;
+    right: 0;
     z-index: var(--z-toast);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--sp-2);
-    width: min(92vw, 520px);
-    transform: translateX(-50%);
+    width: min(92%, 520px);
+    margin: 0 auto;
     pointer-events: none;
 }
 

@@ -185,10 +185,6 @@
         gap: var(--sp-1);
     }
 
-    .drop-zone {
-        padding: var(--sp-5) var(--sp-3);
-    }
-
     .image-list {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--sp-3);
@@ -318,8 +314,8 @@
 
     .toast-host {
         top: auto;
-        bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom) + var(--sp-3));
-        width: calc(100vw - var(--sp-6));
+        bottom: var(--sp-3);
+        width: calc(100% - var(--sp-6));
     }
 
     .toast {
@@ -392,8 +388,8 @@
     }
 
     .empty-art {
-        width: 96px;
-        height: 72px;
+        width: 132px;
+        height: 88px;
     }
 }
 
@@ -482,7 +478,6 @@
     .drawer-scrim,
     .settings-overlay,
     .toast-host,
-    .drop-zone,
     .content-tools {
         display: none !important;
     }
