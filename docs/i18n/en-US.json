@@ -391,6 +391,7 @@
     },
     "i18n": {
         "label": "Language",
+        "getTemplate": "Get Reference Language File",
         "importBtn": "Import language file",
         "removeBtn": "Remove current language",
         "hint": "Pick a built-in language or import a custom .json language file (see i18n/template.json)",
