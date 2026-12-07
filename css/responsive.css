@@ -112,6 +112,7 @@
     }
 
     .topbar-actions,
+    .lang-menu-wrap,
     .lang-entry,
     #settings-btn {
         display: none;
@@ -409,6 +410,7 @@
     }
 
     .topbar-actions,
+    .lang-menu-wrap,
     .lang-entry,
     #settings-btn {
         display: none;

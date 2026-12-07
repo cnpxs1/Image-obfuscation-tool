@@ -399,6 +399,7 @@ const BUILTIN_LANGS_JSON = {
     },
     "i18n": {
         "label": "界面语言",
+        "getTemplate": "获取参考语言文件",
         "importBtn": "导入语言文件",
         "removeBtn": "删除当前语言",
         "hint": "支持选择内置语言，或导入 .json 格式的自定义语言文件（参考 i18n/template.json）",
@@ -829,6 +830,7 @@ const BUILTIN_LANGS_JSON = {
     },
     "i18n": {
         "label": "Language",
+        "getTemplate": "Get Reference Language File",
         "importBtn": "Import language file",
         "removeBtn": "Remove current language",
         "hint": "Pick a built-in language or import a custom .json language file (see i18n/template.json)",

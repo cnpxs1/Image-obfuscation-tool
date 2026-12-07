@@ -131,6 +131,147 @@
     text-overflow: ellipsis;
 }
 
+/* 顶栏语言下拉菜单 */
+.lang-menu-wrap {
+    position: relative;
+}
+
+.lang-dropdown {
+    position: absolute;
+    top: calc(100% + var(--sp-2));
+    right: 0;
+    z-index: calc(var(--z-topbar) + 1);
+    display: flex;
+    flex-direction: column;
+    width: min(240px, calc(100vw - var(--sp-6)));
+    max-height: 40vh;
+    overflow: hidden;
+    padding: var(--sp-1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-2);
+}
+
+.lang-dropdown[hidden] {
+    display: none;
+}
+
+.lang-dropdown-list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    gap: 2px;
+    padding-bottom: 2px;
+    overflow-y: auto;
+}
+
+.lang-dropdown-footer {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: var(--sp-1);
+    padding-top: var(--sp-1);
+    border-top: 1px solid var(--border);
+}
+
+.lang-dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: 34px;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-13);
+    text-align: left;
+    cursor: pointer;
+}
+
+.lang-dropdown-item:hover {
+    background: var(--surface-2);
+}
+
+.lang-dropdown-item[aria-checked="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.lang-dropdown-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lang-dropdown-code {
+    flex: 0 0 auto;
+    color: var(--text-faint);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.lang-dropdown-item[aria-checked="true"] .lang-dropdown-code {
+    color: var(--accent);
+    opacity: 0.8;
+}
+
+.lang-dropdown-import::after {
+    display: none;
+}
+
+.lang-dropdown-link {
+    align-self: flex-start;
+    padding: 2px var(--sp-2);
+    border: 0;
+    background: transparent;
+    color: var(--text-faint);
+    font-size: 11px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.lang-dropdown-link:hover {
+    color: var(--accent);
+}
+
+.settings-reference-link {
+    display: inline-flex;
+    align-self: start;
+    justify-self: start;
+    margin-top: 0;
+    padding: 0;
+    color: var(--accent);
+    font-size: var(--fs-12);
+    line-height: 1.4;
+}
+
+.setting-section.setting-section-language {
+    padding-bottom: var(--sp-2);
+}
+
+.lang-dropdown-item::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.lang-dropdown-item[aria-checked="true"]::after {
+    background: var(--accent);
+}
+
 /* ==================== 左侧栏 ==================== */
 .sidebar {
     grid-area: sidebar;

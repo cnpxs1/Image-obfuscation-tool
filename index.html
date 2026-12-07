@@ -80,11 +80,23 @@
                         data-i18n-aria="shell.theme" data-i18n-title="shell.theme" aria-label="切换主题">
                     <span class="icon icon-theme" aria-hidden="true"></span>
                 </button>
-                <button id="lang-menu-btn" type="button" class="btn btn-ghost lang-entry"
-                        data-i18n-aria="i18n.label" data-i18n-title="i18n.hint" aria-label="界面语言">
-                    <span class="icon icon-language" aria-hidden="true"></span>
-                    <span id="lang-current-name">简体中文</span>
-                </button>
+                <div class="lang-menu-wrap">
+                    <button id="lang-menu-btn" type="button" class="btn btn-ghost lang-entry"
+                            data-i18n-aria="i18n.label" data-i18n-title="i18n.label" aria-label="界面语言"
+                            aria-haspopup="true" aria-expanded="false" aria-controls="langDropdown">
+                        <span class="icon icon-language" aria-hidden="true"></span>
+                        <span id="lang-current-name">简体中文</span>
+                    </button>
+                    <div class="lang-dropdown" id="langDropdown" hidden>
+                        <div class="lang-dropdown-list" id="langDropdownList" role="menu" aria-labelledby="lang-menu-btn"></div>
+                        <div class="lang-dropdown-footer">
+                            <button type="button" id="langImportBtn" class="lang-dropdown-item lang-dropdown-import"
+                                    data-i18n="i18n.importBtn">导入语言文件</button>
+                            <button type="button" id="langReferenceBtn" class="lang-dropdown-link"
+                                    data-i18n="i18n.getTemplate">获取参考语言文件</button>
+                        </div>
+                    </div>
+                </div>
                 <button id="settings-btn" type="button" class="icon-btn"
                         data-i18n-aria="settings.title" data-i18n-title="settings.title" aria-label="高级设置">
                     <span class="icon icon-settings" aria-hidden="true"></span>
@@ -362,7 +374,7 @@
             </header>
 
             <div class="settings-body">
-                <section class="setting-section">
+                <section class="setting-section setting-section-language">
                     <h3 class="setting-title" data-i18n="i18n.label">界面语言</h3>
                     <p class="setting-desc" data-i18n="i18n.hint">支持选择内置语言，或导入 .json 格式的自定义语言文件</p>
                     <div class="i18n-bar" title="" data-i18n-title="i18n.hint">
@@ -371,6 +383,9 @@
                         <button id="lang-remove-btn" type="button" class="i18n-btn i18n-btn-danger" style="display:none;" data-i18n="i18n.removeBtn">删除当前语言</button>
                         <input type="file" id="lang-import-input" accept=".json,application/json" multiple style="display:none;">
                     </div>
+                    <button id="settingsReferenceBtn" type="button"
+                            class="lang-dropdown-link settings-reference-link"
+                            data-i18n="i18n.getTemplate">获取参考语言文件</button>
                 </section>
 
                 <hr class="setting-separator">

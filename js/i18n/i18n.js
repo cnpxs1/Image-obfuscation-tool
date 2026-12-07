@@ -111,6 +111,17 @@
         return { dict: flattenDict(data, '', {}), meta: meta };
     }
 
+    /** 按语言标识排序（同标识时按名称），当前语言不置顶 */
+    function sortLanguages() {
+        I18n.languages.sort(function (a, b) {
+            const ak = String(a.lang || a.id || '').toLowerCase();
+            const bk = String(b.lang || b.id || '').toLowerCase();
+            const byTag = ak.localeCompare(bk, 'en', { numeric: true, sensitivity: 'base' });
+            if (byTag !== 0) return byTag;
+            return String(a.name || '').localeCompare(String(b.name || ''), 'en', { sensitivity: 'base' });
+        });
+    }
+
     /** 读取 localStorage（异常安全） */
     function readStorage(key) {
         try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -135,6 +146,7 @@
                     id: parsed.meta.id || id,
                     name: parsed.meta.name,
                     author: parsed.meta.author,
+                    lang: parsed.meta.lang || parsed.meta.id || id,
                     builtin: true
                 });
                 if (id === FALLBACK_LANG) I18n.fallbackDict = parsed.dict;
@@ -144,6 +156,7 @@
         }
         // 同步种子字典：当前语言尚未加载时先用 zh-CN，保证 t() 可用
         if (Object.keys(I18n.dict).length === 0) I18n.dict = I18n.fallbackDict;
+        sortLanguages();
     }
 
     /** 恢复 localStorage 中的自定义语言 */
@@ -162,14 +175,21 @@
                 // 跳过与内置语言或已有条目重复的 id，避免下拉框出现重复项
                 if (findLanguage(entry.id)) continue;
                 try {
-                    parseLanguageJson(entry.json);
+                    const parsed = parseLanguageJson(entry.json);
                     I18n.customLangs.push({ id: entry.id, name: name, author: author, json: entry.json });
-                    I18n.languages.push({ id: entry.id, name: name, author: author, builtin: false });
+                    I18n.languages.push({
+                        id: entry.id,
+                        name: name,
+                        author: author,
+                        lang: parsed.meta.lang || entry.id,
+                        builtin: false
+                    });
                 } catch (e) {
                     console.warn('[i18n] 自定义语言 ' + entry.id + ' 恢复失败: ' + e.message);
                 }
             }
         } catch (e) { /* localStorage 不可用 */ }
+        sortLanguages();
     }
 
     /** 按 id 查找语言 */
@@ -402,7 +422,14 @@
                 I18n.customLangs.push(entry);
                 // 替换自定义列表中的同名条目（内置语言不在此列）
                 I18n.languages = I18n.languages.filter(function (l) { return !(l.id === id && !l.builtin); });
-                I18n.languages.push({ id: id, name: parsed.meta.name, author: parsed.meta.author, builtin: false });
+                I18n.languages.push({
+                    id: id,
+                    name: parsed.meta.name,
+                    author: parsed.meta.author,
+                    lang: parsed.meta.lang || id,
+                    builtin: false
+                });
+                sortLanguages();
                 try { localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(I18n.customLangs)); } catch (e) { /* 忽略 */ }
 
                 await setLanguage(id, true);
@@ -417,6 +444,7 @@
     async function removeLanguage(id) {
         I18n.customLangs = I18n.customLangs.filter(function (l) { return l.id !== id; });
         I18n.languages = I18n.languages.filter(function (l) { return !(l.id === id && !l.builtin); });
+        sortLanguages();
         try { localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(I18n.customLangs)); } catch (e) { /* 忽略 */ }
         if (I18n.langId === id) {
             await setLanguage(FALLBACK_LANG, true);
@@ -431,6 +459,40 @@
         return lang ? lang.name : I18n.langId;
     }
 
+    /** 获取参考语言文件（英文内容；优先读取 i18n/en-US.json，单文件/离线时用内置快照重建） */
+    async function getReferenceJson() {
+        const singleFile = typeof window !== 'undefined' && window.__SINGLE_FILE__ === true;
+        if (!singleFile && typeof fetch === 'function') {
+            try {
+                const res = await fetch('i18n/en-US.json', { cache: 'no-cache' });
+                if (res.ok) {
+                    const data = JSON.parse(await res.text());
+                    data.meta = {
+                        id: 'my-lang',
+                        name: 'My Language',
+                        lang: 'en-US',
+                        author: 'your name'
+                    };
+                    return JSON.stringify(data, null, 4);
+                }
+            } catch (e) {
+                // file:// 或语言文件缺失时继续使用内置快照
+            }
+        }
+
+        const snapshots = getBuiltinSnapshots();
+        const raw = snapshots['en-US'] || snapshots[FALLBACK_LANG];
+        if (!raw) throw new Error('Reference language is not available');
+        const data = JSON.parse(raw);
+        data.meta = {
+            id: 'my-lang',
+            name: 'My Language',
+            lang: 'en-US',
+            author: 'your name'
+        };
+        return JSON.stringify(data, null, 4);
+    }
+
     // ---- 导出到全局 ----
     global.I18n = I18n;
     global.t = t;
@@ -441,6 +503,7 @@
     I18n.importLanguages = importLanguages;
     I18n.removeLanguage = removeLanguage;
     I18n.getCurrentName = getCurrentName;
+    I18n.getReferenceJson = getReferenceJson;
 
     // 立即启动初始化（异步，不阻塞脚本加载）；catch 防止未处理的 Promise 拒绝
     void init().catch(function (e) {
