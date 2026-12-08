@@ -405,6 +405,7 @@ const BUILTIN_LANGS_JSON={"zh-CN":String.raw`{
     },
     "license": {
         "title": "开源许可证",
+        "backToGallery": "返回图库",
         "pageTitle": "开源许可证 - 图片混淆工具",
         "toolDesc": "基于希尔伯特曲线的轻量化纯前端图像混淆/解混淆工具",
         "viewerDesc": "JavaScript 图像查看器",
@@ -835,6 +836,7 @@ const BUILTIN_LANGS_JSON={"zh-CN":String.raw`{
     },
     "license": {
         "title": "Open Source Licenses",
+        "backToGallery": "Back to Gallery",
         "pageTitle": "Open Source Licenses - Image Obfuscation Tool",
         "toolDesc": "A lightweight pure-frontend image obfuscation/deobfuscation tool based on Hilbert curves",
         "viewerDesc": "JavaScript image viewer",

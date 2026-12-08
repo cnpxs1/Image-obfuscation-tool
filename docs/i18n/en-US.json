@@ -405,6 +405,7 @@
     },
     "license": {
         "title": "Open Source Licenses",
+        "backToGallery": "Back to Gallery",
         "pageTitle": "Open Source Licenses - Image Obfuscation Tool",
         "toolDesc": "A lightweight pure-frontend image obfuscation/deobfuscation tool based on Hilbert curves",
         "viewerDesc": "JavaScript image viewer",
