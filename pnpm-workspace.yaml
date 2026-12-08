@@ -1,2 +1,6 @@
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - fflate@0.8.4
+overrides:
+  terser: ^5.51.4

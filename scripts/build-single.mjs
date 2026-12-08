@@ -72,7 +72,7 @@ const inlineAssetsBlock = [
     '</script>',
     '<script>',
     // fflate 的 UMD 文件本身不含版权注释，此处补充 license 声明
-    '/*! fflate v0.8.3 | MIT License | https://github.com/101arrowz/fflate */',
+    '/*! fflate v0.8.4 | MIT License | https://github.com/101arrowz/fflate */',
     fflateJs,
     '</script>',
 ].join('\n');

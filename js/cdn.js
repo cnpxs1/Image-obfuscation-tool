@@ -209,9 +209,9 @@ function disableZipToggle() {
 
 loadScriptWithFallback(
     'fflate', window.fflateResources,
-    'https://fastly.jsdelivr.net/npm/fflate@0.8.3/umd/index.min.js',
+    'https://fastly.jsdelivr.net/npm/fflate@0.8.4/umd/index.min.js',
     [
-        'https://unpkg.com/fflate@0.8.3/umd/index.js',
+        'https://unpkg.com/fflate@0.8.4/umd/index.js',
         './assets/fflate/fflate.js'
     ],
     function() {

@@ -1,4 +1,5 @@
-const CACHE_VERSION = 'v7';
+// 各分支独立连续；dev 使用 V2-dev1，main 保持自身的 v1
+const CACHE_VERSION = 'V2-dev1';
 const PRECACHE_NAME = `image-tool-precache-${CACHE_VERSION}`;
 const RUNTIME_NAME = `image-tool-runtime-${CACHE_VERSION}`;
 
