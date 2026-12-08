@@ -1,5 +1,5 @@
-// 各分支独立连续；dev 使用 V2-dev1，main 保持自身的 v1
-const CACHE_VERSION = 'V2-dev1';
+// 各分支独立连续；dev V1.3 使用 V2-dev2，main 保持自身的 v1
+const CACHE_VERSION = 'V2-dev2';
 const PRECACHE_NAME = `image-tool-precache-${CACHE_VERSION}`;
 const RUNTIME_NAME = `image-tool-runtime-${CACHE_VERSION}`;
 
@@ -18,6 +18,7 @@ const PRECACHE_URLS = [
     './assets/fflate/fflate.js',
     './img/icons/import.svg',
     './img/icons/save.svg',
+    './img/icons/back.svg',
     './img/icons/lock.svg',
     './img/icons/unlock.svg',
     './img/icons/restore.svg',

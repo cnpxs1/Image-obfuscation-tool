@@ -495,6 +495,139 @@
     margin: 0 auto;
 }
 
+/* ==================== 内容区许可证视图 ==================== */
+.content.license-mode > .content-head,
+.content.license-mode > .status-region,
+.content.license-mode > .image-list,
+.content.license-mode > #add-images {
+    display: none;
+}
+
+.license-view {
+    display: none;
+}
+
+.content.license-mode .license-view {
+    display: block;
+}
+
+.license-view-head {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 calc(var(--main-pad) * -1) var(--sp-3);
+    padding: var(--sp-3) var(--main-pad);
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+}
+
+.license-view .license-back-btn {
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    justify-content: center;
+}
+
+.license-view .license-back-btn .icon {
+    width: 18px;
+    height: 18px;
+}
+
+.license-view-body {
+    max-width: 900px;
+    margin: 0 auto;
+    padding-bottom: var(--sp-6);
+}
+
+.license-view .container {
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.license-view .main-title {
+    margin: var(--sp-4) 0 var(--sp-6);
+    color: var(--text);
+    font-size: var(--fs-24);
+    text-align: center;
+}
+
+.license-view .section-title {
+    margin: var(--sp-6) 0 var(--sp-3);
+    padding-bottom: var(--sp-1);
+    border-bottom: 2px solid var(--accent);
+    font-size: var(--fs-18);
+}
+
+.license-view .section-title a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.license-view .section-title a:hover {
+    text-decoration: underline;
+}
+
+.license-view .description {
+    margin-bottom: var(--sp-3);
+    color: var(--text-muted);
+    font-size: var(--fs-13);
+    font-style: italic;
+}
+
+.license-view .license-content {
+    margin-bottom: var(--sp-6);
+    padding: var(--sp-4);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    line-height: 1.6;
+    white-space: pre;
+    overflow-x: auto;
+}
+
+.license-view .license-link {
+    margin: var(--sp-3) 0;
+}
+
+.license-view .license-link a {
+    color: var(--accent);
+    font-size: var(--fs-12);
+}
+
+.license-view .license-toggle-btn {
+    display: block;
+    padding: var(--sp-3) 0 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font-size: var(--fs-13);
+    cursor: pointer;
+}
+
+.license-view .license-toggle-btn:hover {
+    text-decoration: underline;
+}
+
+.license-view #long-license {
+    min-height: 100px;
+    padding-bottom: var(--sp-2);
+}
+
+.license-view #long-license-full {
+    display: none;
+    overflow-x: auto;
+    white-space: pre;
+}
+
+.license-view .license-full-text {
+    margin: 0;
+    font-family: var(--font-mono);
+    white-space: pre;
+}
+
 /* 内容工具栏：吸顶 */
 .content-head {
     position: sticky;

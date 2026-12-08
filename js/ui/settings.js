@@ -239,156 +239,50 @@
     // 开源许可证
     // =============================================
 
-    // 显示开源许可证信息（新标签页打开）
+    // 在内容区显示开源许可证（不打开新标签页）
     function showLicenseInfo() {
-        const newTab = window.open('', '_blank');
-        if (!newTab) {
-            alert(t('alert.popupBlocked'));
+        const content = document.querySelector('#mainScroll .content');
+        if (!content) return;
+
+        const existing = document.getElementById('licenseView');
+        if (existing) {
+            existing.scrollIntoView({ block: 'start' });
             return;
         }
 
-        const doc = newTab.document;
-        doc.title = t('license.pageTitle');
+        content.classList.add('license-mode');
 
-        // 添加 viewport meta 标签以支持移动端响应式
-        const meta = doc.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, initial-scale=1.0';
-        doc.head.appendChild(meta);
+        const view = document.createElement('section');
+        view.id = 'licenseView';
+        view.className = 'license-view';
 
-        // 添加响应式字体样式
-        const style = doc.createElement('style');
-        /* 许可证页面全局样式定义 */
-        style.textContent = `
-            /* 页面基础样式：重置边距，设置字体和背景 */
-            body {
-                margin: 0;
-                padding: 20px;
-                font-family: Arial, sans-serif;
-                background: white;
-            }
-            /* 内容容器：限制最大宽度并居中显示 */
-            .container {
-                max-width: 900px;
-                margin: 0 auto;
-                padding: 20px 0;
-            }
-            /* 主标题样式：深灰色居中显示 */
-            .main-title {
-                color: #333;
-                text-align: center;
-                margin-bottom: 30px;
-                font-size: 2em;
-            }
-            /* 副标题样式：蓝色带下划线分隔 */
-            .section-title {
-                color: #0091ff;
-                margin: 30px 0 15px 0;
-                border-bottom: 2px solid #0091ff;
-                padding-bottom: 5px;
-            }
-            /* 链接样式：蓝色带下划线 */
-            a {
-                color: #0091ff;
-                text-decoration: underline;
-            }
-            /* 描述文本样式：灰色斜体 */
-            .description {
-                color: #666;
-                font-style: italic;
-                margin-bottom: 15px;
-            }
-            /* 许可证内容样式：等宽字体，响应式字号，横向滚动 */
-            .license-content {
-                white-space: pre;
-                overflow-x: auto;
-                container-type: inline-size;
-                font-size: clamp(0.01rem, calc(100cqw / 70), 1.1rem);
-                font-family: 'Courier New', monospace;
-                background: #f8f8f8;
-                padding: 25px;
-                border-radius: 4px;
-                border-left: 4px solid #0091ff;
-                margin-bottom: 30px;
-            }
-            /* 完整许可证链接样式 */
-            .license-link {
-                margin: 15px 0;
-            }
-            .license-link a {
-                color: #666;
-                font-size: 0.9em;
-            }
-            /* 长许可证可展开容器 */
-            #long-license {
-                min-height: 100px;
-                padding-bottom: 10px;
-            }
-            /* 长许可证完整文本（默认隐藏） */
-            #long-license-full {
-                display: none;
-                overflow-x: auto;
-                white-space: pre;
-            }
-            /* 许可证展开/收起按钮 */
-            .license-toggle-btn {
-                display: block;
-                background: transparent;
-                color: #666;
-                border: none;
-                padding: 15px 0 0;
-                cursor: pointer;
-                font-size: 1rem;
-            }
-            /* 完整许可证文本 */
-            .license-full-text {
-                white-space: pre;
-                margin: 0;
-                font-family: 'Courier New', monospace;
-            }
-            /* ===== 移动端适配（≤768px） ===== */
-            @media (max-width: 768px) {
-                body {
-                    padding: 12px;
-                }
-                .container {
-                    padding: 10px 0;
-                }
-                .main-title {
-                    font-size: 1.4em;
-                    margin-bottom: 20px;
-                }
-                .section-title {
-                    font-size: 1.1em;
-                    margin: 20px 0 10px 0;
-                }
-                .description {
-                    font-size: 0.85em;
-                }
-                .license-content {
-                    padding: 12px;
-                    font-size: clamp(0.6rem, 3.5vw, 0.85rem);
-                    white-space: pre-wrap;
-                    word-break: break-all;
-                }
-                #long-license-full {
-                    white-space: pre-wrap;
-                }
-                .license-toggle-btn {
-                    padding: 12px 0 0;
-                    font-size: 0.9rem;
-                    min-height: 44px;
-                }
-                .license-full-text {
-                    white-space: pre-wrap;
-                    font-size: 0.75rem;
-                }
-                .license-link a {
-                    font-size: 0.8em;
-                }
-            }
-        `;
-        doc.head.appendChild(style);
+        const head = document.createElement('div');
+        head.className = 'license-view-head';
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'btn btn-secondary btn-sm license-back-btn';
+        backBtn.setAttribute('aria-label', t('license.backToGallery'));
+        backBtn.setAttribute('title', t('license.backToGallery'));
+        backBtn.setAttribute('data-i18n-aria', 'license.backToGallery');
+        backBtn.setAttribute('data-i18n-title', 'license.backToGallery');
+        const backIcon = document.createElement('span');
+        backIcon.className = 'icon icon-back';
+        backIcon.setAttribute('aria-hidden', 'true');
+        backBtn.appendChild(backIcon);
+        backBtn.addEventListener('click', hideLicenseView);
+        head.appendChild(backBtn);
+        view.appendChild(head);
+
+        const body = document.createElement('div');
+        body.className = 'license-view-body';
+        view.appendChild(body);
+        content.appendChild(view);
+
+        const scroller = document.getElementById('mainScroll');
+        if (scroller) scroller.scrollTop = 0;
+        backBtn.focus({ preventScroll: true });
+
+        const doc = document;
 
         /* 创建副标题 */
         function createTitle(title, link) {
@@ -531,8 +425,20 @@
             './assets/irojs/LICENSE'
         ));
         container.appendChild(iroSection);
-        doc.body.appendChild(container);
+        body.appendChild(container);
     }
+
+    /** 关闭内容区许可证视图，恢复图片库 */
+    function hideLicenseView() {
+        const view = document.getElementById('licenseView');
+        if (view) view.remove();
+        const content = document.querySelector('#mainScroll .content');
+        if (content) content.classList.remove('license-mode');
+        const scroller = document.getElementById('mainScroll');
+        if (scroller) scroller.scrollTop = 0;
+    }
+
+    window.hideLicenseView = hideLicenseView;
 
     /**
      * 解析 RGB 颜色字符串，支持多种格式：

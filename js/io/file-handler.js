@@ -288,6 +288,8 @@ var isProcessing;
 
         // 展示预统计结果
         if (totalImages > 0 || totalZips > 0) {
+            // 从许可证视图导入时自动返回图片库
+            if (typeof hideLicenseView === 'function') hideLicenseView();
             const parts = [];
             if (totalImages > 0) parts.push(t('progress.partImages', { n: totalImages }));
             if (totalZips > 0) parts.push(t('progress.partZips', { n: totalZips }));

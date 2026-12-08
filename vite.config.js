@@ -141,6 +141,32 @@ function disableSwInDevPlugin() {
     };
 }
 
+/** dev 下按纯文本返回第三方 LICENSE，避免被 import-analysis 当成 JS */
+function serveLicenseAssetsPlugin() {
+    return {
+        name: 'serve-license-assets',
+        apply: 'serve',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                const pathname = (req.url || '').split('?')[0];
+                if (!/^\/assets\/(viewerjs|fflate|irojs)\/LICENSE$/.test(pathname)) {
+                    next();
+                    return;
+                }
+                const file = path.join(ROOT, pathname);
+                if (!fs.existsSync(file)) {
+                    next();
+                    return;
+                }
+                res.statusCode = 200;
+                res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+                res.setHeader('Cache-Control', 'no-store');
+                fs.createReadStream(file).pipe(res);
+            });
+        },
+    };
+}
+
 export default defineConfig({
     root: ROOT,
     base: './',
@@ -165,5 +191,5 @@ export default defineConfig({
             input: 'scripts/build-entry.js',
         },
     },
-    plugins: [staticBuildPlugin(), disableSwInDevPlugin()],
+    plugins: [staticBuildPlugin(), disableSwInDevPlugin(), serveLicenseAssetsPlugin()],
 });

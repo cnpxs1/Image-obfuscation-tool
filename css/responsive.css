@@ -392,6 +392,17 @@
         width: 132px;
         height: 88px;
     }
+
+    .license-view .license-content {
+        padding: var(--sp-3);
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .license-view .license-full-text {
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
 }
 
 /* 手机横屏宽度会超过 767px，按高度与触控指针强制回到移动壳，避免丢失底栏 */

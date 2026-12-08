@@ -521,6 +521,7 @@
     for (var fb = 0; fb < filterButtons.length; fb++) {
         (function (btn) {
             btn.addEventListener('click', function () {
+                if (typeof hideLicenseView === 'function') hideLicenseView();
                 setImageFilter(btn.getAttribute('data-image-filter') || 'all');
                 closeDrawer(true);
             });

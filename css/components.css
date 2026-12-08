@@ -25,6 +25,7 @@
 .icon-lock { --icon: url(../img/icons/lock.svg); }
 .icon-unlock { --icon: url(../img/icons/unlock.svg); }
 .icon-restore { --icon: url(../img/icons/restore.svg); }
+.icon-back { --icon: url(../img/icons/back.svg); }
 .icon-save { --icon: url(../img/icons/save.svg); }
 .icon-log { --icon: url(../img/icons/log.svg); }
 .icon-menu { --icon: url(../img/icons/menu.svg); }
