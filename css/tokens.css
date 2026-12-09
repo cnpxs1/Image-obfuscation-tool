@@ -51,8 +51,10 @@
     --log-w: 560px;
     --log-h: 360px;
     --log-dock-h: 240px;
+    --log-mobile-h: 50dvh;
     --main-pad: 24px;
     --actions-space: 68px;
+    --actions-h: 68px;
     --color-picker-gap: 19px;
 
     /* ---- 间距 ---- */

@@ -296,7 +296,9 @@
 }
 
 .side-block + .side-block {
-    margin-top: var(--sp-5);
+    margin-top: var(--sp-3);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
 }
 
 .side-block-compact {
@@ -1171,6 +1173,10 @@
 
 .log-panel.is-minimized {
     height: auto !important;
+}
+
+.log-panel.is-minimized .log-panel-header {
+    border-bottom: 0;
 }
 
 .log-panel.is-minimized .log-toolbar,

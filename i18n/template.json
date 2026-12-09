@@ -212,6 +212,7 @@
         "dock": "停靠到底部",
         "undock": "取消停靠",
         "status": "共 {total} 条 / 过滤后 {shown} 条",
+        "statusTotal": "共 {total} 条",
         "category": {
             "batch": "批量处理",
             "batchSave": "批量保存",

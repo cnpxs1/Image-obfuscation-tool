@@ -1,3 +1,4 @@
+/* cSpell:ignore bottombar */
 /* 图片混淆工具 — 响应式布局
  *
  * 断点：<768 移动 / 768–1023 平板 / ≥1024 桌面 / ≥1440 宽屏
@@ -178,6 +179,7 @@
         display: -webkit-box;
         overflow: hidden;
         -webkit-line-clamp: 2;
+        line-clamp: 2;
         -webkit-box-orient: vertical;
         font-size: var(--fs-12);
     }
@@ -260,6 +262,10 @@
         min-height: 46px;
         padding-top: 10px;
         cursor: grab;
+    }
+
+    .log-header-resize {
+        display: none;
     }
 
     .log-panel-header:active {

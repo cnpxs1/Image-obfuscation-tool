@@ -234,8 +234,16 @@ function isLogListNearBottom(list) {
 function updateLogStatusText(shown) {
     const statusEl = logEl('logStatusText');
     if (!statusEl) return;
-    const total = logs.length;
-    statusEl.textContent = t('log.status', { total: total, shown: shown });
+    const footer = statusEl.parentElement;
+    if (footer) footer.hidden = false;
+    statusEl.hidden = false;
+
+    const isFiltered = currentFilter.size > 0 || logSearchText.trim() !== '';
+    if (!isFiltered) {
+        statusEl.textContent = t('log.statusTotal', { total: logs.length });
+        return;
+    }
+    statusEl.textContent = t('log.status', { total: logs.length, shown: shown });
 }
 
 /** 渲染底部统计筛选按钮 */

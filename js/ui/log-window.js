@@ -191,6 +191,7 @@
         // 移动端没有最小化按钮，忽略桌面遗留的最小化状态，避免抽屉只剩标题栏
         var effectiveMinimized = minimized && !isMobile();
         panel.classList.toggle('is-minimized', effectiveMinimized);
+        syncStatsPlacement(effectiveMinimized);
         minimizeBtn.setAttribute('aria-pressed', minimized ? 'true' : 'false');
         var key = minimized ? 'log.restoreWindow' : 'log.minimize';
         minimizeBtn.setAttribute('data-i18n-title', key);
@@ -198,6 +199,32 @@
         var label = typeof t === 'function' ? t(key) : (minimized ? '展开' : '最小化');
         minimizeBtn.setAttribute('title', label);
         minimizeBtn.setAttribute('aria-label', label);
+    }
+
+    /**
+     * 最小化时把级别计数移入标题栏；仅展示，不保留按钮交互。
+     * @param {boolean} placeInHeader
+     */
+    function syncStatsPlacement(placeInHeader) {
+        var stats = document.getElementById('logStats');
+        var header = document.getElementById('logDragHandle');
+        var toolbar = panel && panel.querySelector('.log-toolbar');
+        if (!stats || !header || !toolbar) return;
+
+        if (placeInHeader) {
+            if (stats.parentElement !== header) {
+                var actions = header.querySelector('.log-window-actions');
+                header.insertBefore(stats, actions || null);
+            }
+            stats.setAttribute('inert', '');
+            stats.setAttribute('aria-hidden', 'true');
+        } else {
+            if (stats.parentElement !== toolbar) {
+                toolbar.insertBefore(stats, toolbar.firstChild);
+            }
+            stats.removeAttribute('inert');
+            stats.removeAttribute('aria-hidden');
+        }
     }
 
     function setMode(next) {
@@ -214,7 +241,7 @@
 
     function onHeaderDoubleClick(e) {
         if (isMobile() || minimized) return;
-        if (e.target.closest('button')) return;
+        if (e.target.closest('button, [data-resize]')) return;
         e.preventDefault();
         toggleDock();
     }
@@ -249,7 +276,7 @@
 
     function startDrag(e) {
         if (!panel || e.button !== 0) return;
-        if (e.target.closest('button')) return;
+        if (e.target.closest('button, [data-resize]')) return;
 
         if (isMobile()) {
             startMobileDrag(e);
@@ -479,11 +506,19 @@
     // ==================== 缩放 ====================
 
     function startResize(e) {
-        if (!panel || e.button !== 0 || isMobile() || minimized) return;
+        if (!panel || e.button !== 0 || isMobile()) return;
         var handle = e.target.closest('[data-resize]');
         if (!handle) return;
         e.preventDefault();
         e.stopPropagation();
+
+        // 最小化时顶部边框区先恢复窗口，再继续缩放
+        if (minimized) {
+            if (!handle.classList.contains('log-header-resize')) return;
+            minimized = false;
+            syncMinimizeVisual();
+            applyMode();
+        }
 
         var dir = handle.getAttribute('data-resize');
         var r = panel.getBoundingClientRect();
@@ -517,6 +552,14 @@
 
         var width = resizeState.width;
         var height = resizeState.height;
+        if (resizeState.dir === 'n') {
+            var maxTop = resizeState.top + resizeState.height - MIN_H;
+            var nextTop = clamp(resizeState.top + dy, 0, maxTop);
+            var nextHeight = resizeState.height + (resizeState.top - nextTop);
+            panel.style.top = nextTop + 'px';
+            panel.style.height = nextHeight + 'px';
+            return;
+        }
         if (resizeState.dir === 'e' || resizeState.dir === 'se') {
             width = clamp(resizeState.width + dx, MIN_W, Math.round(vp.w * 0.9));
             width = Math.min(width, vp.w - resizeState.left - 8);

@@ -287,7 +287,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--r-sm);
     background: var(--surface);
-    font-family: var(--font-mono);
+    font-family: var(--font-mono), monospace;
     font-size: var(--fs-13);
     text-align: center;
 }
@@ -304,7 +304,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--r-sm);
     background: var(--surface);
-    font-family: var(--font-mono);
+    font-family: var(--font-mono), monospace;
     font-size: var(--fs-13);
     text-align: center;
 }
@@ -316,7 +316,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--r-sm);
     background: var(--surface);
-    font-family: var(--font-mono);
+    font-family: var(--font-mono), monospace;
     font-size: var(--fs-13);
     text-transform: uppercase;
 }
@@ -658,9 +658,10 @@
 
 #cacheIndicator::after {
     top: 100%;
-    right: 0;
+    left: 0;
+    right: auto;
     margin-top: 6px;
-    max-width: 250px;
+    max-width: min(250px, calc(100vw - 20px));
     min-width: 150px;
     white-space: normal;
 }
@@ -731,6 +732,7 @@
 
 /* ==================== 日志窗口 ==================== */
 .log-panel-header {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -741,6 +743,18 @@
     cursor: move;
     touch-action: none;
     user-select: none;
+}
+
+/* 标题栏顶部 10% 热区以边框为中心：向外、向内各一半 */
+.log-header-resize {
+    position: absolute;
+    top: calc(-5% - 1px);
+    left: 0;
+    right: 0;
+    z-index: 5;
+    height: 10%;
+    cursor: ns-resize;
+    touch-action: none;
 }
 
 .log-panel.docked .log-panel-header {
@@ -829,6 +843,15 @@
     align-items: center;
     gap: 2px;
     flex: 0 0 auto;
+}
+
+.log-panel-header .log-stats {
+    pointer-events: none;
+    user-select: none;
+}
+
+.log-panel.is-minimized .log-stats {
+    pointer-events: none;
 }
 
 .log-stat-btn {
@@ -946,7 +969,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: var(--sp-1) 0;
-    font-family: var(--font-mono);
+    font-family: var(--font-mono), monospace;
     font-size: var(--fs-12);
     line-height: 1.55;
     overflow-anchor: none;
@@ -1012,7 +1035,7 @@
     min-height: 120px;
     padding: var(--sp-5) var(--sp-4);
     color: var(--text-faint);
-    font-family: var(--font);
+    font-family: var(--font), sans-serif;
     font-size: var(--fs-12);
     text-align: center;
 }

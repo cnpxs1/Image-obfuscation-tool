@@ -220,6 +220,7 @@ const BUILTIN_LANGS_JSON = {
         "dock": "停靠到底部",
         "undock": "取消停靠",
         "status": "共 {total} 条 / 过滤后 {shown} 条",
+        "statusTotal": "共 {total} 条",
         "category": {
             "batch": "批量处理",
             "batchSave": "批量保存",
@@ -652,6 +653,7 @@ const BUILTIN_LANGS_JSON = {
         "dock": "Dock to bottom",
         "undock": "Undock",
         "status": "{total} total / {shown} shown",
+        "statusTotal": "{total} total",
         "category": {
             "batch": "Batch",
             "batchSave": "Batch Save",

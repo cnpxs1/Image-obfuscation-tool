@@ -46,6 +46,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     document.getElementById('logStats').addEventListener('click', function(e) {
+        // 最小化时统计项只展示，不响应点击
+        if (document.getElementById('logPanel').classList.contains('is-minimized')) return;
         const btn = e.target.closest('.log-stat-btn');
         if (!btn) return;
         const lv = btn.dataset.level;

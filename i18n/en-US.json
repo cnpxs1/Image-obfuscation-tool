@@ -212,6 +212,7 @@
         "dock": "Dock to bottom",
         "undock": "Undock",
         "status": "{total} total / {shown} shown",
+        "statusTotal": "{total} total",
         "category": {
             "batch": "Batch",
             "batchSave": "Batch Save",
