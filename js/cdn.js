@@ -1,7 +1,7 @@
 // 图片混淆工具 — CDN 资源加载中心
 // =============================================
 // 统管：早期日志存根、loadScriptWithFallback、Viewer.js 回退管理、
-//       iro.js / fflate CDN 加载、getViewerLoadPromise
+//       Pickr / fflate CDN 加载、getViewerLoadPromise
 // 加载时机：<head> 中第一个脚本，早于所有 CDN 资源加载
 // =============================================
 
@@ -166,29 +166,29 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
     };
 })();
 
-// ---- iro.js 颜色选择器 CDN 加载 | 许可证：MIT License ----
-window.iroResources = { loaded: false, loading: false, failed: false, _resolve: null, _reject: null };
-window.iroResources.promise = new Promise(function(resolve, reject) {
-    window.iroResources._resolve = resolve;
-    window.iroResources._reject = reject;
+// ---- Pickr 颜色选择器 CDN 加载 | 许可证：MIT License ----
+window.pickrResources = { loaded: false, loading: false, failed: false, _resolve: null, _reject: null };
+window.pickrResources.promise = new Promise(function(resolve, reject) {
+    window.pickrResources._resolve = resolve;
+    window.pickrResources._reject = reject;
 });
 try {
-    if (localStorage.getItem('iroJs') !== 'false') {
+    if (localStorage.getItem('pickrJs') !== 'false') {
         loadScriptWithFallback(
-            'iro', window.iroResources,
-            'https://fastly.jsdelivr.net/npm/@jaames/iro@5.5.2/dist/iro.min.js',
+            'Pickr', window.pickrResources,
+            'https://fastly.jsdelivr.net/npm/@simonwep/pickr@1.10.3/dist/pickr.min.js',
             [
-                'https://unpkg.com/@jaames/iro@5.5.2/dist/iro.min.js',
-                './assets/irojs/iro.js'
+                'https://unpkg.com/@simonwep/pickr@1.10.3/dist/pickr.min.js',
+                './assets/pickr/pickr.min.js'
             ],
-            function() { logError('iro.js', (typeof t === 'function') ? t('log.msg.allSourcesFailed', { name: 'iro.js' }) : '所有源均加载失败，颜色选择器功能将不可用'); }
+            function() { logError('Pickr', (typeof t === 'function') ? t('log.msg.allSourcesFailed', { name: 'Pickr' }) : '所有源均加载失败，颜色选择器功能将不可用'); }
         );
     } else {
-        window.iroResources._reject(new Error('iro.js 已被用户禁用'));
+        window.pickrResources._reject(new Error('Pickr 已被用户禁用'));
     }
 } catch (e) {
-    if (typeof window.iroResources._reject === 'function') {
-        window.iroResources._reject(new Error('localStorage 不可用，iro.js 跳过加载'));
+    if (typeof window.pickrResources._reject === 'function') {
+        window.pickrResources._reject(new Error('localStorage 不可用，Pickr 跳过加载'));
     }
 }
 

@@ -81,7 +81,7 @@ Image-obfuscation-tool 是一款**纯前端运行**的图像工具，依托**希
 需要 Node.js（`>= 20.19` 或 `>= 22.12`）与 pnpm。
 
 ```bash
-pnpm install        # 安装 Vite、Viewer.js、fflate、iro.js 等依赖
+pnpm install        # 安装 Vite、Viewer.js、fflate、Pickr 等依赖
 pnpm dev            # 启动 Vite 开发服务器（默认 http://localhost:5173）
 pnpm build          # 生成多文件站点、单文件 HTML，并调用 7-Zip 打包静态站点 zip 与 7z
 pnpm preview        # 预览 dist/static 多文件产物
@@ -100,7 +100,7 @@ pnpm preview        # 预览 dist/static 多文件产物
 
 - `assets/` 下的第三方库副本由 `pnpm sync-assets` 从 `node_modules` 生成，已加入 `.gitignore`；`pnpm dev` / `pnpm build` 会自动执行同步。
 - 静态站点打包依赖本机 7-Zip，脚本会自动探测常见安装路径，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe` 路径。
-- 单文件 HTML 保持 CDN 优先加载，CDN 失败时使用内联的 Viewer.js / fflate / iro.js 降级。
+- 单文件 HTML 保持 CDN 优先加载，CDN 失败时使用内联的 Viewer.js / fflate / Pickr 降级。
 - 构建会剔除自有 HTML/JS/CSS 的注释与多余空白（HTML 由 html-minifier-terser 处理，JS/CSS 由 esbuild 压缩）；第三方库的 `/*! ... */` 版权注释会保留，多文件产物仍附带 `assets/*/LICENSE`。
 - 分步构建：`pnpm build:static`、`pnpm build:single`、`pnpm zip`；`build:single` 会自动先执行 `build:static`，确保内联的是最新产物。
 - GitHub Actions（`.github/workflows/ci.yml`）在 push 到 `main`/`dev` 或 PR 时仅构建多文件静态站点，并将 `dist/static` 上传为 `static-web` artifact；不构建单文件与压缩包。
@@ -240,4 +240,4 @@ Image-obfuscation-tool/
 ### 本项目使用以下开源库：
 - [ViewerJS](https://github.com/fengyuanchen/viewerjs) - 实现图片预览功能，基于 **MIT** 协议开源
 - [fflate](https://github.com/101arrowz/fflate) - 8kB 超小体积，实现高性能 ZIP 压缩与解压缩，基于 **MIT** 协议开源
-- [iro.js](https://github.com/jaames/iro.js) - 模块化、注重设计的JavaScript色彩选择器小部件，基于 **MPL 2.0** 协议开源
+- [Pickr](https://github.com/Simonwep/pickr) - 轻量、可嵌入的 JavaScript 颜色选择器，基于 **MIT** 协议开源

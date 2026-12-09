@@ -3,7 +3,7 @@
 //
 // 内联内容：
 //   - 全部 CSS 与经典脚本（保持原有加载顺序）
-//   - Viewer.js / fflate / iro.js 的 UMD 版本（作为 CDN 失败后的内联降级）
+//   - Viewer.js / fflate / Pickr 的 UMD 版本（作为 CDN 失败后的内联降级）
 //   - favicon（data URI）
 // 移除内容：
 //   - PWA manifest / apple-touch-icon / Service Worker 注册（单文件不适用）
@@ -53,9 +53,9 @@ let html = fs.readFileSync(SOURCE_HTML, 'utf8');
 // ---- 1. 内联第三方库（放在 cdn.js 之前，作为 CDN 与本地 assets 之后的最终降级） ----
 const viewerCss = readStatic('assets/viewerjs/viewer.min.css');
 const viewerJs = readStatic('assets/viewerjs/viewer.min.js');
-const iroJs = readStatic('assets/irojs/iro.js');
+const pickrJs = readStatic('assets/pickr/pickr.min.js');
 const fflateJs = readStatic('assets/fflate/fflate.js');
-for (const [code, label] of [[viewerJs, 'Viewer.js'], [iroJs, 'iro.js'], [fflateJs, 'fflate.js']]) {
+for (const [code, label] of [[viewerJs, 'Viewer.js'], [pickrJs, 'Pickr'], [fflateJs, 'fflate.js']]) {
     assertNoScriptClose(code, label);
 }
 
@@ -63,12 +63,12 @@ const inlineAssetsBlock = [
     '<style id="viewer-css-inline">',
     viewerCss,
     '</style>',
-    '<script>window.__INLINE_ASSETS__ = { viewer: true, fflate: true, iro: true };</script>',
+    '<script>window.__INLINE_ASSETS__ = { viewer: true, fflate: true, Pickr: true };</script>',
     '<script>',
     viewerJs,
     '</script>',
     '<script>',
-    iroJs,
+    pickrJs,
     '</script>',
     '<script>',
     // fflate 的 UMD 文件本身不含版权注释，此处补充 license 声明
@@ -139,6 +139,14 @@ html = html.replace(
 html = html.replace(
     /(<img\b[^>]*?)\ssrc="(?:\.\/)?favicon\.svg"/g,
     (match, prefix) => `${prefix} src="${faviconData}"`
+);
+
+// 空状态插画内联，避免单文件下依赖 img/placeholder.svg
+const placeholderSvg = fs.readFileSync(path.join(STATIC_DIR, 'img/placeholder.svg'));
+const placeholderData = 'data:image/svg+xml;base64,' + placeholderSvg.toString('base64');
+html = html.replace(
+    /(<img\b[^>]*?)\ssrc="(?:\.\/)?img\/placeholder\.svg"/g,
+    (match, prefix) => `${prefix} src="${placeholderData}"`
 );
 
 // ---- 7. 压缩 HTML：剔除 HTML 注释与多余空白 ----

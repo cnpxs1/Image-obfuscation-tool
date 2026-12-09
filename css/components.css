@@ -729,10 +729,6 @@
     border-color: var(--danger);
 }
 
-#color-picker-box * {
-    border-radius: 0 !important;
-}
-
 /* ==================== 日志窗口 ==================== */
 .log-panel-header {
     display: flex;

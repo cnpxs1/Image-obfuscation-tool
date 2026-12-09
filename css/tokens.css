@@ -50,6 +50,10 @@
     --content-max: 1280px;
     --log-w: 560px;
     --log-h: 360px;
+    --log-dock-h: 240px;
+    --main-pad: 24px;
+    --actions-space: 68px;
+    --color-picker-gap: 19px;
 
     /* ---- 间距 ---- */
     --sp-1: 4px;
@@ -72,7 +76,9 @@
     --fs-12: 12px;
     --fs-13: 13px;
     --fs-14: 14px;
+    --fs-15: 15px;
     --fs-16: 16px;
+    --fs-18: 18px;
     --fs-20: 20px;
     --fs-24: 24px;
     --lh-body: 1.5;
@@ -127,44 +133,6 @@
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.5);
     --shadow-3: 0 24px 64px rgba(0, 0, 0, 0.6);
-}
-
-/* 未显式指定主题时跟随系统 */
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-        color-scheme: dark;
-        --bg: #0e1116;
-        --surface: #151a21;
-        --surface-2: #1c222b;
-        --surface-3: #232b36;
-        --surface-translucent: rgba(21, 26, 33, 0.88);
-        --border: #262e3a;
-        --border-strong: #36404e;
-        --text: #e8edf5;
-        --text-muted: #98a4b5;
-        --text-faint: #8b97a8;
-        --accent: #4c93ff;
-        --accent-hover: #6ba6ff;
-        --accent-soft: rgba(76, 147, 255, 0.14);
-        --accent-soft-solid: #1d2b40;
-        --accent-contrast: #07111f;
-        --danger: #f97066;
-        --danger-soft: rgba(249, 112, 102, 0.14);
-        --success: #32d583;
-        --success-soft: rgba(50, 213, 131, 0.14);
-        --empty-tint: rgba(76, 147, 255, 0.10);
-        --empty-blue: #4c93ff;
-        --empty-green: #35d0a5;
-        --empty-coral: #ff8f73;
-        --empty-sand: #f7c873;
-        --drag-mask: rgba(14, 17, 22, 0.56);
-        --warning: #f79009;
-        --warning-soft: rgba(247, 144, 9, 0.14);
-        --overlay: rgba(0, 0, 0, 0.58);
-        --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-        --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.5);
-        --shadow-3: 0 24px 64px rgba(0, 0, 0, 0.6);
-    }
 }
 
 /* 状态语义色：沿用原版三色（原始蓝 / 已混淆粉 / 已解混淆绿） */

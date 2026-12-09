@@ -64,8 +64,8 @@ let localStorageEnabled = true;
 let useViewerJs = true;
 /** @type {Function|null} 当前活跃基础查看器的关闭函数，用于新实例接管前彻底清理旧实例 */
 var activeBasicViewerClose = null;
-/** @type {boolean} 使用 iro.js 颜色选择器 */
-let useIroJs = true;
+/** @type {boolean} 使用 Pickr 颜色选择器 */
+let usePickr = true;
 
 // 保存原始 console 方法（在 console.log 被覆盖前）
 const _origConsoleLog = console.log.bind(console);

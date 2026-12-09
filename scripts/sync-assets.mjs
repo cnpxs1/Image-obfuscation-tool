@@ -14,9 +14,10 @@ const ASSETS = [
     // fflate（npm 包仅提供 UMD 非压缩版）
     ['node_modules/fflate/umd/index.js', 'assets/fflate/fflate.js'],
     ['node_modules/fflate/LICENSE', 'assets/fflate/LICENSE'],
-    // iro.js
-    ['node_modules/@jaames/iro/dist/iro.min.js', 'assets/irojs/iro.js'],
-    ['node_modules/@jaames/iro/LICENSE.txt', 'assets/irojs/LICENSE'],
+    // Pickr（classic 主题，颜色选择器）
+    ['node_modules/@simonwep/pickr/dist/pickr.min.js', 'assets/pickr/pickr.min.js'],
+    ['node_modules/@simonwep/pickr/dist/themes/classic.min.css', 'assets/pickr/pickr.classic.min.css'],
+    ['node_modules/@simonwep/pickr/LICENSE', 'assets/pickr/LICENSE'],
 ];
 
 let copied = 0;

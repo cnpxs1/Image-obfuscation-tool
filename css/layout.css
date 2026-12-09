@@ -7,7 +7,6 @@
 
 .app {
     height: 100vh;
-    height: 100dvh;
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
     grid-template-rows: var(--topbar-h) minmax(0, 1fr);
@@ -17,6 +16,12 @@
     background: var(--bg);
     color: var(--text);
     isolation: isolate;
+}
+
+@supports (height: 100dvh) {
+    .app {
+        height: 100dvh;
+    }
 }
 
 /* ==================== 顶栏 ==================== */
@@ -214,7 +219,7 @@
 .lang-dropdown-code {
     flex: 0 0 auto;
     color: var(--text-faint);
-    font-family: var(--font-mono);
+    font-family: var(--font-mono), monospace;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
 }
@@ -581,7 +586,7 @@
     border-radius: var(--r-sm);
     background: var(--surface-2);
     color: var(--text-muted);
-    font-family: var(--font-mono);
+    font-family: var(--font-mono), monospace;
     font-size: var(--fs-12);
     line-height: 1.6;
     white-space: pre;
@@ -624,7 +629,7 @@
 
 .license-view .license-full-text {
     margin: 0;
-    font-family: var(--font-mono);
+    font-family: var(--font-mono), monospace;
     white-space: pre;
 }
 
@@ -756,29 +761,13 @@
 }
 
 .empty-art {
+    display: block;
     width: 180px;
-    height: 120px;
+    height: auto;
     margin-bottom: var(--sp-2);
-}
-
-.empty-art-tint {
-    fill: var(--empty-tint);
-}
-
-.empty-art-blue {
-    fill: var(--empty-blue);
-}
-
-.empty-art-green {
-    fill: var(--empty-green);
-}
-
-.empty-art-coral {
-    fill: var(--empty-coral);
-}
-
-.empty-art-sand {
-    fill: var(--empty-sand);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
 }
 
 .empty-title {
@@ -850,7 +839,6 @@
     flex-direction: column;
     width: min(var(--settings-w), 100%);
     height: 100vh;
-    height: 100dvh;
     margin-left: auto;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -860,6 +848,12 @@
     opacity: 0;
     transform: translateX(16px) scale(0.99);
     transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+
+@supports (height: 100dvh) {
+    .settings-panel {
+        height: 100dvh;
+    }
 }
 
 .settings-overlay.is-open .settings-panel {
@@ -1002,6 +996,7 @@
 }
 
 .color-picker-container {
+    --color-picker-gap: 19px;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
@@ -1011,7 +1006,9 @@
 .color-picker-main {
     display: flex;
     align-items: flex-start;
-    gap: var(--sp-3);
+    gap: var(--color-picker-gap);
+    flex: 1 1 248px;
+    min-width: 0;
 }
 
 #color-preview {
@@ -1023,8 +1020,92 @@
     background: #ffffff;
 }
 
-#color-picker-box {
+#color-picker-mount {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
     min-width: 200px;
+    height: 200px;
+    padding-right: 0;
+    box-sizing: border-box;
+}
+
+#color-picker-mount .pickr {
+    display: none;
+}
+
+#color-picker-mount .pcr-app {
+    position: relative !important;
+    display: flex;
+    width: 100% !important;
+    height: 200px;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    box-sizing: border-box;
+}
+
+#color-picker-mount .pcr-swatches,
+#color-picker-mount .pcr-interaction {
+    display: none;
+}
+
+#color-picker-mount .pcr-app * {
+    border-radius: 0 !important;
+}
+
+/* 色板/色相的圆形取色点保留圆形，只让容器与控件直角 */
+#color-picker-mount .pcr-picker {
+    border-radius: 50% !important;
+    border-color: transparent !important;
+}
+
+/* 取色点外环与下方颜色做差集，自动得到反相色 */
+#color-picker-mount .pcr-picker::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 2px solid #fff;
+    border-radius: 50% !important;
+    mix-blend-mode: difference;
+    pointer-events: none;
+}
+
+#color-picker-mount .pcr-selection {
+    flex: 1;
+    height: 100%;
+    padding: 0;
+}
+
+#color-picker-mount .pcr-color-palette {
+    flex: 1 1 auto;
+    width: auto;
+    height: 100% !important;
+}
+
+#color-picker-mount .pcr-color-palette .pcr-palette,
+#color-picker-mount .pcr-color-chooser .pcr-slider {
+    border-radius: 0;
+}
+
+#color-picker-mount .pcr-color-chooser {
+    height: 100%;
+    margin-left: var(--color-picker-gap);
+    margin-right: 5px;
+}
+
+#color-picker-mount .pcr-color-chooser .pcr-slider {
+    height: 100%;
+}
+
+/* 颜色项内部统一直角，和 Pickr 色板保持一致 */
+#color-picker-container #color-preview,
+#color-picker-container .setting-hex-input,
+#color-picker-container .setting-rgb-input {
+    border-radius: 0;
 }
 
 .color-inputs {

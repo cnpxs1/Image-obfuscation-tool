@@ -20,7 +20,7 @@
     "preview": "vite preview --outDir dist/static"
   },
   "dependencies": {
-    "@jaames/iro": "5.5.2",
+    "@simonwep/pickr": "1.10.3",
     "fflate": "0.8.4",
     "viewerjs": "1.15.2"
   },

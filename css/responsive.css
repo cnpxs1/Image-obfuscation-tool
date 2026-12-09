@@ -390,7 +390,7 @@
 
     .empty-art {
         width: 132px;
-        height: 88px;
+        height: auto;
     }
 
     .license-view .license-content {

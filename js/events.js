@@ -470,7 +470,14 @@ document.addEventListener('DOMContentLoaded', function() {
     bindSelect('save-format-select', 'saveFormat');
     bindSelect('log-level-select', 'logLevel', (v) => { logLevel = v; });
     bindToggle('viewerjs-toggle', 'viewerJs', (v) => { useViewerJs = v; });
-    bindToggle('irojs-toggle', 'iroJs', (v) => { useIroJs = v; });
+    bindToggle('pickr-toggle', 'pickrJs', (v) => {
+        usePickr = v;
+        if (!v) {
+            disposeColorPicker();
+        } else if (colorPickerInstance === null && settingsContainer && settingsContainer.classList.contains('is-open')) {
+            initColorPicker();
+        }
+    });
 
     // 开关状态变化时同步更新打包/逐个下载文字（函数定义在文件作用域）
     document.getElementById('zip-download-toggle')?.addEventListener('change', refreshZipToggleText);

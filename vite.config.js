@@ -149,7 +149,7 @@ function serveLicenseAssetsPlugin() {
         configureServer(server) {
             server.middlewares.use((req, res, next) => {
                 const pathname = (req.url || '').split('?')[0];
-                if (!/^\/assets\/(viewerjs|fflate|irojs)\/LICENSE$/.test(pathname)) {
+                if (!/^\/assets\/(viewerjs|fflate)\/LICENSE$/.test(pathname)) {
                     next();
                     return;
                 }

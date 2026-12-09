@@ -14,10 +14,10 @@
             try {
                 var stored = localStorage.getItem('ui-theme') || '';
                 saved = (stored === 'light' || stored === 'dark') ? stored : '';
-                if (saved) document.documentElement.setAttribute('data-theme', saved);
             } catch (e) { /* localStorage 不可用时跟随系统 */ }
             var dark = saved === 'dark' || (!saved && window.matchMedia &&
                 window.matchMedia('(prefers-color-scheme: dark)').matches);
+            document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
             var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', dark ? '#0E1116' : '#F6F8FB');
         })();
@@ -35,7 +35,8 @@
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="img/icons/favicon/PWA/pwa-192.png">
 
-    <!-- ========== 样式表（reset → tokens → layout → components → responsive） ========== -->
+    <!-- ========== 样式表（Pickr → reset → tokens → layout → components → responsive） ========== -->
+    <link rel="stylesheet" href="./assets/pickr/pickr.classic.min.css">
     <link rel="stylesheet" href="css/reset.css">
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/layout.css">
@@ -257,13 +258,7 @@
 
                     <div class="image-list" id="imageList">
                         <div class="empty-state" id="emptyState">
-                            <svg class="empty-art" viewBox="0 0 180 120" aria-hidden="true">
-                                <rect class="empty-art-tint" x="10" y="10" width="160" height="100" rx="18"/>
-                                <rect class="empty-art-blue" x="30" y="28" width="52" height="40" rx="10"/>
-                                <circle class="empty-art-green" cx="132" cy="48" r="22"/>
-                                <path class="empty-art-coral" d="M30 102V70l40 32Z"/>
-                                <path class="empty-art-sand" d="M150 102h-34a34 34 0 0 1 34-34Z"/>
-                            </svg>
+                            <img class="empty-art" src="img/placeholder.svg" alt="" aria-hidden="true">
                             <h2 class="empty-title" data-i18n="empty.title">还没有图片</h2>
                             <p class="empty-desc" data-i18n="empty.desc">拖入图片或选择文件开始，所有处理都在本地完成。</p>
                             <p class="empty-support" data-i18n="dropzone.subtitle">支持 PNG、JPG、BMP、WebP 及 ZIP 批量导入</p>
@@ -422,7 +417,9 @@
                         <div id="color-picker-container" class="color-picker-container">
                             <div class="color-picker-main">
                                 <div id="color-preview"></div>
-                                <div id="color-picker-box"></div>
+                                <div id="color-picker-mount">
+                                    <div id="color-picker-box"></div>
+                                </div>
                             </div>
                             <div class="color-inputs">
                                 <div class="color-input-row">
@@ -463,9 +460,9 @@
                             </label>
                         </div>
                         <div class="setting-row">
-                            <span class="setting-label" data-i18n="settings.iroJs">iro.js</span>
+                            <span class="setting-label" data-i18n="settings.pickrJs">Pickr</span>
                             <label class="toggle-switch">
-                                <input type="checkbox" id="irojs-toggle" class="setting-switch" checked>
+                                <input type="checkbox" id="pickr-toggle" class="setting-switch" checked>
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>

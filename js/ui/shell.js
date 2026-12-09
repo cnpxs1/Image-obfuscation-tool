@@ -71,7 +71,9 @@
 
     // 未显式选择主题时跟随系统
     var onSystemThemeChange = function () {
-        if (!readStoredTheme()) syncThemeColorMeta();
+        if (!readStoredTheme()) {
+            applyTheme(darkMedia.matches ? 'dark' : 'light', false);
+        }
     };
     if (typeof darkMedia.addEventListener === 'function') {
         darkMedia.addEventListener('change', onSystemThemeChange);
