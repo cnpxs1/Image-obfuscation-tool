@@ -1,5 +1,5 @@
-// 各分支独立连续；dev V1.3 使用 V2-dev2，main 保持自身的 v1
-const CACHE_VERSION = 'V2-dev2';
+// 各分支独立连续；dev V1.4 使用 V2-dev4，main 保持自身的 v1
+const CACHE_VERSION = 'V2-dev4';
 const PRECACHE_NAME = `image-tool-precache-${CACHE_VERSION}`;
 const RUNTIME_NAME = `image-tool-runtime-${CACHE_VERSION}`;
 
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
     './index.html',
     './manifest.json',
     './favicon.svg',
+    './img/placeholder.svg',
     './css/reset.css',
     './css/tokens.css',
     './css/layout.css',
@@ -14,7 +15,8 @@ const PRECACHE_URLS = [
     './css/responsive.css',
     './assets/viewerjs/viewer.min.css',
     './assets/viewerjs/viewer.min.js',
-    './assets/irojs/iro.js',
+    './assets/pickr/pickr.min.js',
+    './assets/pickr/pickr.classic.min.css',
     './assets/fflate/fflate.js',
     './img/icons/import.svg',
     './img/icons/save.svg',
