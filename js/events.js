@@ -75,8 +75,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // ---- 按钮事件绑定 ----
-    document.getElementById('select-all').addEventListener('click', selectAll);
-    document.getElementById('clear-selection').addEventListener('click', clearSelection);
     document.getElementById('clear-all').addEventListener('click', deleteSelectedImages);
 
     document.getElementById('encrypt-btn').addEventListener('click', () => processBatch('encrypt'));

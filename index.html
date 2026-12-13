@@ -260,7 +260,7 @@
 
                     <div class="image-list" id="imageList">
                         <div class="empty-state" id="emptyState">
-                            <img class="empty-art" src="img/placeholder.svg" alt="" aria-hidden="true">
+                            <img class="empty-art" src="img/placeholder.svg" alt="" aria-hidden="true" draggable="false">
                             <h2 class="empty-title" data-i18n="empty.title">还没有图片</h2>
                             <p class="empty-desc" data-i18n="empty.desc">拖入图片或选择文件开始，所有处理都在本地完成。</p>
                             <p class="empty-support" data-i18n="dropzone.subtitle">支持 PNG、JPG、BMP、WebP 及 ZIP 批量导入</p>
@@ -526,9 +526,10 @@
     <script src="js/io/thumbnail-render.js"></script>
     <script src="js/io/zip.js"></script>
 
-    <!-- 5. UI 层：视图模式、懒加载、缩略图、进度、预览、设置 -->
+    <!-- 5. UI 层：视图模式、懒加载、选择、缩略图、进度、预览、设置 -->
     <script src="js/ui/view-mode.js"></script>
     <script src="js/ui/lazy-loader.js"></script>
+    <script src="js/ui/selection.js"></script>
     <script src="js/ui/thumbnail.js"></script>
     <script src="js/ui/progress.js"></script>
     <script src="js/ui/preview.js"></script>

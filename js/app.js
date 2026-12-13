@@ -5,8 +5,6 @@
 
 /** @type {Array} 存储所有图片数据的数组 */
 let images = [];
-/** @type {Set<string>} 存储选中图片 ID 的集合 */
-let selectedImages = new Set();
 /** @type {number[]} 按 (w,h) 升序的处理顺序索引，导入/删除时由 updateProcessOrder 更新 */
 let processOrder = [];
 /** 批量导入计数器，确保高并发场景下 ID 唯一性 */
@@ -309,55 +307,6 @@ function updateSaveButtonText() {
 }
 
 /**
- * 切换图片选择状态
- * @param {string} imageId - 图片ID
- * @param {Event} event - 事件对象
- */
-function toggleSelect(imageId, event) {
-    event.stopPropagation();
-
-    const checked = event.target.checked;
-    const item = getImageItemEl(imageId);
-
-    if (checked) {
-        selectedImages.add(imageId);
-        if (item) item.classList.add('selected');
-    } else {
-        selectedImages.delete(imageId);
-        if (item) item.classList.remove('selected');
-    }
-
-    updateSaveButtonText();
-}
-
-/** 全选所有图片 */
-function selectAll() {
-    selectedImages.clear();
-    const items = document.querySelectorAll('.image-item');
-    for (const item of items) {
-        const id = item.dataset.id;
-        if (!id) continue;
-        selectedImages.add(id);
-        item.classList.add('selected');
-        const checkbox = item.querySelector('.select-checkbox');
-        if (checkbox) checkbox.checked = true;
-    }
-    updateSaveButtonText();
-}
-
-/** 清空所有图片选择 */
-function clearSelection() {
-    const selectedItems = document.querySelectorAll('.image-item.selected');
-    for (const item of selectedItems) {
-        item.classList.remove('selected');
-        const checkbox = item.querySelector('.select-checkbox');
-        if (checkbox) checkbox.checked = false;
-    }
-    selectedImages.clear();
-    updateSaveButtonText();
-}
-
-/**
  * 内部函数：删除指定 ID 的图片（批量或单张）
  * @param {string[]} imageIds - 要删除的图片 ID 数组
  * @param {boolean} isBatch - 是否为批量操作
@@ -389,8 +338,7 @@ async function deleteSelectedImages() {
 
     const idsToDelete = Array.from(selectedImages);
     await _deleteImagesByIds(idsToDelete, true);
-    selectedImages.clear();
-    updateSaveButtonText();
+    clearSelection();
     updateImageCounter();
     logLog(t('log.msg.deletedSelected', { n: idsToDelete.length }));
 }

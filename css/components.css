@@ -730,6 +730,26 @@
     border-color: var(--danger);
 }
 
+/* ==================== 图片框选 ==================== */
+.marquee-selection {
+    position: fixed;
+    z-index: 900;
+    border: 1px solid var(--accent);
+    background: var(--marquee-fill);
+    pointer-events: none;
+}
+
+body.is-marquee-armed {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+body.is-marquee-selecting {
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+}
+
 /* ==================== 日志窗口 ==================== */
 .log-panel-header {
     position: relative;

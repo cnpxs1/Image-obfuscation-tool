@@ -23,6 +23,7 @@
     --accent-hover: #0758cc;
     --accent-soft: #e7f0fe;
     --accent-soft-solid: #e7f0fe;
+    --marquee-fill: rgba(10, 108, 245, 0.12);
     --accent-contrast: #ffffff;
     --switch-thumb: #ffffff;
     --danger: #d92d20;
@@ -118,6 +119,7 @@
     --accent-hover: #6ba6ff;
     --accent-soft: rgba(76, 147, 255, 0.14);
     --accent-soft-solid: #1d2b40;
+    --marquee-fill: rgba(76, 147, 255, 0.18);
     --accent-contrast: #07111f;
     --danger: #f97066;
     --danger-soft: rgba(249, 112, 102, 0.14);

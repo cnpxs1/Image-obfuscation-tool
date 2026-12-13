@@ -18,10 +18,6 @@
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'select-checkbox';
-        checkbox.addEventListener('change', (event) => {
-            event.stopPropagation();
-            toggleSelect(imageData.id, event);
-        });
         item.appendChild(checkbox);
 
         // 创建缩略图容器
