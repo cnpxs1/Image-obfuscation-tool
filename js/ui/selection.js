@@ -49,14 +49,33 @@
         updateSaveButtonText();
     }
 
-    /** 全选所有图片 */
+    /** 全选当前视图内的图片 */
     function selectAll() {
         const next = new Set();
-        document.querySelectorAll('.image-item').forEach(item => {
-            if (item.dataset.id) next.add(item.dataset.id);
-        });
+        if (!document.querySelector('#mainScroll .content.license-mode')) {
+            document.querySelectorAll('#imageList .image-item:not([hidden])').forEach(item => {
+                if (item.dataset.id) next.add(item.dataset.id);
+            });
+        }
         selectionAnchorId = null;
         syncSelectionDom(next);
+    }
+
+    /** 过滤条件或图片状态变化后，移除已不在当前视图内的选中项 */
+    function pruneSelectionToVisible() {
+        if (selectedImages.size === 0) return;
+        const visible = new Set(
+            Array.from(document.querySelectorAll('#imageList .image-item:not([hidden])'))
+                .map(item => item.dataset.id)
+                .filter(Boolean)
+        );
+        if (selectionAnchorId && !visible.has(selectionAnchorId)) selectionAnchorId = null;
+
+        const next = new Set();
+        selectedImages.forEach(id => {
+            if (visible.has(id)) next.add(id);
+        });
+        if (next.size !== selectedImages.size) syncSelectionDom(next);
     }
 
     /** 清空所有图片选择 */
@@ -259,6 +278,9 @@
 
         function onMarqueeDown(e) {
             if (!marqueeMedia.matches || e.button !== 0 || e.pointerType === 'touch') return;
+            // 许可证视图替换内容区后，文字拖拽应保持原生选择，不启动框选
+            if (e.target.closest('.license-view') ||
+                document.querySelector('#mainScroll .content.license-mode')) return;
             if (!marqueeTargetAllowed(e.target)) return;
 
             marqueeState.active = true;

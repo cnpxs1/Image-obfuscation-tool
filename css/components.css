@@ -503,6 +503,19 @@
     }
 }
 
+/* 框选期间禁止卡片悬浮展开，避免改变网格尺寸与命中区域 */
+body.is-marquee-selecting .image-item:not(.list-view):hover,
+body.is-marquee-selecting .image-item:not(.list-view):focus-within {
+    z-index: auto;
+    margin-bottom: 0;
+}
+
+body.is-marquee-selecting .image-item:not(.list-view):hover .image-actions,
+body.is-marquee-selecting .image-item:not(.list-view):focus-within .image-actions {
+    display: none;
+    animation: none;
+}
+
 .action-btn {
     flex: 1 1 auto;
     min-width: 0;
@@ -528,6 +541,7 @@
 
 .action-btn.delete-btn:hover {
     background: var(--danger-soft);
+    border-color: var(--danger);
 }
 
 .action-group {

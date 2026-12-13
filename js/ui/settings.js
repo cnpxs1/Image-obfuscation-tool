@@ -472,36 +472,8 @@
         h1.textContent = t('license.title');
         container.appendChild(h1);
 
-        /* Image-Obfuscation-Tool */
-        const section1 = doc.createElement('div');
-        section1.appendChild(createTitle('Image-Obfuscation-Tool', 'https://github.com/cnpxs1/Image-obfuscation-tool'));
-        section1.appendChild(createDesc(t('license.toolDesc')));
-        section1.appendChild(createLicense(`MIT License\n\nCopyright © 2026-present cnpxs1\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.`));
-        container.appendChild(section1);
-
-        /* Viewer.js */
-        const section2 = doc.createElement('div');
-        section2.appendChild(createTitle('Viewer.js', 'https://github.com/fengyuanchen/viewerjs'));
-        section2.appendChild(createDesc(t('license.viewerDesc')));
-        section2.appendChild(createLicense(`The MIT License (MIT)\n\nCopyright 2015-present Chen Fengyuan\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.`));
-        container.appendChild(section2);
-
-        /* fflate */
-        const section3 = doc.createElement('div');
-        section3.appendChild(createTitle('fflate', 'https://github.com/101arrowz/fflate'));
-        section3.appendChild(createDesc(t('license.fflateDesc')));
-        section3.appendChild(createLicense(`MIT License\n\nCopyright (c) 2023 Arjun Barrett\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.`));
-        container.appendChild(section3);
-
-        // Pickr（MIT，完整文本可直接内联，离线单文件也可查看）
-        const pickrSection = doc.createElement('div');
-        pickrSection.appendChild(createTitle('Pickr', 'https://github.com/Simonwep/pickr'));
-        pickrSection.appendChild(createDesc(t('license.pickrDesc')));
-        pickrSection.appendChild(createLicense(`MIT License
-
-Copyright (c) 2018 - present Simon Reinisch
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
+        /* 四个项目均展示完整 MIT 协议，但许可正文在源码中只存一份 */
+        const MIT_LICENSE_BODY = `Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
@@ -517,8 +489,26 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.`));
-        container.appendChild(pickrSection);
+SOFTWARE.`;
+
+        const createMitLicense = (copyright) => createLicense(
+            `MIT License\n\n${copyright}\n\n${MIT_LICENSE_BODY}`
+        );
+
+        const licenses = [
+            ['Image-Obfuscation-Tool', 'https://github.com/cnpxs1/Image-obfuscation-tool', t('license.toolDesc'), 'Copyright © 2026-present cnpxs1'],
+            ['Viewer.js', 'https://github.com/fengyuanchen/viewerjs', t('license.viewerDesc'), 'Copyright 2015-present Chen Fengyuan'],
+            ['fflate', 'https://github.com/101arrowz/fflate', t('license.fflateDesc'), 'Copyright (c) 2023 Arjun Barrett'],
+            ['Pickr', 'https://github.com/Simonwep/pickr', t('license.pickrDesc'), 'Copyright (c) 2018 - present Simon Reinisch']
+        ];
+        licenses.forEach(([name, link, desc, copyright]) => {
+            const section = doc.createElement('div');
+            section.appendChild(createTitle(name, link));
+            section.appendChild(createDesc(desc));
+            section.appendChild(createMitLicense(copyright));
+            container.appendChild(section);
+        });
+
         body.appendChild(container);
     }
 

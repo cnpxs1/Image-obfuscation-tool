@@ -159,6 +159,16 @@ document.addEventListener('DOMContentLoaded', function() {
     const closeSettingsBtn = document.getElementById('close-settings-btn');
 
     if (settingsBtn && settingsContainer) {
+        const closeSettingsPanel = () => {
+            // 先移走面板内焦点，避免 aria-hidden 作用于仍聚焦的关闭按钮
+            if (settingsContainer.contains(document.activeElement)) {
+                document.activeElement.blur();
+            }
+            settingsContainer.classList.remove('is-open');
+            settingsContainer.setAttribute('aria-hidden', 'true');
+            disconnectColorPicker();
+        };
+
         settingsBtn.addEventListener('click', (e) => {
             e.preventDefault();
             const isOpen = settingsContainer.classList.contains('is-open');
@@ -178,18 +188,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            settingsContainer.classList.remove('is-open');
-            settingsContainer.setAttribute('aria-hidden', 'true');
-            disconnectColorPicker();
+            closeSettingsPanel();
         });
 
         if (closeSettingsBtn) {
             closeSettingsBtn.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                settingsContainer.classList.remove('is-open');
-                settingsContainer.setAttribute('aria-hidden', 'true');
-                disconnectColorPicker();
+                closeSettingsPanel();
             });
         }
     }

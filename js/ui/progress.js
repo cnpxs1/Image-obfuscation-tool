@@ -1,10 +1,23 @@
 // 图片混淆工具 — 进度条与状态显示
 
-    /** 获取当前操作的目标图片 ID 列表（优先选中，否则全部） */
+    /** 获取当前过滤视图内可见的图片 ID；许可证视图下视为空 */
+    function getVisibleImageIds() {
+        if (document.querySelector('#mainScroll .content.license-mode')) return [];
+        return Array.from(document.querySelectorAll('#imageList .image-item:not([hidden])'))
+            .map(item => item.dataset.id)
+            .filter(Boolean);
+    }
+
+    /** 获取当前视图内被选中的图片 ID */
+    function getSelectedVisibleImageIds() {
+        const visibleSet = new Set(getVisibleImageIds());
+        return Array.from(selectedImages).filter(id => visibleSet.has(id));
+    }
+
+    /** 获取当前操作的目标图片 ID 列表（优先当前视图内选中，否则当前视图全部） */
     function getTargetImageIds() {
-        return selectedImages.size > 0
-            ? Array.from(selectedImages)
-            : images.map(item => item.id);
+        const visibleIds = getVisibleImageIds();
+        return selectedImages.size > 0 ? getSelectedVisibleImageIds() : visibleIds;
     }
 
     /** 处理中守卫：阻止并发操作，提示用户等待 */

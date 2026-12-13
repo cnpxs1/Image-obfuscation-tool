@@ -331,12 +331,12 @@ async function _deleteImagesByIds(imageIds, isBatch) {
     updateProcessOrder();
 }
 
-/** 删除选中的图片 */
+/** 删除当前视图内选中的图片 */
 async function deleteSelectedImages() {
     if (guardProcessing()) return;
-    if (selectedImages.size === 0) { showTempStatus(t('toast.selectToDelete')); return; }
+    const idsToDelete = getSelectedVisibleImageIds();
+    if (idsToDelete.length === 0) { showTempStatus(t('toast.selectToDelete')); return; }
 
-    const idsToDelete = Array.from(selectedImages);
     await _deleteImagesByIds(idsToDelete, true);
     clearSelection();
     updateImageCounter();

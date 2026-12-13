@@ -30,6 +30,25 @@ body {
     -moz-osx-font-smoothing: grayscale;
 }
 
+/* 全局禁止选择文字，仅输入控件、开源许可证与日志允许选择 */
+body,
+body * {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+body input,
+body textarea,
+body select,
+body [contenteditable="true"],
+.license-view,
+.license-view *,
+.log-panel,
+.log-panel * {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
 h1, h2, h3, h4, h5, h6, p, figure {
     margin: 0;
 }

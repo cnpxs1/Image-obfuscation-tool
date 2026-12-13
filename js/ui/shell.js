@@ -478,6 +478,8 @@
             if (visible) item.removeAttribute('hidden');
             else item.setAttribute('hidden', '');
         }
+        // 选中集合跟随当前视图，避免隐藏项被侧栏批量操作
+        if (typeof pruneSelectionToVisible === 'function') pruneSelectionToVisible();
     }
 
     function updateNavCounts() {
@@ -507,6 +509,7 @@
     }
 
     function setImageFilter(name) {
+        var changed = imageFilter !== name;
         imageFilter = name;
         var buttons = document.querySelectorAll('[data-image-filter]');
         for (var i = 0; i < buttons.length; i++) {
@@ -517,6 +520,8 @@
             else btn.removeAttribute('aria-current');
         }
         applyImageFilter();
+        // 切换视图时清空选择，避免跨视图残留选中项
+        if (changed && typeof clearSelection === 'function') clearSelection();
     }
 
     var filterButtons = document.querySelectorAll('[data-image-filter]');
