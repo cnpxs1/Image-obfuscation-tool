@@ -89,8 +89,7 @@ const BUILTIN_LANGS_JSON={"zh-CN":String.raw`{
     },
     "empty": {
         "title": "还没有图片",
-        "desc": "拖入图片或选择文件开始，所有处理都在本地完成。",
-        "action": "选择图片"
+        "desc": "拖入图片或选择文件开始，所有处理都在本地完成。"
     },
     "status": {
         "original": "原始图片",
@@ -521,8 +520,7 @@ const BUILTIN_LANGS_JSON={"zh-CN":String.raw`{
     },
     "empty": {
         "title": "No images yet",
-        "desc": "Drop images or choose files to begin. Everything stays on this device.",
-        "action": "Choose images"
+        "desc": "Drop images or choose files to begin. Everything stays on this device."
     },
     "status": {
         "original": "Original",
