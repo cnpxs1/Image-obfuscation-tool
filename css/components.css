@@ -352,6 +352,12 @@
     box-shadow: 0 0 0 1px var(--accent);
 }
 
+/* 卡片键盘聚焦用虚线，和选中状态的实线边框区分 */
+.image-item:focus-visible {
+    outline: 2px dashed var(--accent);
+    outline-offset: 2px;
+}
+
 .thumbnail-container {
     position: relative;
     display: flex;

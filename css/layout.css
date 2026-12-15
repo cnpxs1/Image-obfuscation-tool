@@ -500,7 +500,7 @@
     position: absolute;
     inset: 0;
     z-index: 25;
-    border: 2px solid var(--accent);
+    border: 2px dashed var(--accent);
     pointer-events: none;
     opacity: 0;
 }

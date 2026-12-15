@@ -89,8 +89,7 @@
     },
     "empty": {
         "title": "No images yet",
-        "desc": "Drop images or choose files to begin. Everything stays on this device.",
-        "action": "Choose images"
+        "desc": "Drop images or choose files to begin. Everything stays on this device."
     },
     "status": {
         "original": "Original",

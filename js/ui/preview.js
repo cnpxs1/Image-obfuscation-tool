@@ -520,7 +520,6 @@ var activeBasicViewerClose;
 
                 hidden() {
                     logLog(t('log.msg.viewerHidden'));
-                    viewerInstance = null; // Viewer.js 已自毁，避免 destroyViewer 重复销毁
                     destroyViewer(container);
                 },
 

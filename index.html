@@ -67,7 +67,8 @@
 
             <div class="topbar-actions" role="group" data-i18n-aria="shell.primaryActions" aria-label="主要操作">
                 <button type="button" class="btn btn-primary" data-proxy="add-images"
-                        data-i18n-aria="common.addImages" data-i18n-title="common.addImages" aria-label="添加图片">
+                        data-i18n-aria="common.addImages" data-i18n-title="common.addImages"
+                        aria-label="添加图片" title="添加图片">
                     <span class="icon icon-import" aria-hidden="true"></span>
                     <span data-i18n="common.addImages">添加图片</span>
                 </button>
@@ -264,9 +265,11 @@
                             <h2 class="empty-title" data-i18n="empty.title">还没有图片</h2>
                             <p class="empty-desc" data-i18n="empty.desc">拖入图片或选择文件开始，所有处理都在本地完成。</p>
                             <p class="empty-support" data-i18n="dropzone.subtitle">支持 PNG、JPG、BMP、WebP 及 ZIP 批量导入</p>
-                            <button type="button" class="btn btn-primary" data-proxy="add-images">
+                            <button type="button" class="btn btn-primary" data-proxy="add-images"
+                                    data-i18n-aria="common.addImages" data-i18n-title="common.addImages"
+                                    aria-label="添加图片" title="添加图片">
                                 <span class="icon icon-import" aria-hidden="true"></span>
-                                <span data-i18n="empty.action">选择图片</span>
+                                <span data-i18n="common.addImages">添加图片</span>
                             </button>
                         </div>
                     </div>
@@ -339,7 +342,9 @@
 
         <!-- ==================== 移动端底部操作条 ==================== -->
         <nav class="bottombar" data-i18n-aria="shell.primaryActions" aria-label="主要操作">
-            <button type="button" class="bottom-action" data-proxy="add-images">
+            <button type="button" class="bottom-action" data-proxy="add-images"
+                    data-i18n-aria="shell.import" data-i18n-title="shell.import"
+                    aria-label="导入" title="导入">
                 <span class="icon icon-import" aria-hidden="true"></span>
                 <span data-i18n="shell.import">导入</span>
             </button>

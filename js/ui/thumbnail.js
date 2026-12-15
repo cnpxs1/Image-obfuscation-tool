@@ -13,6 +13,7 @@
         const item = document.createElement('div');
         item.className = `image-item ${currentViewMode === 'list' ? 'list-view' : ''}`;
         item.dataset.id = imageData.id;
+        item.tabIndex = 0;
 
         // 创建复选框
         const checkbox = document.createElement('input');

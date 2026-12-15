@@ -20,6 +20,13 @@
     var THEME_KEY = 'ui-theme';
     var imageFilter = 'all';
     var filterObserver = null;
+    var imageListObserverOptions = {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class']
+    };
+    var imageListObserverPaused = false;
     var storageTimer = null;
     var lastFocusedBeforeDrawer = null;
 
@@ -579,12 +586,26 @@
             syncActionObservers();
             scheduleStorageUsage();
         });
-        filterObserver.observe(imageListEl, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['class']
-        });
+        filterObserver.observe(imageListEl, imageListObserverOptions);
+
+        // 框选期间暂停观察器，避免每帧选择 class 变化触发全量计数/过滤
+        window.pauseImageListObserver = function () {
+            if (imageListObserverPaused) return;
+            filterObserver.disconnect();
+            imageListObserverPaused = true;
+        };
+        window.resumeImageListObserver = function (shouldSync) {
+            if (imageListObserverPaused) {
+                filterObserver.observe(imageListEl, imageListObserverOptions);
+                imageListObserverPaused = false;
+            }
+            if (shouldSync) {
+                updateNavCounts();
+                applyImageFilter();
+                syncActionObservers();
+                scheduleStorageUsage();
+            }
+        };
     }
 
     syncActionObservers();
