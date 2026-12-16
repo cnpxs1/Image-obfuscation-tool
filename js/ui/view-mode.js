@@ -134,6 +134,10 @@ async function switchViewMode() {
             }
         }
 
+        if (typeof window.invalidateCardGridCache === 'function') {
+            window.invalidateCardGridCache();
+        }
+
         // 显示提示信息
         showTempStatus(currentViewMode === 'grid' ? t('toast.gridMode') : t('toast.listMode'));
     } finally {

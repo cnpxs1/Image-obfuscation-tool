@@ -82,11 +82,7 @@
             applyTheme(darkMedia.matches ? 'dark' : 'light', false);
         }
     };
-    if (typeof darkMedia.addEventListener === 'function') {
-        darkMedia.addEventListener('change', onSystemThemeChange);
-    } else if (typeof darkMedia.addListener === 'function') {
-        darkMedia.addListener(onSystemThemeChange);
-    }
+    darkMedia.addEventListener('change', onSystemThemeChange);
 
     // ==================== 抽屉 ====================
 
@@ -167,11 +163,7 @@
         closeDrawer(false);
         syncSidebarA11y();
     };
-    if (typeof narrowMedia.addEventListener === 'function') {
-        narrowMedia.addEventListener('change', onBreakpointChange);
-    } else if (typeof narrowMedia.addListener === 'function') {
-        narrowMedia.addListener(onBreakpointChange);
-    }
+    narrowMedia.addEventListener('change', onBreakpointChange);
 
     // ==================== 设置面板 ====================
 
@@ -487,6 +479,7 @@
         }
         // 选中集合跟随当前视图，避免隐藏项被侧栏批量操作
         if (typeof pruneSelectionToVisible === 'function') pruneSelectionToVisible();
+        if (typeof window.invalidateCardGridCache === 'function') window.invalidateCardGridCache();
     }
 
     function updateNavCounts() {

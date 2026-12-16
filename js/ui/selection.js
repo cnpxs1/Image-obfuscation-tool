@@ -10,7 +10,18 @@
     let selectionAnchorId = null;
 
     /**
-     * 同步 selectedImages 到所有卡片的 class 与复选框
+     * 选中标记使用 data-selected，避免触发只监听 class 的图片列表观察器
+     * @param {HTMLElement} item
+     * @param {boolean} selected
+     */
+    function setCardSelectedState(item, selected) {
+        if (!item) return;
+        item.dataset.selected = selected ? 'true' : 'false';
+        item.setAttribute('aria-selected', selected ? 'true' : 'false');
+    }
+
+    /**
+     * 同步 selectedImages 到所有卡片的 data-selected 与复选框
      * @param {Set<string>} next
      */
     function syncSelectionDom(next) {
@@ -19,7 +30,7 @@
 
         document.querySelectorAll('.image-item').forEach(item => {
             const checked = !!item.dataset.id && next.has(item.dataset.id);
-            item.classList.toggle('selected', checked);
+            setCardSelectedState(item, checked);
             const checkbox = item.querySelector('.select-checkbox');
             if (checkbox) checkbox.checked = checked;
         });
@@ -39,10 +50,10 @@
 
         if (checked) {
             selectedImages.add(imageId);
-            if (item) item.classList.add('selected');
+            setCardSelectedState(item, true);
         } else {
             selectedImages.delete(imageId);
-            if (item) item.classList.remove('selected');
+            setCardSelectedState(item, false);
         }
 
         selectionAnchorId = imageId;
@@ -165,6 +176,7 @@
         // ---- 键盘选择与导航 ----
         let lastInputWasKeyboard = false;
         let keyboardShiftFocus = false;
+        let cachedGridColumns = 0;
 
         document.addEventListener('keydown', function () {
             lastInputWasKeyboard = true;
@@ -177,12 +189,16 @@
             return Array.from(imageList.querySelectorAll('.image-item:not([hidden])'));
         }
 
+        function invalidateCardGridCache() {
+            cachedGridColumns = 0;
+        }
+
         function focusCardByArrow(currentItem, key) {
             const items = getKeyboardVisibleItems();
             const index = items.indexOf(currentItem);
             if (index < 0) return null;
 
-            let delta = 0;
+            let delta;
             if (key === 'ArrowLeft') {
                 delta = -1;
             } else if (key === 'ArrowRight') {
@@ -190,10 +206,13 @@
             } else {
                 let columns = 1;
                 if (!currentItem.classList.contains('list-view')) {
-                    const tracks = getComputedStyle(imageList).gridTemplateColumns;
-                    if (tracks && tracks !== 'none') {
-                        columns = Math.max(1, tracks.trim().split(/\s+/).length);
+                    if (!cachedGridColumns) {
+                        const tracks = getComputedStyle(imageList).gridTemplateColumns;
+                        cachedGridColumns = tracks && tracks !== 'none'
+                            ? Math.max(1, tracks.trim().split(/\s+/).length)
+                            : 1;
                     }
+                    columns = cachedGridColumns;
                 }
                 delta = key === 'ArrowDown' ? columns : -columns;
             }
@@ -204,9 +223,10 @@
         }
 
         imageList.addEventListener('focusin', function (event) {
-            if (keyboardShiftFocus || !lastInputWasKeyboard) return;
             const item = event.target.closest('.image-item');
-            if (item && item.dataset.id) selectionAnchorId = item.dataset.id;
+            if (!item) return;
+            if (keyboardShiftFocus || !lastInputWasKeyboard) return;
+            if (item.dataset.id) selectionAnchorId = item.dataset.id;
         });
 
         imageList.addEventListener('keydown', function (event) {
@@ -238,7 +258,7 @@
 
             if (key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
                 event.preventDefault();
-                if (typeof showPreview === 'function') showPreview(item.dataset.id);
+                if (typeof showPreview === 'function') void showPreview(item.dataset.id);
                 return;
             }
 
@@ -300,7 +320,7 @@
 
             if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) {
                 if (event.repeat) return;
-                if (getSelectedVisibleImageIds().length === 0) return;
+                if (selectedImages.size === 0) return;
                 event.preventDefault();
                 void deleteSelectedImages();
             }
@@ -393,7 +413,7 @@
                     : getImageItemEl(id);
                 if (!item) continue;
                 const selected = next.has(id);
-                item.classList.toggle('selected', selected);
+                setCardSelectedState(item, selected);
                 const checkbox = item.querySelector('.select-checkbox');
                 if (checkbox) checkbox.checked = selected;
             }
@@ -449,7 +469,7 @@
             const rect = marqueeSurface.getBoundingClientRect();
             const edge = 52;
             const y = marqueeState.lastY;
-            let delta = 0;
+            let delta;
 
             if (y > rect.bottom - edge) {
                 const ratio = Math.min(1, (y - (rect.bottom - edge)) / edge);
@@ -457,6 +477,8 @@
             } else if (y < rect.top + edge) {
                 const ratio = Math.min(1, ((rect.top + edge) - y) / edge);
                 delta = -Math.max(2, Math.round(ratio * 18));
+            } else {
+                return;
             }
 
             if (!delta) return;
@@ -531,7 +553,7 @@
 
         function armEscapeClickSuppression() {
             marqueeState.suppressClick = true;
-            let fallbackTimer = 0;
+            let fallbackTimer;
             const release = () => {
                 document.removeEventListener('pointerup', release, true);
                 if (fallbackTimer) clearTimeout(fallbackTimer);
@@ -686,6 +708,13 @@
             e.stopPropagation();
             marqueeState.suppressClick = false;
         }, true);
+
+        window.invalidateCardGridCache = invalidateCardGridCache;
+        window.addEventListener('resize', invalidateCardGridCache);
+        if (window.ResizeObserver) {
+            const cardGridObserver = new ResizeObserver(invalidateCardGridCache);
+            cardGridObserver.observe(imageList);
+        }
     }
 
     if (document.readyState === 'loading') {

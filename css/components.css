@@ -346,7 +346,7 @@
     box-shadow: var(--shadow-1);
 }
 
-.image-item.selected {
+.image-item[data-selected="true"] {
     border-color: var(--accent);
     background: var(--accent-soft-solid);
     box-shadow: 0 0 0 1px var(--accent);
@@ -503,8 +503,8 @@
     }
 
     /* 展开时保留选中描边，再叠加阴影；否则 hover 的 shadow 会覆盖选中 ring，看起来“变窄” */
-    .image-item.selected:not(.list-view):hover,
-    .image-item.selected:not(.list-view):focus-within {
+    .image-item[data-selected="true"]:not(.list-view):hover,
+    .image-item[data-selected="true"]:not(.list-view):focus-within {
         box-shadow: 0 0 0 1px var(--accent), var(--shadow-2);
     }
 }

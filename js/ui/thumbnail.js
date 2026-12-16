@@ -73,10 +73,9 @@
         item.appendChild(actionsDiv);
 
         // 设置选中状态（如果之前已选中）
-        if (selectedImages.has(imageData.id)) {
-            checkbox.checked = true;
-            item.classList.add('selected');
-        }
+        const initiallySelected = selectedImages.has(imageData.id);
+        checkbox.checked = initiallySelected;
+        setCardSelectedState(item, initiallySelected);
 
         // 缓存 DOM 引用以便后续更新
         imageData.domCache = {

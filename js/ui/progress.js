@@ -10,8 +10,8 @@
 
     /** 获取当前视图内被选中的图片 ID */
     function getSelectedVisibleImageIds() {
-        const visibleSet = new Set(getVisibleImageIds());
-        return Array.from(selectedImages).filter(id => visibleSet.has(id));
+        if (document.querySelector('#mainScroll .content.license-mode')) return [];
+        return Array.from(selectedImages);
     }
 
     /** 获取当前操作的目标图片 ID 列表（优先当前视图内选中，否则当前视图全部） */
