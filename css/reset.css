@@ -131,28 +131,6 @@ textarea {
     scrollbar-color: var(--border-strong) transparent;
 }
 
-*::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-}
-
-*::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-    border: 3px solid transparent;
-    border-radius: var(--r-pill);
-    background-clip: padding-box;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-    background: var(--text-faint);
-    border: 3px solid transparent;
-    background-clip: padding-box;
-}
-
 /* ---- 通用 flex 工具类（保留兼容） ---- */
 .flex-center {
     display: flex;

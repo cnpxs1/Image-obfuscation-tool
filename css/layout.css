@@ -491,6 +491,113 @@
     scroll-padding-top: 96px;
 }
 
+@media (hover: hover) and (pointer: fine) {
+    /* 桌面端隐藏原生滑块，由自定义悬浮滚动条接管视觉与拖拽 */
+    .main-scroll {
+        scrollbar-width: auto;
+        scrollbar-color: transparent transparent;
+    }
+}
+
+/* 自定义主内容区滚动条：原生滚动条仍占位，滑块使用普通 DOM 绘制 */
+.main-scrollbar {
+    position: fixed;
+    z-index: 28;
+    width: 5px;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+    touch-action: none;
+    transition: opacity var(--dur-2) var(--ease),
+                width var(--dur-2) var(--ease),
+                visibility 0s linear var(--dur-2);
+}
+
+.main-scrollbar.is-visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity var(--dur-2) var(--ease),
+                width var(--dur-2) var(--ease),
+                visibility 0s;
+}
+
+.main-scrollbar.is-expanded {
+    width: 15px;
+}
+
+.main-scrollbar-thumb {
+    position: absolute;
+    left: 50%;
+    width: 4px;
+    margin-left: -2px;
+    background: var(--border-strong);
+    border-radius: var(--r-pill);
+    transition: width var(--dur-2) var(--ease),
+                margin-left var(--dur-2) var(--ease),
+                background-color var(--dur-2) var(--ease);
+}
+
+.main-scrollbar.is-expanded .main-scrollbar-thumb {
+    width: 9px;
+    margin-left: -4.5px;
+    background: var(--text-faint);
+}
+
+.main-scrollbar-arrow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 16px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    background: transparent;
+    cursor: pointer;
+    user-select: none;
+}
+
+.main-scrollbar.is-expanded .main-scrollbar-arrow {
+    display: flex;
+}
+
+.main-scrollbar-arrow:hover {
+    color: var(--text);
+    background: var(--surface-3);
+}
+
+.main-scrollbar-arrow::before {
+    content: "";
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+}
+
+.main-scrollbar-arrow-up {
+    top: 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.main-scrollbar-arrow-up::before {
+    border-bottom: 5px solid currentColor;
+}
+
+.main-scrollbar-arrow-down {
+    bottom: 0;
+    border-top: 1px solid var(--border);
+}
+
+.main-scrollbar-arrow-down::before {
+    border-top: 5px solid currentColor;
+}
+
 .main-scroll:focus-visible {
     outline: none;
 }

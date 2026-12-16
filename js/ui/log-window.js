@@ -653,11 +653,7 @@
         if (dockBtn) dockBtn.addEventListener('click', toggleDock);
         if (minimizeBtn) minimizeBtn.addEventListener('click', toggleMinimize);
 
-        if (typeof mobileMedia.addEventListener === 'function') {
-            mobileMedia.addEventListener('change', onBreakpointChange);
-        } else if (typeof mobileMedia.addListener === 'function') {
-            mobileMedia.addListener(onBreakpointChange);
-        }
+        mobileMedia.addEventListener('change', onBreakpointChange);
 
         var resizeTimer = null;
         window.addEventListener('resize', function () {

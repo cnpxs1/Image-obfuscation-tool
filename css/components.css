@@ -874,10 +874,6 @@ body.is-marquee-selecting {
     scrollbar-width: none;
 }
 
-.log-toolbar::-webkit-scrollbar {
-    display: none;
-}
-
 .log-stats {
     display: flex;
     align-items: center;

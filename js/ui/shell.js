@@ -82,11 +82,7 @@
             applyTheme(darkMedia.matches ? 'dark' : 'light', false);
         }
     };
-    if (typeof darkMedia.addEventListener === 'function') {
-        darkMedia.addEventListener('change', onSystemThemeChange);
-    } else if (typeof darkMedia.addListener === 'function') {
-        darkMedia.addListener(onSystemThemeChange);
-    }
+    darkMedia.addEventListener('change', onSystemThemeChange);
 
     // ==================== 抽屉 ====================
 
@@ -167,11 +163,7 @@
         closeDrawer(false);
         syncSidebarA11y();
     };
-    if (typeof narrowMedia.addEventListener === 'function') {
-        narrowMedia.addEventListener('change', onBreakpointChange);
-    } else if (typeof narrowMedia.addListener === 'function') {
-        narrowMedia.addListener(onBreakpointChange);
-    }
+    narrowMedia.addEventListener('change', onBreakpointChange);
 
     // ==================== 设置面板 ====================
 
@@ -674,6 +666,284 @@
         };
         window.visualViewport.addEventListener('resize', onViewportResize);
     }
+
+    // ==================== 主内容区滚动条悬浮展开（带磁滞阈值） ====================
+
+    (function initMainScrollbarHover() {
+        var scroller = document.getElementById('mainScroll');
+        if (!scroller) return;
+        if (!window.CSS || !CSS.supports || !CSS.supports('scrollbar-color', 'transparent transparent')) return;
+
+        var finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+        var track = document.createElement('div');
+        track.className = 'main-scrollbar';
+        track.setAttribute('aria-hidden', 'true');
+        var arrowUp = document.createElement('div');
+        arrowUp.className = 'main-scrollbar-arrow main-scrollbar-arrow-up';
+        var arrowDown = document.createElement('div');
+        arrowDown.className = 'main-scrollbar-arrow main-scrollbar-arrow-down';
+        var thumb = document.createElement('div');
+        thumb.className = 'main-scrollbar-thumb';
+        track.appendChild(arrowUp);
+        track.appendChild(thumb);
+        track.appendChild(arrowDown);
+        document.body.appendChild(track);
+
+        var enterDistance = 24;
+        var exitDistance = 40;
+        var rightProbe = 48;
+        var arrowHeight = 16;
+        var expanded = false;
+        var visible = false;
+        var dragging = false;
+        var dragPointerId = null;
+        var dragOffset = 0;
+        var thumbHeight = 0;
+        var updateFrame = 0;
+        var arrowRepeatTimer = 0;
+
+        function setExpanded(value) {
+            if (expanded === value) return;
+            expanded = value;
+            track.classList.toggle('is-expanded', value);
+            scheduleUpdate();
+        }
+
+        function setVisible(value) {
+            if (visible === value) return;
+            visible = value;
+            track.classList.toggle('is-visible', value);
+            if (!value) {
+                setExpanded(false);
+                stopArrowRepeat();
+            }
+        }
+
+        function finishDrag(event) {
+            if (!dragging) return;
+            if (event && event.pointerId !== undefined && event.pointerId !== dragPointerId) return;
+            dragging = false;
+            try {
+                if (dragPointerId !== null && track.hasPointerCapture(dragPointerId)) {
+                    track.releasePointerCapture(dragPointerId);
+                }
+            } catch (e) { /* 忽略指针捕获失败 */ }
+            dragPointerId = null;
+            track.classList.remove('is-dragging');
+            scheduleUpdate();
+        }
+
+        function scheduleUpdate() {
+            if (updateFrame) return;
+            updateFrame = requestAnimationFrame(function () {
+                updateFrame = 0;
+                updateGeometry();
+            });
+        }
+
+        function updateGeometry() {
+            if (!finePointer.matches) {
+                finishDrag();
+                setVisible(false);
+                return;
+            }
+
+            var contentHeight = scroller.scrollHeight;
+            var viewHeight = scroller.clientHeight;
+            var maxScroll = contentHeight - viewHeight;
+            if (viewHeight <= 0 || maxScroll <= 0) {
+                finishDrag();
+                setVisible(false);
+                return;
+            }
+
+            var rect = scroller.getBoundingClientRect();
+            var right = window.innerWidth - rect.right;
+            var top = rect.top + scroller.clientTop;
+            // 展开时上下箭头才出现，滑块可用区域需要避开箭头
+            var arrowInset = expanded ? arrowHeight : 0;
+            var usableHeight = viewHeight - arrowInset * 2;
+            if (usableHeight <= 0) {
+                finishDrag();
+                setVisible(false);
+                return;
+            }
+
+            thumbHeight = Math.max(28, Math.min(usableHeight,
+                Math.round(usableHeight * viewHeight / contentHeight)));
+            var maxThumbTop = Math.max(0, usableHeight - thumbHeight);
+            var scrollRatio = maxScroll > 0 ? scroller.scrollTop / maxScroll : 0;
+            var thumbTop = arrowInset + Math.max(0, Math.min(maxThumbTop, scrollRatio * maxThumbTop));
+
+            track.style.right = right + 'px';
+            track.style.top = top + 'px';
+            track.style.height = viewHeight + 'px';
+            thumb.style.height = thumbHeight + 'px';
+            thumb.style.top = thumbTop + 'px';
+            setVisible(true);
+        }
+
+        function updateFromPointer(event) {
+            if (!finePointer.matches) {
+                setExpanded(false);
+                return;
+            }
+            if (dragging) return;
+
+            if (event.clientX < window.innerWidth - rightProbe) {
+                setExpanded(false);
+                return;
+            }
+            if (!visible) {
+                setExpanded(false);
+                return;
+            }
+
+            var rect = scroller.getBoundingClientRect();
+            if (event.clientY < rect.top || event.clientY > rect.bottom) {
+                setExpanded(false);
+                return;
+            }
+
+            if (!expanded) {
+                if (event.clientX >= rect.right - enterDistance) setExpanded(true);
+            } else if (event.clientX < rect.right - exitDistance) {
+                setExpanded(false);
+            }
+        }
+
+        function stopArrowRepeat() {
+            if (arrowRepeatTimer) {
+                clearInterval(arrowRepeatTimer);
+                arrowRepeatTimer = 0;
+            }
+        }
+
+        function scrollByArrow(direction) {
+            var step = Math.max(40, Math.round(scroller.clientHeight / 10));
+            scroller.scrollTop += direction * step;
+            scheduleUpdate();
+        }
+
+        function startArrowScroll(direction, event) {
+            event.preventDefault();
+            event.stopPropagation();
+            stopArrowRepeat();
+            scrollByArrow(direction);
+            arrowRepeatTimer = setInterval(function () {
+                scrollByArrow(direction);
+            }, 70);
+        }
+
+        function scrollFromThumbTop(thumbTop, usableHeight) {
+            var maxScroll = scroller.scrollHeight - scroller.clientHeight;
+            var maxThumbTop = Math.max(0, usableHeight - thumbHeight);
+            if (maxScroll <= 0 || maxThumbTop <= 0) return;
+            var ratio = Math.max(0, Math.min(1, thumbTop / maxThumbTop));
+            scroller.scrollTop = ratio * maxScroll;
+        }
+
+        function onTrackPointerDown(event) {
+            if (event.button !== 0 || !visible) return;
+            if (event.target.closest('.main-scrollbar-arrow')) return;
+            var maxScroll = scroller.scrollHeight - scroller.clientHeight;
+            if (maxScroll <= 0) return;
+
+            var trackRect = track.getBoundingClientRect();
+            if (event.clientY < trackRect.top || event.clientY > trackRect.bottom) return;
+            var arrowInset = expanded ? arrowHeight : 0;
+            var usableTop = trackRect.top + track.clientTop + arrowInset;
+            var usableHeight = track.clientHeight - arrowInset * 2;
+            if (usableHeight <= 0 || event.clientY < usableTop || event.clientY > usableTop + usableHeight) return;
+            event.preventDefault();
+
+            var thumbRect = thumb.getBoundingClientRect();
+            if (event.clientY < thumbRect.top || event.clientY > thumbRect.bottom) {
+                var targetTop = event.clientY - usableTop - thumbHeight / 2;
+                scrollFromThumbTop(targetTop, usableHeight);
+                dragOffset = thumbHeight / 2;
+            } else {
+                dragOffset = event.clientY - thumbRect.top;
+            }
+
+            dragging = true;
+            dragPointerId = event.pointerId;
+            track.classList.add('is-dragging');
+            setExpanded(true);
+            try {
+                track.setPointerCapture(event.pointerId);
+            } catch (e) { /* 忽略指针捕获失败 */ }
+            scheduleUpdate();
+        }
+
+        function onTrackPointerMove(event) {
+            if (!dragging || event.pointerId !== dragPointerId) return;
+            var trackRect = track.getBoundingClientRect();
+            var arrowInset = expanded ? arrowHeight : 0;
+            var usableTop = trackRect.top + track.clientTop + arrowInset;
+            var usableHeight = track.clientHeight - arrowInset * 2;
+            var desiredTop = event.clientY - usableTop - dragOffset;
+            scrollFromThumbTop(desiredTop, usableHeight);
+            event.preventDefault();
+            scheduleUpdate();
+        }
+
+        function onTrackWheel(event) {
+            if (!visible) return;
+            var delta = event.deltaY;
+            if (event.deltaMode === 1) delta *= 16;
+            else if (event.deltaMode === 2) delta *= scroller.clientHeight;
+            if (!delta) return;
+            scroller.scrollTop += delta;
+            event.preventDefault();
+        }
+
+        document.addEventListener('pointermove', updateFromPointer, { passive: true });
+        document.documentElement.addEventListener('pointerleave', function () {
+            setExpanded(false);
+            finishDrag();
+            stopArrowRepeat();
+        });
+        window.addEventListener('blur', function () {
+            setExpanded(false);
+            finishDrag();
+            stopArrowRepeat();
+        });
+        window.addEventListener('pointerup', stopArrowRepeat);
+        window.addEventListener('resize', scheduleUpdate);
+        scroller.addEventListener('scroll', scheduleUpdate, { passive: true });
+
+        arrowUp.addEventListener('pointerdown', function (event) {
+            startArrowScroll(-1, event);
+        });
+        arrowDown.addEventListener('pointerdown', function (event) {
+            startArrowScroll(1, event);
+        });
+        arrowUp.addEventListener('pointerleave', stopArrowRepeat);
+        arrowDown.addEventListener('pointerleave', stopArrowRepeat);
+        track.addEventListener('pointerdown', onTrackPointerDown);
+        track.addEventListener('pointermove', onTrackPointerMove);
+        track.addEventListener('pointerup', finishDrag);
+        track.addEventListener('pointercancel', finishDrag);
+        track.addEventListener('wheel', onTrackWheel, { passive: false });
+
+        if (window.ResizeObserver) {
+            var resizeObserver = new ResizeObserver(scheduleUpdate);
+            resizeObserver.observe(scroller);
+            if (scroller.firstElementChild) resizeObserver.observe(scroller.firstElementChild);
+        }
+
+        var onPointerCapabilityChange = function () {
+            finishDrag();
+            setVisible(false);
+            scheduleUpdate();
+        };
+        finePointer.addEventListener('change', onPointerCapabilityChange);
+
+        updateGeometry();
+        window.addEventListener('load', scheduleUpdate);
+    })();
 
     // ==================== 初始化 ====================
 
