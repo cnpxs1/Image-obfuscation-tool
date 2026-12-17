@@ -531,6 +531,31 @@
             './assets/irojs/LICENSE'
         ));
         container.appendChild(iroSection);
+
+        /* Favicon 素材（根目录 favicon.svg 与 img/icons/favicon/）采用 CC BY-NC-SA 4.0 协议 */
+        const CC_BY_NC_SA_BODY = `Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+(CC BY-NC-SA 4.0)
+
+You are free to:
+  Share — copy and redistribute the material in any medium or format
+  Adapt — remix, transform, and build upon the material
+The licensor cannot revoke these freedoms as long as you follow the license terms.
+
+Under the following terms:
+  Attribution — You must give appropriate credit, provide a link to the license, and indicate if changes were made. You may do so in any reasonable manner, but not in any way that suggests the licensor endorses you or your use.
+  NonCommercial — You may not use the material for commercial purposes.
+  ShareAlike — If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
+  No additional restrictions — You may not apply legal terms or technological measures that legally restrict others from doing anything the license permits.
+
+This is a human-readable summary of (and not a substitute for) the license.
+Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
+
+        const faviconSection = doc.createElement('div');
+        faviconSection.appendChild(createTitle('Favicon 素材', 'https://creativecommons.org/licenses/by-nc-sa/4.0/'));
+        faviconSection.appendChild(createDesc('根目录 favicon.svg 与 img/icons/favicon/ 下的网站图标及 PWA 素材（不含源代码），采用 CC BY-NC-SA 4.0 协议'));
+        faviconSection.appendChild(createLicense(`CC BY-NC-SA 4.0\n\nCopyright © 2026-present cnpxs1\n\n${CC_BY_NC_SA_BODY}`));
+        faviconSection.appendChild(createLicenseLink('https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode', '查看 CC BY-NC-SA 4.0 协议全文'));
+        container.appendChild(faviconSection);
         doc.body.appendChild(container);
     }
 

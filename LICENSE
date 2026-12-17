@@ -2,6 +2,11 @@ MIT License
 
 Copyright © 2026-present cnpxs1
 
+Scope note: This license applies to the source code and documentation of this project.
+The favicon assets under img/icons/favicon/ and the root favicon.svg are licensed under
+the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License
+(CC BY-NC-SA 4.0); see LICENSE-FAVICON.md.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
