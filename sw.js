@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const PRECACHE_NAME = `image-tool-precache-${CACHE_VERSION}`;
 const RUNTIME_NAME = `image-tool-runtime-${CACHE_VERSION}`;
 
