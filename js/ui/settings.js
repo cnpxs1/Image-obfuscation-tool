@@ -495,6 +495,28 @@ SOFTWARE.`;
             `MIT License\n\n${copyright}\n\n${MIT_LICENSE_BODY}`
         );
 
+        /* Favicon 素材（根目录 favicon.svg 与 img/icons/favicon/）采用 CC BY-NC-SA 4.0 协议（源代码仍为 MIT） */
+        const CC_BY_NC_SA_BODY = `Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+(CC BY-NC-SA 4.0)
+
+You are free to:
+  Share — copy and redistribute the material in any medium or format
+  Adapt — remix, transform, and build upon the material
+The licensor cannot revoke these freedoms as long as you follow the license terms.
+
+Under the following terms:
+  Attribution — You must give appropriate credit, provide a link to the license, and indicate if changes were made. You may do so in any reasonable manner, but not in any way that suggests the licensor endorses you or your use.
+  NonCommercial — You may not use the material for commercial purposes.
+  ShareAlike — If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
+  No additional restrictions — You may not apply legal terms or technological measures that legally restrict others from doing anything the license permits.
+
+This is a human-readable summary of (and not a substitute for) the license.
+Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
+
+        const createCcByNcSaLicense = (copyright) => createLicense(
+            `CC BY-NC-SA 4.0\n\n${copyright}\n\n${CC_BY_NC_SA_BODY}`
+        );
+
         const licenses = [
             ['Image-Obfuscation-Tool', 'https://github.com/cnpxs1/Image-obfuscation-tool', t('license.toolDesc'), 'Copyright © 2026-present cnpxs1'],
             ['Viewer.js', 'https://github.com/fengyuanchen/viewerjs', t('license.viewerDesc'), 'Copyright 2015-present Chen Fengyuan'],
@@ -508,6 +530,17 @@ SOFTWARE.`;
             section.appendChild(createMitLicense(copyright));
             container.appendChild(section);
         });
+
+        /* Favicon 素材（根目录 favicon.svg 与 img/icons/favicon/）独立于源代码，采用 CC BY-NC-SA 4.0 协议 */
+        const faviconSection = doc.createElement('div');
+        faviconSection.appendChild(createTitle(t('license.faviconTitle'), 'https://creativecommons.org/licenses/by-nc-sa/4.0/'));
+        faviconSection.appendChild(createDesc(t('license.faviconDesc')));
+        faviconSection.appendChild(createCcByNcSaLicense('Copyright © 2026-present cnpxs1'));
+        faviconSection.appendChild(createLicenseLink(
+            'https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode',
+            t('license.ccViewFull')
+        ));
+        container.appendChild(faviconSection);
 
         body.appendChild(container);
     }
