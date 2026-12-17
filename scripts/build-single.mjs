@@ -138,7 +138,7 @@ if (!faviconSvg.includes(FAVICON_LICENSE) || !faviconSvg.includes(FAVICON_LICENS
     console.error('[single] favicon.svg 缺少 CC BY-NC-SA 4.0 许可元数据');
     process.exit(1);
 }
-const faviconData = 'data:image/svg+xml;base64,' + favicon.toString('base64');
+const faviconData = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(faviconSvg);
 html = html.replace(
     /<link rel="icon"[^>]*>/,
     `<link rel="icon" href="${faviconData}" type="image/svg+xml">`
@@ -151,8 +151,8 @@ html = html.replace(
 );
 
 // 空状态插画内联，避免单文件下依赖 img/placeholder.svg
-const placeholderSvg = fs.readFileSync(path.join(STATIC_DIR, 'img/placeholder.svg'));
-const placeholderData = 'data:image/svg+xml;base64,' + placeholderSvg.toString('base64');
+const placeholderSvg = fs.readFileSync(path.join(STATIC_DIR, 'img/placeholder.svg'), 'utf8');
+const placeholderData = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(placeholderSvg);
 html = html.replace(
     /(<img\b[^>]*?)\ssrc="(?:\.\/)?img\/placeholder\.svg"/g,
     (match, prefix) => `${prefix} src="${placeholderData}"`
