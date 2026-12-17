@@ -186,7 +186,7 @@ Image-obfuscation-tool/
 ├── css/                  # 样式表（按依赖顺序加载）
 ├── js/                   # 模块化经典脚本（utils / core / io / ui / i18n / app / events）
 ├── i18n/                 # 语言文件（zh-CN / en-US / template）
-├── img/                  # 图标素材与占位图
+├── img/                  # 图标素材与占位图（img/icons/favicon 为 CC BY-NC-SA 4.0 素材）
 ├── assets/               # 第三方库本地降级副本（pnpm sync-assets 生成，不入库）
 ├── scripts/
 │   ├── sync-assets.mjs   # 从 node_modules 同步第三方库到 assets/
@@ -202,9 +202,11 @@ Image-obfuscation-tool/
 ├── server.py             # 无构建预览用的 gzip 静态服务器
 ├── sw.js                 # Service Worker，PWA 离线缓存
 ├── manifest.json         # PWA 应用清单
-├── favicon.svg           # 网站图标
+├── favicon.svg           # 网站图标（CC BY-NC-SA 4.0 素材）
 ├── README.md             # 项目说明文档
-├── LICENSE               # MIT 开源许可证
+├── LICENSE               # MIT 开源许可证（源代码与文档）
+├── LICENSE-FAVICON.md    # Favicon 素材的 CC BY-NC-SA 4.0 协议说明
+├── LICENSE-CC-BY-NC-SA-4.0 # CC BY-NC-SA 4.0 协议全文
 └── .gitignore            # Git 忽略规则
 ```
 
@@ -233,6 +235,14 @@ Image-obfuscation-tool/
 ## 📄 开源许可证
 
 本项目采用 **MIT License** 开源协议，允许个人/企业免费使用、修改、分发源码，使用时需保留原作者版权声明，详情查看 [LICENSE](LICENSE) 文件。
+
+**Favicon 素材除外**：根目录的 `favicon.svg` 以及 `img/icons/favicon/` 目录下的全部文件（包括 `PWA/`、`RGB/`、`RGBA/` 下的 PNG、ICO、SVG 变体）采用 **CC BY-NC-SA 4.0**（Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International，知识共享署名-非商业性使用-相同方式共享 4.0 国际）协议授权。您可以在遵守以下条款的前提下共享和演绎这些素材：
+
+- **署名（BY）**：需给出适当的署名、提供协议链接，并说明是否作出了修改
+- **非商业性使用（NC）**：不得将素材用于商业目的
+- **相同方式共享（SA）**：若修改素材或以其为基础进行创作，须以相同协议分发
+
+详情查看 [LICENSE-FAVICON.md](LICENSE-FAVICON.md) 与 [CC BY-NC-SA 4.0 协议全文](LICENSE-CC-BY-NC-SA-4.0)。除根目录的 `favicon.svg` 与 `img/icons/favicon/` 外，项目源代码、文档以及 `img/icons/` 下的其他图标仍遵循 MIT License。
 
 ---
 

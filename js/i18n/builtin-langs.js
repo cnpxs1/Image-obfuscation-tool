@@ -419,8 +419,11 @@ const BUILTIN_LANGS_JSON = {
         "viewerDesc": "JavaScript 图像查看器",
         "fflateDesc": "8kB 超小体积，实现高性能压缩与解压缩",
         "pickrDesc": "轻量、可嵌入的 JavaScript 颜色选择器",
+        "faviconTitle": "Favicon 素材",
+        "faviconDesc": "根目录 favicon.svg 与 img/icons/favicon/ 下的网站图标及 PWA 素材（不含源代码），采用 CC BY-NC-SA 4.0 协议",
         "fullMpl": "完整MPL 2.0许可证",
         "viewFull": "查看完整许可证",
+        "ccViewFull": "查看 CC BY-NC-SA 4.0 协议全文",
         "loadFailed": "许可证文件加载失败"
     },
     "zip": {
@@ -851,8 +854,11 @@ const BUILTIN_LANGS_JSON = {
         "viewerDesc": "JavaScript image viewer",
         "fflateDesc": "Tiny 8kB library with high-performance compression",
         "pickrDesc": "Lightweight, embeddable JavaScript color picker",
+        "faviconTitle": "Favicon Assets",
+        "faviconDesc": "The root favicon.svg and favicon/PWA assets under img/icons/favicon/ (excluding source code), licensed under CC BY-NC-SA 4.0",
         "fullMpl": "Full MPL 2.0 License",
         "viewFull": "View full license",
+        "ccViewFull": "View the full CC BY-NC-SA 4.0 license",
         "loadFailed": "Failed to load license file"
     },
     "zip": {

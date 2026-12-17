@@ -411,8 +411,11 @@
         "viewerDesc": "JavaScript image viewer",
         "fflateDesc": "Tiny 8kB library with high-performance compression",
         "pickrDesc": "Lightweight, embeddable JavaScript color picker",
+        "faviconTitle": "Favicon Assets",
+        "faviconDesc": "The root favicon.svg and favicon/PWA assets under img/icons/favicon/ (excluding source code), licensed under CC BY-NC-SA 4.0",
         "fullMpl": "Full MPL 2.0 License",
         "viewFull": "View full license",
+        "ccViewFull": "View the full CC BY-NC-SA 4.0 license",
         "loadFailed": "Failed to load license file"
     },
     "zip": {
