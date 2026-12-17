@@ -150,11 +150,11 @@ html = html.replace(
     (match, prefix) => `${prefix} src="${faviconData}"`
 );
 
-// 空状态插画内联，避免单文件下依赖 img/placeholder.svg
-const placeholderSvg = fs.readFileSync(path.join(STATIC_DIR, 'img/placeholder.svg'), 'utf8');
+// 空状态插画内联，避免单文件下依赖 img/icons/placeholder.svg
+const placeholderSvg = fs.readFileSync(path.join(STATIC_DIR, 'img/icons/placeholder.svg'), 'utf8');
 const placeholderData = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(placeholderSvg);
 html = html.replace(
-    /(<img\b[^>]*?)\ssrc="(?:\.\/)?img\/placeholder\.svg"/g,
+    /(<img\b[^>]*?)\ssrc="(?:\.\/)?img\/icons\/placeholder\.svg"/g,
     (match, prefix) => `${prefix} src="${placeholderData}"`
 );
 

@@ -53,7 +53,7 @@ function updateViewModeButtonUi() {
 
 /**
  * 获取占位符 SVG
- * ./img/placeholder.svg
+ * ./img/icons/placeholder.svg
  * @returns {string} SVG 字符串
  */
 function getPlaceholderSvg() {

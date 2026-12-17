@@ -7,7 +7,7 @@ const PRECACHE_URLS = [
     './index.html',
     './manifest.json',
     './favicon.svg',
-    './img/placeholder.svg',
+    './img/icons/placeholder.svg',
     './css/reset.css',
     './css/tokens.css',
     './css/layout.css',
