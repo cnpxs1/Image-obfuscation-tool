@@ -128,7 +128,16 @@ html = html.replace(/\s*<link rel="apple-touch-icon"[^>]*>/g, '');
 html = html.replace(/<script id="sw-register">[\s\S]*?<\/script>/g, '');
 
 // ---- 6. favicon 内联为 data URI ----
+// favicon.svg 采用 CC BY-NC-SA 4.0 协议：内联时完整保留其 <metadata>，
+// 并在构建期校验，避免许可标注在资源处理过程中被丢失。
+const FAVICON_LICENSE = 'CC BY-NC-SA 4.0';
+const FAVICON_LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/';
 const favicon = fs.readFileSync(path.join(STATIC_DIR, 'favicon.svg'));
+const faviconSvg = favicon.toString('utf8');
+if (!faviconSvg.includes(FAVICON_LICENSE) || !faviconSvg.includes(FAVICON_LICENSE_URL)) {
+    console.error('[single] favicon.svg 缺少 CC BY-NC-SA 4.0 许可元数据');
+    process.exit(1);
+}
 const faviconData = 'data:image/svg+xml;base64,' + favicon.toString('base64');
 html = html.replace(
     /<link rel="icon"[^>]*>/,
@@ -160,7 +169,18 @@ html = await minify(html, {
     minifyJS: false,
 });
 
-// ---- 8. 残留检查 ----
+// ---- 8. 在单文件中保留可读的 favicon 许可标注 ----
+// HTML 压缩会删除普通注释，因此在内联 favicon 的 <link> 前补回许可声明；
+// 嵌入的 SVG 自身也带有同样的 CC BY-NC-SA 4.0 <metadata>。
+const faviconNotice = '<!-- Favicon: CC BY-NC-SA 4.0 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | Copyright © 2026-present cnpxs1 -->';
+const faviconLinkAnchor = '<link rel="icon"';
+if (!html.includes(faviconLinkAnchor)) {
+    console.error('[single] 压缩后未找到 favicon 链接，无法写入许可标注');
+    process.exit(1);
+}
+html = html.replace(faviconLinkAnchor, () => faviconNotice + faviconLinkAnchor);
+
+// ---- 9. 残留检查 ----
 const leftovers = [...html.matchAll(/(?:src|href)="((?:js|css|i18n|assets)\/[^"]+)"/g)]
     .map(m => m[1]);
 if (leftovers.length > 0) {
