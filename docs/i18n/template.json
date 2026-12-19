@@ -46,6 +46,7 @@
         "restoreSelected": "还原所选",
         "selectAll": "全选",
         "clearSelection": "清空选择",
+        "deselectAll": "取消选择",
         "deleteSelected": "删除所选",
         "saveAll": "保存所有",
         "saveSelected": "保存所选",
