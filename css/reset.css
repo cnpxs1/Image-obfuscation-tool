@@ -11,6 +11,8 @@
 html,
 body {
     height: 100%;
+    /* 限制移动端浏览器的横向滑动（前进/后退及边缘回弹） */
+    overscroll-behavior-x: none;
 }
 
 html {
@@ -22,7 +24,7 @@ body {
     margin: 0;
     background: var(--bg);
     color: var(--text);
-    font-family: var(--font);
+    font-family: var(--font), sans-serif;
     font-size: var(--fs-14);
     line-height: var(--lh-body);
     overflow: hidden;

@@ -686,6 +686,22 @@
     flex: 0 0 auto;
 }
 
+/* 移动端在内容头显示选择操作，替代标题与简介 */
+.mobile-selection-actions {
+    display: none;
+    align-items: center;
+    gap: var(--sp-1);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.mobile-selection-actions .btn {
+    flex: 0 1 120px;
+    min-width: 80px;
+    padding: 0 var(--sp-1);
+    font-size: var(--fs-12);
+}
+
 /* ==================== 整区拖放 ==================== */
 .drop-overlay {
     position: absolute;
@@ -809,7 +825,7 @@
 .bottombar {
     grid-area: bottombar;
     display: none;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--surface);
     border-top: 1px solid var(--border);

@@ -3,6 +3,12 @@
 // 跨文件共享变量（app.js 中 var 声明，此处 var 可重复声明）
 var activeBasicViewerClose;
 
+/** 获取图片加载失败时的占位图资源（单文件构建会内联为 Data URI） */
+function getImageBrokenSrc() {
+    const asset = document.getElementById('image-broken-asset');
+    return (asset && asset.src) || 'img/icons/image-broken.svg';
+}
+
     // getViewerLoadPromise 已在 js/lib/cdn.js 中定义，此处直接使用
     // 基础图片查看器 - 当所有Viewer.js 资源都失效时的兜底方案
     function showBasicViewer(imageData) {
@@ -150,11 +156,18 @@ var activeBasicViewerClose;
         // ========== 图片加载回调 ==========
 
         img.onload = () => {
+            if (img.dataset.loadFailed === 'true') return;
             logLog(t('log.msg.basicViewerImageLoaded'));
         };
 
         img.onerror = () => {
             logError(t('log.category.basicViewer'), t('log.msg.basicViewerImageFailed'));
+            img.onerror = null;
+            img.dataset.loadFailed = 'true';
+            if (img.src && img.src.startsWith('blob:')) {
+                try { URL.revokeObjectURL(img.src); } catch (e) { /* 忽略 */ }
+            }
+            img.src = getImageBrokenSrc();
         };
 
         // ========== 展示 ==========
@@ -311,11 +324,7 @@ var activeBasicViewerClose;
         const timeoutIds = [];
         container._timeoutIds = timeoutIds;
 
-        const PLACEHOLDER_SRC = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">'
-            + '<path fill="#515151" d="M93.125,85l36.25-61.875H15c-8.125,0-15,6.875-15,15.625v122.5c0,8.125,6.875,15,15,15l80.8315.0084,29.7935-53.7584-32.5-37.5h0ZM15,35h93.125l-30.625,51.875,30.625,35c-12.5,8.125-22.5,8.125-35.625-1.25-22.5-15-48.125,2.5-61.25,15V38.75c.0084-1.9916,1.875-3.75,3.75-3.75ZM83.125,165H15c-1.875,0-3.75-1.875-3.75-3.75v-13.125c8.125-8.125,35-33.75,56.25-20,12.5,8.125,28.4663,12.7402,43.0281,1.5492l-20.3216,35.3343-7.0815-.0084ZM185,23.125h-41.25l-36.875,58.75,33.125,37.5-30.6517,56.8834,75.6517-.0084c8.125,0,15-6.875,15-15V38.75c0-8.75-6.875-15.625-15-15.625h0ZM150.625,35h34.375c1.875,0,3.75,1.875,3.75,3.75v61.875c-9.375-9.375-19.375-15.625-28.125-16.25-5.625-.625-11.25,1.25-15.625,5l-8.125,8.125-15-16.875,28.75-45.625h0ZM185,165h-56.25l25.3286-47.191-10.9537-13.434,8.75-8.125c2.5-1.875,5-3.125,8.125-2.5,8.75.625,20,9.375,28.75,21.25v46.25c-.0197,1.7275-1.875,3.75-3.75,3.75h0Z"/>'
-            + '<circle cx="44.375" cy="68.75" r="14.0625" fill="none" stroke="#515151" stroke-width="9.375"/>'
-            + '</svg>');
+        const PLACEHOLDER_SRC = getImageBrokenSrc();
 
         // 预先创建所有图片元素，按顺序同步添加到 DOM，然后等待它们加载完成
         const imgElements = new Array(images.length); // 预分配数组
@@ -470,12 +479,6 @@ var activeBasicViewerClose;
                 fullscreen: true,
                 preload: true,       // 预加载相邻图片，提升批量预览切换速度
 
-                // 过滤器：排除加载失败的占位图，仅允许有效图片
-                filter(image) {
-                    // 仅允许加载成功的非占位图
-                    return !image.dataset.loadFailed && !image.src.startsWith('data:image/svg+xml');
-                },
-
                 // 生命周期事件
                 ready() {
                     logLog(t('log.msg.viewerReady'));
@@ -488,7 +491,7 @@ var activeBasicViewerClose;
                     let failedImages = [];
 
                     viewerImages.forEach((img, idx) => {
-                        if (img.complete && img.naturalWidth > 0) {
+                        if (!img.dataset.loadFailed && img.complete && img.naturalWidth > 0) {
                             loadedCount++;
                         } else {
                             failedImages.push(idx + 1);

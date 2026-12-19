@@ -253,7 +253,7 @@ function renderStats(statsEl, levels) {
     statsEl.innerHTML = LEVEL_ORDER.map(lv => {
         const active = levels.has(lv) ? ' active' : '';
         return `<button type="button" class="log-stat-btn${active}" data-level="${lv}" aria-pressed="${levels.has(lv) ? 'true' : 'false'}">
-            ${LOG_ICONS[lv]} <span>${counts[lv]}</span>
+            <span class="icon icon-${lv}" aria-hidden="true"></span> <span>${counts[lv]}</span>
         </button>`;
     }).join('');
 }
@@ -333,7 +333,7 @@ function updateLogFab() {
         const count = counts[lv];
         if (count === 0) return '';
         return `<div class="log-fab-level" data-level="${lv}">
-            ${LOG_ICONS[lv]}
+            <span class="icon icon-${lv}" aria-hidden="true"></span>
             <span class="log-fab-count">${count > 99 ? '99+' : count}</span>
         </div>`;
     }).join('');
@@ -350,6 +350,9 @@ function refreshLogUi() {
 function openLogPanel() {
     const panel = logPanelEl();
     if (!panel) return;
+    const mainScroll = document.getElementById('mainScroll');
+    const keepListBottom = mainScroll &&
+        mainScroll.scrollHeight - mainScroll.clientHeight - mainScroll.scrollTop <= 2;
     if (!logPanelVisible) lastLogTrigger = document.activeElement;
     logPanelVisible = true;
     panel.classList.add('is-open');
@@ -359,6 +362,7 @@ function openLogPanel() {
     if (window.LogWindow && typeof window.LogWindow.onOpen === 'function') {
         window.LogWindow.onOpen();
     }
+    if (keepListBottom && mainScroll) mainScroll.scrollTop = mainScroll.scrollHeight;
     var mobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
     // 移动端不把焦点放到搜索框，避免抽屉一打开就弹出软键盘；最小化时搜索框不可见
     var focusTarget = (mobile || panel.classList.contains('is-minimized'))
@@ -385,18 +389,23 @@ function closeLogPanel() {
     if (!panel) return;
     logPanelVisible = false;
     panel.classList.remove('is-open');
-    panel.setAttribute('aria-hidden', 'true');
+    // 先恢复悬浮按钮显示，关闭后焦点才能回到日志按钮
     updateLogFab();
-    if (window.LogWindow && typeof window.LogWindow.onClose === 'function') {
-        window.LogWindow.onClose();
-    }
     var restore = (lastLogTrigger && document.contains(lastLogTrigger)) ? lastLogTrigger : logEl('logFab');
     var sidebar = document.getElementById('sidebar');
     if (restore && sidebar && sidebar.contains(restore) && sidebar.getAttribute('aria-hidden') === 'true') {
         restore = document.getElementById('menu-btn') || logEl('logFab');
     }
     if (restore && typeof restore.focus === 'function') {
+        // 先把焦点移出即将 aria-hidden 的日志面板
         try { restore.focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
+    }
+    if (panel.contains(document.activeElement)) {
+        document.activeElement.blur();
+    }
+    panel.setAttribute('aria-hidden', 'true');
+    if (window.LogWindow && typeof window.LogWindow.onClose === 'function') {
+        window.LogWindow.onClose();
     }
     lastLogTrigger = null;
 }
@@ -451,31 +460,11 @@ function copyFilteredLogs() {
     const done = () => showToast(t('log.copied'), 'success');
     const fail = () => showToast(t('log.copyFailed'), 'error');
 
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        navigator.clipboard.writeText(text).then(done).catch(function () {
-            fallbackCopy(text) ? done() : fail();
-        });
-    } else {
-        fallbackCopy(text) ? done() : fail();
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+        fail();
+        return;
     }
-}
-
-/** 旧浏览器 / 非安全上下文的复制回退 */
-function fallbackCopy(text) {
-    try {
-        const area = document.createElement('textarea');
-        area.value = text;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.top = '-1000px';
-        document.body.appendChild(area);
-        area.select();
-        const ok = document.execCommand('copy');
-        area.remove();
-        return ok;
-    } catch (e) {
-        return false;
-    }
+    void navigator.clipboard.writeText(text).then(done, fail);
 }
 
 // ==================== 事件绑定 ====================

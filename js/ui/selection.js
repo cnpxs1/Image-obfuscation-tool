@@ -102,6 +102,10 @@
 
         document.getElementById('select-all')?.addEventListener('click', selectAll);
         document.getElementById('clear-selection')?.addEventListener('click', clearSelection);
+        document.getElementById('mobile-select-toggle')?.addEventListener('click', function () {
+            if (selectedImages.size > 0) clearSelection();
+            else selectAll();
+        });
 
         // 复选框变化统一由选择模块处理
         imageList.addEventListener('change', function(event) {

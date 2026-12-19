@@ -156,7 +156,10 @@
                             <button id="select-all" type="button" class="btn btn-primary btn-sm" data-i18n="common.selectAll">全选</button>
                             <button id="clear-selection" type="button" class="btn btn-secondary btn-sm" data-i18n="common.clearSelection">清空选择</button>
                         </div>
-                        <button id="clear-all" type="button" class="btn btn-danger-ghost btn-block" data-i18n="common.deleteSelected">删除所选</button>
+                        <button id="clear-all" type="button" class="btn btn-danger-ghost btn-block">
+                            <span class="icon icon-trash" aria-hidden="true"></span>
+                            <span data-i18n="common.deleteSelected">删除所选</span>
+                        </button>
                         <button id="save-format-btn" type="button" class="btn btn-primary btn-block">
                             <span class="icon icon-save" aria-hidden="true"></span>
                             <span data-i18n="common.saveAll">保存所有</span>
@@ -220,29 +223,25 @@
                             <h1 class="content-title" data-i18n="shell.libraryTitle">图片库</h1>
                             <p class="content-desc" id="description-text" data-i18n="app.description">基于希尔伯特曲线的图片混淆。混淆算法保持像素的空间相关性，混淆图被压缩仍能保持色彩。</p>
                         </div>
+                        <div class="mobile-selection-actions" role="group" data-i18n-aria="shell.batchTitle" aria-label="批量操作">
+                            <button id="mobile-select-toggle" type="button" class="btn btn-secondary btn-sm"
+                                    data-i18n="common.selectAll">全选</button>
+                            <button id="mobile-delete-selected" type="button" class="btn btn-danger-ghost btn-sm"
+                                    data-proxy="clear-all">
+                                <span class="icon icon-trash" aria-hidden="true"></span>
+                                <span data-i18n="common.deleteSelected">删除所选</span>
+                            </button>
+                        </div>
                         <div class="content-tools">
                             <button id="view-toggle-btn" type="button" class="view-toggle"
                                     title="切换视图" data-i18n-title="view.switchTitle"
                                     data-i18n-aria="view.switchTitle" aria-label="切换视图">
                                 <span class="view-toggle-thumb" aria-hidden="true"></span>
                                 <span class="view-icon-span" id="grid-view-icon">
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true">
-                                        <g class="view-icon-path" stroke="currentColor" fill="none" stroke-width="90">
-                                            <rect x="129" y="129" width="317" height="317" rx="51"/>
-                                            <rect x="578" y="129" width="317" height="317" rx="51"/>
-                                            <rect x="129" y="578" width="317" height="317" rx="51"/>
-                                            <rect x="578" y="578" width="317" height="317" rx="51"/>
-                                        </g>
-                                    </svg>
+                                    <span class="icon icon-grid" aria-hidden="true"></span>
                                 </span>
                                 <span class="view-icon-span" id="list-view-icon">
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true">
-                                        <g class="view-icon-path" stroke="currentColor" fill="none" stroke-width="90" stroke-linecap="round">
-                                            <rect x="130" y="125" width="324" height="324" rx="65"/>
-                                            <rect x="130" y="575" width="324" height="324" rx="65"/>
-                                            <path d="M606 220L894 220M606 380L894 380M606 640L894 640M606 800L894 800"/>
-                                        </g>
-                                    </svg>
+                                    <span class="icon icon-list" aria-hidden="true"></span>
                                 </span>
                             </button>
                             <button id="refresh-list-btn" type="button" class="icon-btn"
@@ -253,6 +252,7 @@
                     </div>
 
                     <input type="file" accept="image/*,.zip" id="add-images" multiple style="display: none;">
+                    <img id="image-broken-asset" src="img/icons/image-broken.svg" alt="" aria-hidden="true" hidden>
 
                     <div class="status-region" aria-live="polite">
                         <div class="batch-status" id="batchStatus"></div>
@@ -300,7 +300,9 @@
                             <span class="icon icon-minimize" aria-hidden="true"></span>
                         </button>
                         <button type="button" class="log-panel-close" id="logPanelClose"
-                                data-i18n-title="common.close" data-i18n-aria="common.close" aria-label="关闭"></button>
+                                data-i18n-title="common.close" data-i18n-aria="common.close" aria-label="关闭">
+                            <span class="icon icon-close" aria-hidden="true"></span>
+                        </button>
                     </div>
                 </header>
 
@@ -352,6 +354,10 @@
                 <span class="icon icon-lock" aria-hidden="true"></span>
                 <span data-i18n="shell.encrypt">混淆</span>
             </button>
+            <button type="button" class="bottom-action" data-proxy="decrypt-btn">
+                <span class="icon icon-unlock" aria-hidden="true"></span>
+                <span data-i18n="common.decrypt">解混淆</span>
+            </button>
             <button type="button" class="bottom-action" data-proxy="restore-btn">
                 <span class="icon icon-restore" aria-hidden="true"></span>
                 <span data-i18n="shell.restore">还原</span>
@@ -373,7 +379,9 @@
             <header class="settings-head">
                 <h2 id="settings-title" data-i18n="settings.title">高级设置</h2>
                 <button id="close-settings-btn" type="button" class="icon-btn icon-btn-sm"
-                        data-i18n-aria="common.close" aria-label="关闭"></button>
+                        data-i18n-aria="common.close" aria-label="关闭">
+                    <span class="icon icon-close" aria-hidden="true"></span>
+                </button>
             </header>
 
             <div class="settings-body">

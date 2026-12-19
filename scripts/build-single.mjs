@@ -158,6 +158,14 @@ html = html.replace(
     (match, prefix) => `${prefix} src="${placeholderData}"`
 );
 
+// 图片加载失败占位图标同样需要内联，供预览模块通过隐藏资源节点读取
+const brokenImageSvg = readStatic('img/icons/image-broken.svg').replace(/\s+/g, ' ').trim();
+const brokenImageData = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(brokenImageSvg);
+html = html.replace(
+    /(<img\b[^>]*?)\ssrc="(?:\.\/)?img\/icons\/image-broken\.svg"/g,
+    (match, prefix) => `${prefix} src="${brokenImageData}"`
+);
+
 // ---- 7. 压缩 HTML：剔除 HTML 注释与多余空白 ----
 // 关闭 minifyJS/minifyCSS，保留第三方库的 /*! ... */ 版权注释与已压缩的自有代码
 html = await minify(html, {

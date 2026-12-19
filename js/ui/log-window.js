@@ -82,6 +82,21 @@
         };
     }
 
+    /** 移动端托盘可用的高度范围，确保托盘不盖住上下栏 */
+    function mobilePanelMetrics() {
+        var vp = viewport();
+        var topbar = document.getElementById('topbar');
+        var bottombar = document.querySelector('.bottombar');
+        var topHeight = topbar ? topbar.getBoundingClientRect().height : 0;
+        var bottomHeight = bottombar ? bottombar.getBoundingClientRect().height : 0;
+        var maxHeight = Math.max(1, Math.floor(vp.h - topHeight - bottomHeight));
+        return {
+            maxHeight: maxHeight,
+            // 允许拖到关闭阈值（25% 视口高度）以下，松手后才会关闭
+            minHeight: Math.min(Math.round(vp.h * 0.2), maxHeight)
+        };
+    }
+
     /** 把保存的矩形限制为“可溢出但可抓回”的范围 */
     function clampRect(input) {
         var vp = viewport();
@@ -136,13 +151,17 @@
             panel.classList.remove('is-minimized');
             clearInlineRect();
             var vp = viewport();
+            var metrics = mobilePanelMetrics();
             if (!mobileHeight) mobileHeight = Math.round(vp.h * 0.5);
+            mobileHeight = clamp(mobileHeight, metrics.minHeight, metrics.maxHeight);
             panel.style.setProperty('--log-mobile-h', mobileHeight + 'px');
+            panel.style.setProperty('--log-mobile-max-h', metrics.maxHeight + 'px');
             showResizeHandles('none');
             return;
         }
 
         panel.style.removeProperty('--log-mobile-h');
+        panel.style.removeProperty('--log-mobile-max-h');
 
         if (mode === 'dock') {
             panel.classList.add('docked');
@@ -446,6 +465,10 @@
 
     // ==================== 移动端高度拖动 ====================
 
+    function isMobileCloseArmed(height) {
+        return height < viewport().h * 0.25;
+    }
+
     function startMobileDrag(e) {
         e.preventDefault();
         var startHeight = panel.getBoundingClientRect().height;
@@ -460,6 +483,7 @@
         document.addEventListener('pointerup', onMobileDragEnd);
         document.addEventListener('pointercancel', onMobileDragCancel);
         document.addEventListener('keydown', onDragKeydown, true);
+        panel.classList.remove('is-close-armed');
         panel.classList.add('is-dragging');
     }
 
@@ -467,10 +491,15 @@
         if (!dragState || !dragState.mobile) return;
         var dy = e.clientY - dragState.startY;
         if (Math.abs(dy) > 3) dragState.moved = true;
-        var vp = viewport();
-        var height = clamp(dragState.startHeight - dy, Math.round(vp.h * 0.3), Math.round(vp.h * 0.9));
+        var metrics = mobilePanelMetrics();
+        var mainScroll = document.getElementById('mainScroll');
+        var wasAtBottom = mainScroll &&
+            mainScroll.scrollHeight - mainScroll.clientHeight - mainScroll.scrollTop <= 2;
+        var height = clamp(dragState.startHeight - dy, metrics.minHeight, metrics.maxHeight);
         dragState.lastHeight = height;
         panel.style.setProperty('--log-mobile-h', height + 'px');
+        if (wasAtBottom) mainScroll.scrollTop = mainScroll.scrollHeight;
+        panel.classList.toggle('is-close-armed', isMobileCloseArmed(height));
     }
 
     function onMobileDragEnd() {
@@ -481,10 +510,9 @@
         document.removeEventListener('pointerup', onMobileDragEnd);
         document.removeEventListener('pointercancel', onMobileDragCancel);
         dragState = null;
-        panel.classList.remove('is-dragging');
+        panel.classList.remove('is-dragging', 'is-close-armed');
 
-        var vp = viewport();
-        if ((state.startHeight - state.lastHeight) > 100 || state.lastHeight < vp.h * 0.36) {
+        if (isMobileCloseArmed(state.lastHeight)) {
             if (typeof closeLogPanel === 'function') closeLogPanel();
             mobileHeight = 0;
             return;
@@ -500,7 +528,7 @@
         document.removeEventListener('pointercancel', onMobileDragCancel);
         panel.style.setProperty('--log-mobile-h', dragState.startHeight + 'px');
         dragState = null;
-        panel.classList.remove('is-dragging');
+        panel.classList.remove('is-dragging', 'is-close-armed');
     }
 
     // ==================== 缩放 ====================
@@ -619,6 +647,7 @@
             resizeState = null;
         }
         panel.classList.remove('is-dragging');
+        panel.classList.remove('is-close-armed');
     }
 
     function onBreakpointChange() {

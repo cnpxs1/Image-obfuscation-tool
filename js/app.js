@@ -304,6 +304,18 @@ function updateSaveButtonText() {
         saveBtn.setAttribute('title', text);
     }
     updateBatchActionLabels();
+    updateMobileSelectionActions();
+}
+
+/**
+ * 更新移动端内容头的全选 / 取消选择按钮文字
+ */
+function updateMobileSelectionActions() {
+    const toggle = document.getElementById('mobile-select-toggle');
+    if (!toggle) return;
+    const key = selectedImages.size > 0 ? 'common.deselectAll' : 'common.selectAll';
+    toggle.textContent = t(key);
+    toggle.setAttribute('data-i18n', key);
 }
 
 /**

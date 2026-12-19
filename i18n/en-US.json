@@ -46,6 +46,7 @@
         "restoreSelected": "Restore Selected",
         "selectAll": "Select All",
         "clearSelection": "Clear Selection",
+        "deselectAll": "Deselect",
         "deleteSelected": "Delete Selected",
         "saveAll": "Save All",
         "saveSelected": "Save Selected",

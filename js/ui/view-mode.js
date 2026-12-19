@@ -35,19 +35,12 @@ function updateViewModeButtonUi() {
     const listIcon = document.getElementById('list-view-icon');
     if (!gridIcon || !listIcon) return;
 
-    const gridPath = gridIcon.querySelector('.view-icon-path');
-    const listPath = listIcon.querySelector('.view-icon-path');
-
     if (currentViewMode === 'grid') {
         gridIcon.style.opacity = '1';
         listIcon.style.opacity = '0.4';
-        if (gridPath) gridPath.setAttribute('stroke', '#333');
-        if (listPath) listPath.setAttribute('stroke', '#999');
     } else {
         gridIcon.style.opacity = '0.4';
         listIcon.style.opacity = '1';
-        if (gridPath) gridPath.setAttribute('stroke', '#999');
-        if (listPath) listPath.setAttribute('stroke', '#333');
     }
 }
 

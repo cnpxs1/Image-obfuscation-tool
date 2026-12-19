@@ -92,11 +92,13 @@
 
     function syncSidebarA11y() {
         if (!sidebarEl) return;
+        var hidden = isNarrow() && !appEl.classList.contains('drawer-open');
         if (isNarrow()) {
-            sidebarEl.setAttribute('aria-hidden', appEl.classList.contains('drawer-open') ? 'false' : 'true');
+            sidebarEl.setAttribute('aria-hidden', hidden ? 'true' : 'false');
         } else {
             sidebarEl.removeAttribute('aria-hidden');
         }
+        if ('inert' in sidebarEl) sidebarEl.inert = hidden;
     }
 
     function openDrawer() {
@@ -114,16 +116,23 @@
 
     function closeDrawer(restoreFocus) {
         if (!appEl) return;
-        appEl.classList.remove('drawer-open');
-        if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
-        syncSidebarA11y();
+        var dest = null;
         if (restoreFocus) {
-            var dest = lastFocusedBeforeDrawer;
+            dest = lastFocusedBeforeDrawer;
             if (!dest || dest === document.body) dest = menuBtn;
+            if (dest && sidebarEl && sidebarEl.contains(dest)) dest = menuBtn;
             if (dest && typeof dest.focus === 'function') {
+                // 先把焦点移出即将 aria-hidden 的侧栏
                 try { dest.focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
             }
         }
+        if (isNarrow() && sidebarEl && sidebarEl.contains(document.activeElement)) {
+            // 侧栏内的操作（如打开日志）不恢复原焦点，避免隐藏区域保留焦点
+            document.activeElement.blur();
+        }
+        appEl.classList.remove('drawer-open');
+        if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+        syncSidebarA11y();
         lastFocusedBeforeDrawer = null;
     }
 

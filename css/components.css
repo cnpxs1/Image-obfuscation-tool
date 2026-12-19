@@ -40,6 +40,12 @@
 .icon-language { --icon: url(../img/icons/language.svg); }
 .icon-more { --icon: url(../img/icons/more.svg); }
 .icon-theme { --icon: url(../img/icons/theme-dark.svg); }
+.icon-trash { --icon: url(../img/icons/trash.svg); }
+.icon-close { --icon: url(../img/icons/close.svg); }
+.icon-error { --icon: url(../img/icons/error.svg); }
+.icon-info { --icon: url(../img/icons/info.svg); }
+.icon-warn { --icon: url(../img/icons/warn.svg); }
+.icon-list { --icon: url(../img/icons/list.svg); }
 
 :root[data-theme="dark"] .icon-theme {
     --icon: url(../img/icons/theme-light.svg);
@@ -71,8 +77,8 @@
 }
 
 .btn .icon {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
 }
 
 .btn-primary {
@@ -198,13 +204,9 @@
     height: 100%;
 }
 
-.view-icon-span svg {
+.view-icon-span .icon {
     width: 15px;
     height: 15px;
-}
-
-.view-icon-path {
-    stroke: currentColor;
 }
 
 /* ==================== 开关 ==================== */
@@ -852,15 +854,10 @@ body.is-marquee-selecting {
     color: var(--text);
 }
 
-.log-panel-close svg,
-#close-settings-btn svg {
+.log-panel-close .icon,
+#close-settings-btn .icon {
     width: 14px;
     height: 14px;
-}
-
-.log-panel-close svg path,
-#close-settings-btn svg path {
-    stroke: currentColor;
 }
 
 .log-toolbar {
@@ -909,7 +906,7 @@ body.is-marquee-selecting {
     transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
-.log-stat-btn svg {
+.log-stat-btn .icon {
     width: 13px;
     height: 13px;
 }
@@ -1191,7 +1188,7 @@ body.is-marquee-selecting {
 .log-fab-level[data-level="warn"] { color: var(--warning); }
 .log-fab-level[data-level="info"] { color: var(--accent); }
 
-.log-fab-level svg {
+.log-fab-level .icon {
     width: 14px;
     height: 14px;
 }

@@ -25,10 +25,6 @@ document.addEventListener('DOMContentLoaded', function() {
     // 日志面板：过滤 / 搜索 / 时间戳 / 自动滚动 / 复制
     initLogUI();
 
-    // 统一设置关闭按钮图标
-    document.getElementById('close-settings-btn').innerHTML = CLOSE_ICON_SVG;
-    document.getElementById('logPanelClose').innerHTML = CLOSE_ICON_SVG;
-
     // ---- 日志面板事件 ----
     const fab = document.getElementById('logFab');
 
