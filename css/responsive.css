@@ -57,6 +57,10 @@
         --main-pad: var(--sp-4);
     }
 
+    .main-area {
+        --head-pad: var(--sp-4);
+    }
+
     .app.drawer-open .main-scroll {
         overflow: hidden;
     }
@@ -164,7 +168,10 @@
     .main-scroll {
         --main-pad: var(--sp-3);
         padding-bottom: var(--sp-5);
-        scroll-padding-top: 110px;
+    }
+
+    .main-area {
+        --head-pad: var(--sp-3);
     }
 
     .content-head {
@@ -487,6 +494,10 @@
         padding-bottom: var(--sp-3);
     }
 
+    .main-area {
+        --head-pad: var(--sp-3);
+    }
+
     .content-heading {
         display: none;
     }
@@ -533,11 +544,8 @@
         padding-right: var(--sp-6);
     }
 
-    .content-head {
-        margin-left: calc(var(--sp-6) * -1);
-        margin-right: calc(var(--sp-6) * -1);
-        padding-left: var(--sp-6);
-        padding-right: var(--sp-6);
+    .main-area {
+        --head-pad: var(--sp-6);
     }
 
     .image-list {

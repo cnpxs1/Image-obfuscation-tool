@@ -476,19 +476,21 @@
     grid-area: main;
     position: relative;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    --head-pad: var(--sp-5);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     min-width: 0;
     min-height: 0;
     background: var(--bg);
 }
 
 .main-scroll {
+    grid-row: 2;
     --main-pad: var(--sp-5);
     min-height: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: none;
     padding: 0 var(--main-pad) var(--sp-6);
-    scroll-padding-top: 96px;
 }
 
 .main-scroll:focus-visible {
@@ -516,7 +518,9 @@
 }
 
 /* ==================== 内容区许可证视图 ==================== */
-.content.license-mode > .content-head,
+.main-area:has(.content.license-mode) > .content-head,
+.app:has(.content.license-mode) .bottombar,
+.main-area:has(.content.license-mode) > .main-scroll,
 .content.license-mode > .status-region,
 .content.license-mode > .image-list,
 .content.license-mode > #add-images {
@@ -527,16 +531,17 @@
     display: none;
 }
 
-.content.license-mode .license-view {
-    display: block;
+.main-area:has(.content.license-mode) > .license-view {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
 }
 
 .license-view-head {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    margin: 0 calc(var(--main-pad) * -1) var(--sp-3);
-    padding: var(--sp-3) var(--main-pad);
+    margin: 0;
+    padding: var(--sp-3) var(--head-pad);
     background: var(--bg);
     border-bottom: 1px solid var(--border);
 }
@@ -554,9 +559,11 @@
 }
 
 .license-view-body {
-    max-width: 900px;
-    margin: 0 auto;
-    padding-bottom: var(--sp-6);
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: none;
+    padding: 0 var(--head-pad) var(--sp-6);
 }
 
 .license-view .container {
@@ -648,17 +655,16 @@
     white-space: pre;
 }
 
-/* 内容工具栏：吸顶 */
+/* 内容工具栏：位于滚动区外的固定网格行，滚动时不参与滚动 */
 .content-head {
-    position: sticky;
-    top: 0;
-    z-index: 20;
+    grid-row: 1;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--sp-4);
-    margin: 0 calc(var(--main-pad) * -1) var(--sp-4);
-    padding: var(--sp-4) var(--main-pad) var(--sp-3);
+    width: min(calc(100% - var(--main-scrollbar-w, 0px)), calc(var(--content-max) + var(--head-pad) * 2));
+    margin: 0 0 0 max(0px, calc((100% - var(--main-scrollbar-w, 0px) - var(--content-max) - var(--head-pad) * 2) / 2));
+    padding: var(--sp-4) var(--head-pad) var(--sp-3);
     background: var(--bg);
     border-bottom: 1px solid var(--border);
 }

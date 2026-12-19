@@ -357,7 +357,7 @@
         const body = document.createElement('div');
         body.className = 'license-view-body';
         view.appendChild(body);
-        content.appendChild(view);
+        (document.getElementById('mainArea') || content).appendChild(view);
 
         const scroller = document.getElementById('mainScroll');
         if (scroller) scroller.scrollTop = 0;

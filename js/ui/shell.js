@@ -162,7 +162,7 @@
         // 抽屉里的操作触发后收起抽屉，避免遮挡处理进度
         sidebarEl.addEventListener('click', function (e) {
             if (!e.target.closest) return;
-            if (e.target.closest('#encrypt-btn, #decrypt-btn, #restore-btn, #save-format-btn, #select-all, #clear-selection, #clear-all, #log-open-btn')) {
+            if (e.target.closest('#encrypt-btn, #decrypt-btn, #restore-btn, #save-format-btn, #select-all, #clear-selection, #clear-all, #log-open-btn, .sidebar-footer a')) {
                 closeDrawer(false);
             }
         });

@@ -216,41 +216,41 @@
 
         <!-- ==================== 主区（唯一滚动容器） ==================== -->
         <main class="main-area" id="mainArea">
+            <div class="content-head">
+                <div class="content-heading">
+                    <h1 class="content-title" data-i18n="shell.libraryTitle">图片库</h1>
+                    <p class="content-desc" id="description-text" data-i18n="app.description">基于希尔伯特曲线的图片混淆。混淆算法保持像素的空间相关性，混淆图被压缩仍能保持色彩。</p>
+                </div>
+                <div class="mobile-selection-actions" role="group" data-i18n-aria="shell.batchTitle" aria-label="批量操作">
+                    <button id="mobile-select-toggle" type="button" class="btn btn-secondary btn-sm"
+                            data-i18n="common.selectAll">全选</button>
+                    <button id="mobile-delete-selected" type="button" class="btn btn-danger-ghost btn-sm"
+                            data-proxy="clear-all">
+                        <span class="icon icon-trash" aria-hidden="true"></span>
+                        <span data-i18n="common.deleteSelected">删除所选</span>
+                    </button>
+                </div>
+                <div class="content-tools">
+                    <button id="view-toggle-btn" type="button" class="view-toggle"
+                            title="切换视图" data-i18n-title="view.switchTitle"
+                            data-i18n-aria="view.switchTitle" aria-label="切换视图">
+                        <span class="view-toggle-thumb" aria-hidden="true"></span>
+                        <span class="view-icon-span" id="grid-view-icon">
+                            <span class="icon icon-grid" aria-hidden="true"></span>
+                        </span>
+                        <span class="view-icon-span" id="list-view-icon">
+                            <span class="icon icon-list" aria-hidden="true"></span>
+                        </span>
+                    </button>
+                    <button id="refresh-list-btn" type="button" class="icon-btn"
+                            title="刷新列表" data-i18n-title="view.refreshTitle" data-i18n-aria="view.refreshTitle" aria-label="刷新列表">
+                        <span class="icon icon-refresh" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </div>
+
             <div class="main-scroll" id="mainScroll" tabindex="0" data-i18n-aria="shell.content" aria-label="图片列表">
                 <div class="content">
-                    <div class="content-head">
-                        <div class="content-heading">
-                            <h1 class="content-title" data-i18n="shell.libraryTitle">图片库</h1>
-                            <p class="content-desc" id="description-text" data-i18n="app.description">基于希尔伯特曲线的图片混淆。混淆算法保持像素的空间相关性，混淆图被压缩仍能保持色彩。</p>
-                        </div>
-                        <div class="mobile-selection-actions" role="group" data-i18n-aria="shell.batchTitle" aria-label="批量操作">
-                            <button id="mobile-select-toggle" type="button" class="btn btn-secondary btn-sm"
-                                    data-i18n="common.selectAll">全选</button>
-                            <button id="mobile-delete-selected" type="button" class="btn btn-danger-ghost btn-sm"
-                                    data-proxy="clear-all">
-                                <span class="icon icon-trash" aria-hidden="true"></span>
-                                <span data-i18n="common.deleteSelected">删除所选</span>
-                            </button>
-                        </div>
-                        <div class="content-tools">
-                            <button id="view-toggle-btn" type="button" class="view-toggle"
-                                    title="切换视图" data-i18n-title="view.switchTitle"
-                                    data-i18n-aria="view.switchTitle" aria-label="切换视图">
-                                <span class="view-toggle-thumb" aria-hidden="true"></span>
-                                <span class="view-icon-span" id="grid-view-icon">
-                                    <span class="icon icon-grid" aria-hidden="true"></span>
-                                </span>
-                                <span class="view-icon-span" id="list-view-icon">
-                                    <span class="icon icon-list" aria-hidden="true"></span>
-                                </span>
-                            </button>
-                            <button id="refresh-list-btn" type="button" class="icon-btn"
-                                    title="刷新列表" data-i18n-title="view.refreshTitle" data-i18n-aria="view.refreshTitle" aria-label="刷新列表">
-                                <span class="icon icon-refresh" aria-hidden="true"></span>
-                            </button>
-                        </div>
-                    </div>
-
                     <input type="file" accept="image/*,.zip" id="add-images" multiple style="display: none;">
                     <img id="image-broken-asset" src="img/icons/image-broken.svg" alt="" aria-hidden="true" hidden>
 

@@ -22,6 +22,22 @@ document.addEventListener('DOMContentLoaded', function() {
     // 初始化高频 DOM 元素缓存（避免后续重复查询）
     batchStatusEl = document.getElementById('batchStatus');
 
+    // content-head 已位于滚动区外，按主滚动区的实际滚动条宽度保持宽度与右侧对齐
+    var mainAreaForHead = document.getElementById('mainArea');
+    var mainScrollForHead = document.getElementById('mainScroll');
+    if (mainAreaForHead && mainScrollForHead) {
+        var syncMainScrollbarWidth = function() {
+            mainAreaForHead.style.setProperty('--main-scrollbar-w',
+                Math.max(0, mainScrollForHead.offsetWidth - mainScrollForHead.clientWidth) + 'px');
+        };
+        syncMainScrollbarWidth();
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(syncMainScrollbarWidth).observe(mainScrollForHead);
+        } else {
+            window.addEventListener('resize', syncMainScrollbarWidth);
+        }
+    }
+
     // 日志面板：过滤 / 搜索 / 时间戳 / 自动滚动 / 复制
     initLogUI();
 

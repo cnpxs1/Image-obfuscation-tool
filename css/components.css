@@ -491,7 +491,7 @@
 @media (hover: hover) {
     .image-item:not(.list-view):hover,
     .image-item:not(.list-view):focus-within {
-        /* 高于下一行卡片内部复选框，低于主区吸顶工具栏 */
+        /* 高于下一行卡片内部复选框，低于主区固定工具栏 */
         z-index: 5;
         /* 抵消“操作区高度 + 网格行距”，下一行位置不变 */
         margin-bottom: calc(-1 * var(--actions-h, 68px));
