@@ -68,23 +68,44 @@
         return canvas;
     }
 
+    /** 可见缩略图正在加载时，先暂停后台预取，避免同时解码抢占主线程 */
+    function isLazyLoaderBusy() {
+        return typeof imageLazyLoader !== 'undefined' && !!imageLazyLoader &&
+            (imageLazyLoader.loading.size > 0 || imageLazyLoader.draining ||
+                imageLazyLoader.pendingSet.size > 0);
+    }
+
+    /** 空闲时间不足时不做重解码，留到下一次空闲再继续 */
+    function hasPrefetchBudget(deadline, minMs) {
+        if (!deadline) return true;
+        if (deadline.didTimeout) return false;
+        return deadline.timeRemaining() > (minMs || 4);
+    }
+
     /**
      * 后台预生成缩略图缓存（不创建 DOM Canvas，仅写缓存）
      * 上传时调用，确保滚动展示时直接命中缓存，避免解码原图造成卡顿
      * @param {Object} imageData - 图片数据对象
-     * @returns {Promise<void>}
+     * @param {IdleDeadline} [deadline] 当前空闲回调的预算
+     * @returns {Promise<boolean>} false 表示已让位或空闲不足，需要稍后重试
      */
-    async function prefetchThumbnailCache(imageData) {
+    async function prefetchThumbnailCache(imageData, deadline) {
         // 列表模式只显示占位符，无需预生成；且此时量到的 60×60 会在切回网格时被丢弃。
         // 跳过也避免了「删除旧缓存 → 重建」之间插入一次列表尺寸写入的竞态
-        if (typeof currentViewMode === 'string' && currentViewMode === 'list') return;
+        if (typeof currentViewMode === 'string' && currentViewMode === 'list') return true;
+        if (isLazyLoaderBusy()) return false;
+        if (!hasPrefetchBudget(deadline)) return false;
 
         const existing = await storage.get(`thumb_${imageData.id}`);
-        if (existing) return;
+        if (existing) return true;
+        if (isLazyLoaderBusy()) return false;
+        if (!hasPrefetchBudget(deadline)) return false;
 
         try {
             const fullBlob = await storage.get(`current_${imageData.id}`);
-            if (!fullBlob) return;
+            if (!fullBlob) return true;
+            if (isLazyLoaderBusy()) return false;
+            if (!hasPrefetchBudget(deadline)) return false;
 
             // 自适应：测量实际缩略图容器尺寸，而非硬编码固定值
             // 与 updateThumbnail 共用同一份缓存，避免两条路径各量一次
@@ -98,9 +119,58 @@
                 generateThumbnailBlob(bitmap, maxWidth, maxHeight)
             );
             await saveThumbCache(imageData.id, thumbBlob, metrics.key);
+            return true;
         } catch (e) {
             // 预缓存失败不阻塞主流程，滚动时会走正常的缓存未命中路径
+            return true;
         }
+    }
+
+    /** 后台预缓存队列：同一时刻只做一张，可见缩略图忙碌时让位 */
+    let prefetchQueue = [];
+    let prefetchQueuedIds = new Set();
+    let prefetchRunning = false;
+    let prefetchIdlePending = false;
+
+    function schedulePrefetchIdle(delay) {
+        if (prefetchIdlePending) return;
+        prefetchIdlePending = true;
+        const run = (deadline) => {
+            prefetchIdlePending = false;
+            void runNextPrefetch(deadline);
+        };
+        if (typeof requestIdleCallback !== 'function') {
+            setTimeout(run, delay || 100);
+            return;
+        }
+        const request = () => requestIdleCallback(run, { timeout: 1000 });
+        // 预算不足或忙时先让出一轮，避免在同一个 idle deadline 内递归重排
+        if (delay) setTimeout(request, delay);
+        else request();
+    }
+
+    async function runNextPrefetch(deadline) {
+        if (prefetchRunning || prefetchQueue.length === 0) return;
+        if (isLazyLoaderBusy() || !hasPrefetchBudget(deadline)) {
+            schedulePrefetchIdle(16);
+            return;
+        }
+        const imageData = prefetchQueue.shift();
+        prefetchQueuedIds.delete(imageData.id);
+        prefetchRunning = true;
+        let finished = true;
+        try {
+            finished = await prefetchThumbnailCache(imageData, deadline) !== false;
+        } catch (e) {
+            finished = true;
+        } finally {
+            prefetchRunning = false;
+        }
+        if (!finished) {
+            prefetchQueue.unshift(imageData);
+            prefetchQueuedIds.add(imageData.id);
+        }
+        if (prefetchQueue.length > 0) schedulePrefetchIdle(16);
     }
 
     /**
@@ -108,12 +178,10 @@
      * @param {Object} imageData - 图片数据对象
      */
     function schedulePrefetch(imageData) {
-        const run = () => prefetchThumbnailCache(imageData);
-        if (typeof requestIdleCallback === 'function') {
-            requestIdleCallback(run, { timeout: 2000 });
-        } else {
-            setTimeout(run, 100);
-        }
+        if (!imageData || !imageData.id || prefetchQueuedIds.has(imageData.id)) return;
+        prefetchQueuedIds.add(imageData.id);
+        prefetchQueue.push(imageData);
+        schedulePrefetchIdle();
     }
 
     // 缩略图容器尺寸缓存

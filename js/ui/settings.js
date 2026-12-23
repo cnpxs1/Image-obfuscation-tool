@@ -332,6 +332,7 @@
         }
 
         content.classList.add('license-mode');
+        document.getElementById('app')?.classList.add('license-mode');
 
         const view = document.createElement('section');
         view.id = 'licenseView';
@@ -551,6 +552,7 @@ Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
         if (view) view.remove();
         const content = document.querySelector('#mainScroll .content');
         if (content) content.classList.remove('license-mode');
+        document.getElementById('app')?.classList.remove('license-mode');
         const scroller = document.getElementById('mainScroll');
         if (scroller) scroller.scrollTop = 0;
     }

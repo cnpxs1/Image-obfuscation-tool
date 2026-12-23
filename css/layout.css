@@ -477,6 +477,7 @@
     position: relative;
     display: grid;
     --head-pad: var(--sp-5);
+    --main-scrollbar-w: 0px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     min-width: 0;
@@ -518,9 +519,9 @@
 }
 
 /* ==================== 内容区许可证视图 ==================== */
-.main-area:has(.content.license-mode) > .content-head,
-.app:has(.content.license-mode) .bottombar,
-.main-area:has(.content.license-mode) > .main-scroll,
+.app.license-mode .content-head,
+.app.license-mode .bottombar,
+.app.license-mode .main-scroll,
 .content.license-mode > .status-region,
 .content.license-mode > .image-list,
 .content.license-mode > #add-images {
@@ -531,7 +532,7 @@
     display: none;
 }
 
-.main-area:has(.content.license-mode) > .license-view {
+.app.license-mode .license-view {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     grid-row: 2;

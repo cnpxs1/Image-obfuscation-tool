@@ -582,11 +582,29 @@
     }
 
     if (imageListEl) {
-        filterObserver = new MutationObserver(function () {
+        var imageListRefreshFrame = 0;
+        var flushImageListRefresh = function () {
+            imageListRefreshFrame = 0;
+            if (imageListObserverPaused) return;
             updateNavCounts();
             applyImageFilter();
             syncActionObservers();
             scheduleStorageUsage();
+        };
+        filterObserver = new MutationObserver(function (mutations) {
+            // 缩略图占位符/canvas 的替换不影响卡片数量、筛选状态或操作区
+            var relevant = false;
+            for (var i = 0; i < mutations.length; i++) {
+                var target = mutations[i].target;
+                if (target && target.nodeType === 1 && target.closest('.thumbnail-container')) continue;
+                relevant = true;
+                break;
+            }
+            if (!relevant) return;
+            // 同一帧内多次卡片变化合并为一次全量刷新
+            if (!imageListRefreshFrame) {
+                imageListRefreshFrame = requestAnimationFrame(flushImageListRefresh);
+            }
         });
         filterObserver.observe(imageListEl, imageListObserverOptions);
 
@@ -594,12 +612,20 @@
         window.pauseImageListObserver = function () {
             if (imageListObserverPaused) return;
             filterObserver.disconnect();
+            if (imageListRefreshFrame) {
+                cancelAnimationFrame(imageListRefreshFrame);
+                imageListRefreshFrame = 0;
+            }
             imageListObserverPaused = true;
         };
         window.resumeImageListObserver = function (shouldSync) {
             if (imageListObserverPaused) {
                 filterObserver.observe(imageListEl, imageListObserverOptions);
                 imageListObserverPaused = false;
+            }
+            if (imageListRefreshFrame) {
+                cancelAnimationFrame(imageListRefreshFrame);
+                imageListRefreshFrame = 0;
             }
             if (shouldSync) {
                 updateNavCounts();
