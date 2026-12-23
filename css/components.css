@@ -611,6 +611,7 @@ body.is-marquee-selecting .image-item:not(.list-view):focus-within .image-action
     margin: 0;
     accent-color: var(--accent);
     cursor: pointer;
+    touch-action: none;
 }
 
 .image-item.list-view .select-checkbox {
@@ -618,6 +619,11 @@ body.is-marquee-selecting .image-item:not(.list-view):focus-within .image-action
     grid-column: auto;
     justify-self: center;
     margin: 0;
+}
+
+body.is-checkbox-dragging {
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 /* 处理中遮罩 */

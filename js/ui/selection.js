@@ -115,6 +115,310 @@
             if (item && item.dataset.id) toggleSelect(item.dataset.id, event);
         });
 
+        // ---- 移动端：按住复选框拖动多选（独立于桌面端矩形框选） ----
+        const checkboxDragState = {
+            active: false,
+            pointerId: null,
+            startX: 0,
+            startY: 0,
+            lastX: 0,
+            lastY: 0,
+            moved: false,
+            autoScrollFrame: 0,
+            anchorId: null,
+            lastTargetId: null,
+            rangeApplied: false,
+            preDragSelection: new Set(),
+            preDragAnchor: null,
+            checkbox: null
+        };
+        let suppressCheckboxClick = false;
+        let suppressCheckboxClickTimer = 0;
+
+        function armCheckboxClickSuppression() {
+            suppressCheckboxClick = true;
+            clearTimeout(suppressCheckboxClickTimer);
+            suppressCheckboxClickTimer = setTimeout(function () {
+                suppressCheckboxClick = false;
+            }, 80);
+        }
+
+        /** 只更新单张卡片的选择状态，避免拖动时反复全量同步 */
+        function applyCheckboxDragSelection(item, selected) {
+            if (!item) return;
+            const id = item.dataset.id;
+            if (!id || selectedImages.has(id) === selected) return;
+            const hadSelection = selectedImages.size > 0;
+            if (selected) selectedImages.add(id);
+            else selectedImages.delete(id);
+            setCardSelectedState(item, selected);
+            const checkbox = item.querySelector('.select-checkbox');
+            if (checkbox) checkbox.checked = selected;
+            if ((selectedImages.size > 0) !== hadSelection) updateSaveButtonText();
+        }
+
+        /** 只切换与 next 不同的卡片；lookup 省略时按图片 ID 查询 DOM */
+        function applySelectionDiff(next, lookup) {
+            const changed = [];
+            selectedImages.forEach(id => {
+                if (!next.has(id)) changed.push(id);
+            });
+            next.forEach(id => {
+                if (!selectedImages.has(id)) changed.push(id);
+            });
+            if (changed.length === 0) return;
+
+            const hadSelection = selectedImages.size > 0;
+            for (const id of changed) {
+                if (next.has(id)) selectedImages.add(id);
+                else selectedImages.delete(id);
+                const item = lookup ? lookup(id) : getImageItemEl(id);
+                if (!item) continue;
+                const selected = next.has(id);
+                setCardSelectedState(item, selected);
+                const checkbox = item.querySelector('.select-checkbox');
+                if (checkbox) checkbox.checked = selected;
+            }
+            if ((selectedImages.size > 0) !== hadSelection) updateSaveButtonText();
+        }
+
+        /** 以按下复选框为锚点，对锚点到当前目标之间的选择状态逐项取反 */
+        function applyCheckboxDragRange(targetId) {
+            const items = Array.from(imageList.querySelectorAll('.image-item:not([hidden])'));
+            const anchorIndex = items.findIndex(item => item.dataset.id === checkboxDragState.anchorId);
+            const targetIndex = items.findIndex(item => item.dataset.id === targetId);
+            if (anchorIndex < 0 || targetIndex < 0) return;
+
+            const next = new Set(checkboxDragState.preDragSelection);
+            const start = Math.min(anchorIndex, targetIndex);
+            const end = Math.max(anchorIndex, targetIndex);
+            for (let i = start; i <= end; i++) {
+                const id = items[i].dataset.id;
+                if (!id) continue;
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+            }
+            applySelectionDiff(next);
+        }
+
+        /** 拖动阶段命中整张卡片即可，不再要求精确拖过复选框 */
+        function imageItemAtPoint(x, y) {
+            const hit = document.elementFromPoint(x, y);
+            const item = hit && hit.closest ? hit.closest('.image-item') : null;
+            return item && imageList.contains(item) ? item : null;
+        }
+
+        function updateCheckboxDragTargetAtPoint(x, y) {
+            const item = imageItemAtPoint(x, y);
+            const id = item && item.dataset.id;
+            if (!id) return false;
+            if (!checkboxDragState.rangeApplied || id !== checkboxDragState.lastTargetId) {
+                checkboxDragState.rangeApplied = true;
+                checkboxDragState.lastTargetId = id;
+                applyCheckboxDragRange(id);
+            }
+            return true;
+        }
+
+        const EDGE_SCROLL_MAX_STEP = 18;
+
+        function getEdgeScrollDelta(y, rect, edge) {
+            if (y > rect.bottom - edge) {
+                const ratio = Math.min(1, (y - (rect.bottom - edge)) / edge);
+                return Math.max(2, Math.round(ratio * EDGE_SCROLL_MAX_STEP));
+            }
+            if (y < rect.top + edge) {
+                const ratio = Math.min(1, ((rect.top + edge) - y) / edge);
+                return -Math.max(2, Math.round(ratio * EDGE_SCROLL_MAX_STEP));
+            }
+            return 0;
+        }
+
+        function stopEdgeAutoScroll(state) {
+            if (!state.autoScrollFrame) return;
+            cancelAnimationFrame(state.autoScrollFrame);
+            state.autoScrollFrame = 0;
+        }
+
+        /** 拖动端点靠近主滚动区边缘时自动滚动，并执行对应选择刷新 */
+        function edgeAutoScrollStep(state, edge, onScroll) {
+            state.autoScrollFrame = 0;
+            if (!state.active || !state.moved) return;
+
+            const rect = marqueeSurface.getBoundingClientRect();
+            const delta = getEdgeScrollDelta(state.lastY, rect, edge);
+            if (!delta) return;
+
+            const maxScroll = Math.max(0, marqueeSurface.scrollHeight - marqueeSurface.clientHeight);
+            const next = Math.max(0, Math.min(maxScroll, marqueeSurface.scrollTop + delta));
+            if (next === marqueeSurface.scrollTop) return;
+
+            marqueeSurface.scrollTop = next;
+            onScroll();
+            state.autoScrollFrame = requestAnimationFrame(() => edgeAutoScrollStep(state, edge, onScroll));
+        }
+
+        function updateEdgeAutoScroll(state, edge, onScroll) {
+            if (!state.active || !state.moved) {
+                stopEdgeAutoScroll(state);
+                return;
+            }
+            const rect = marqueeSurface.getBoundingClientRect();
+            const y = state.lastY;
+            const maxScroll = Math.max(0, marqueeSurface.scrollHeight - marqueeSurface.clientHeight);
+            const atEdge = y > rect.bottom - edge || y < rect.top + edge;
+            const canScroll = (y > rect.bottom - edge && marqueeSurface.scrollTop < maxScroll) ||
+                (y < rect.top + edge && marqueeSurface.scrollTop > 0);
+            if (atEdge && canScroll) {
+                if (!state.autoScrollFrame) {
+                    state.autoScrollFrame = requestAnimationFrame(() => edgeAutoScrollStep(state, edge, onScroll));
+                }
+            } else {
+                stopEdgeAutoScroll(state);
+            }
+        }
+
+        function stopCheckboxDrag(restore) {
+            if (!checkboxDragState.active) return;
+            stopEdgeAutoScroll(checkboxDragState);
+            document.removeEventListener('pointermove', onCheckboxDragMove);
+            document.removeEventListener('pointerup', onCheckboxDragEnd);
+            document.removeEventListener('pointercancel', onCheckboxDragCancel);
+            document.removeEventListener('keydown', onCheckboxDragKeyDown, true);
+            window.removeEventListener('blur', onCheckboxDragBlur);
+            if (checkboxDragState.checkbox) {
+                try {
+                    if (checkboxDragState.checkbox.hasPointerCapture(checkboxDragState.pointerId)) {
+                        checkboxDragState.checkbox.releasePointerCapture(checkboxDragState.pointerId);
+                    }
+                } catch (e) { /* 忽略指针捕获释放失败 */ }
+            }
+            document.body.classList.remove('is-checkbox-dragging');
+            if (restore) {
+                syncSelectionDom(new Set(checkboxDragState.preDragSelection));
+                selectionAnchorId = checkboxDragState.preDragAnchor;
+            }
+            checkboxDragState.active = false;
+            checkboxDragState.pointerId = null;
+            checkboxDragState.moved = false;
+            checkboxDragState.anchorId = null;
+            checkboxDragState.lastTargetId = null;
+            checkboxDragState.rangeApplied = false;
+            checkboxDragState.checkbox = null;
+            armCheckboxClickSuppression();
+        }
+
+        function onCheckboxDragStart(event) {
+            if (event.pointerType !== 'touch' || !event.isPrimary || checkboxDragState.active) return;
+            const checkbox = event.target.closest ? event.target.closest('.select-checkbox') : null;
+            const item = checkbox ? checkbox.closest('.image-item') : null;
+            if (!item || !item.dataset.id) return;
+            if (document.body.classList.contains('viewer-open') ||
+                document.querySelector('[data-basic-viewer]') ||
+                document.querySelector('#mainScroll .content.license-mode')) return;
+
+            event.preventDefault();
+            checkboxDragState.active = true;
+            checkboxDragState.pointerId = event.pointerId;
+            checkboxDragState.startX = event.clientX;
+            checkboxDragState.startY = event.clientY;
+            checkboxDragState.lastX = event.clientX;
+            checkboxDragState.lastY = event.clientY;
+            checkboxDragState.moved = false;
+            checkboxDragState.anchorId = item.dataset.id;
+            checkboxDragState.lastTargetId = item.dataset.id;
+            checkboxDragState.rangeApplied = false;
+            checkboxDragState.preDragSelection = new Set(selectedImages);
+            checkboxDragState.preDragAnchor = selectionAnchorId;
+            checkboxDragState.checkbox = checkbox;
+            selectionAnchorId = item.dataset.id;
+
+            document.body.classList.add('is-checkbox-dragging');
+            try {
+                checkbox.setPointerCapture(event.pointerId);
+            } catch (e) { /* 部分浏览器不支持捕获，仍用 document 监听 */ }
+
+            document.addEventListener('pointermove', onCheckboxDragMove, { passive: false });
+            document.addEventListener('pointerup', onCheckboxDragEnd);
+            document.addEventListener('pointercancel', onCheckboxDragCancel);
+            document.addEventListener('keydown', onCheckboxDragKeyDown, true);
+            window.addEventListener('blur', onCheckboxDragBlur);
+        }
+
+        function onCheckboxDragMove(event) {
+            if (!checkboxDragState.active || event.pointerId !== checkboxDragState.pointerId) return;
+            event.preventDefault();
+            checkboxDragState.lastX = event.clientX;
+            checkboxDragState.lastY = event.clientY;
+
+            if (!checkboxDragState.moved) {
+                if (Math.abs(event.clientX - checkboxDragState.startX) < 6 &&
+                    Math.abs(event.clientY - checkboxDragState.startY) < 6) return;
+                checkboxDragState.moved = true;
+            }
+
+            const coalesced = typeof event.getCoalescedEvents === 'function'
+                ? event.getCoalescedEvents()
+                : null;
+            if (coalesced && coalesced.length) {
+                for (let i = 0; i < coalesced.length; i++) {
+                    updateCheckboxDragTargetAtPoint(coalesced[i].clientX, coalesced[i].clientY);
+                }
+            } else {
+                updateCheckboxDragTargetAtPoint(event.clientX, event.clientY);
+            }
+            if (!checkboxDragState.rangeApplied) {
+                // 已超过拖动阈值但还没进入下一张卡片，至少处理起始项
+                checkboxDragState.rangeApplied = true;
+                applyCheckboxDragRange(checkboxDragState.anchorId);
+            }
+            updateEdgeAutoScroll(checkboxDragState, 64, function () {
+                updateCheckboxDragTargetAtPoint(checkboxDragState.lastX, checkboxDragState.lastY);
+            });
+        }
+
+        function onCheckboxDragEnd(event) {
+            if (!checkboxDragState.active || event.pointerId !== checkboxDragState.pointerId) return;
+            if (checkboxDragState.moved) {
+                checkboxDragState.lastX = event.clientX;
+                checkboxDragState.lastY = event.clientY;
+                updateCheckboxDragTargetAtPoint(event.clientX, event.clientY);
+            } else {
+                // 未拖动按普通点按处理：只切换当前复选框，不影响已有选择
+                const id = checkboxDragState.anchorId;
+                const item = getImageItemEl(id);
+                applyCheckboxDragSelection(item, !checkboxDragState.preDragSelection.has(id));
+                selectionAnchorId = id;
+            }
+            event.preventDefault();
+            stopCheckboxDrag(false);
+        }
+
+        function onCheckboxDragCancel(event) {
+            if (!checkboxDragState.active || event.pointerId !== checkboxDragState.pointerId) return;
+            stopCheckboxDrag(true);
+        }
+
+        function onCheckboxDragBlur() {
+            if (checkboxDragState.active) stopCheckboxDrag(true);
+        }
+
+        function onCheckboxDragKeyDown(event) {
+            if (event.key !== 'Escape' || !checkboxDragState.active) return;
+            event.preventDefault();
+            event.stopPropagation();
+            stopCheckboxDrag(true);
+        }
+
+        imageList.addEventListener('pointerdown', onCheckboxDragStart, { passive: false });
+        document.addEventListener('click', function (event) {
+            if (!suppressCheckboxClick) return;
+            event.preventDefault();
+            event.stopPropagation();
+            suppressCheckboxClick = false;
+            clearTimeout(suppressCheckboxClickTimer);
+        }, true);
+
         // ---- Shift 单击连续选择 ----
         function applyRangeSelection(targetId, additive) {
             const items = Array.from(imageList.querySelectorAll('.image-item:not([hidden])'));
@@ -397,33 +701,6 @@
             marqueeState.geometry = null;
         }
 
-        /** 只切换选择状态发生变化的卡片 */
-        function applyMarqueeSelectionDiff(next) {
-            const changed = [];
-            selectedImages.forEach(id => {
-                if (!next.has(id)) changed.push(id);
-            });
-            next.forEach(id => {
-                if (!selectedImages.has(id)) changed.push(id);
-            });
-            if (changed.length === 0) return;
-
-            const hadSelection = selectedImages.size > 0;
-            for (const id of changed) {
-                if (next.has(id)) selectedImages.add(id);
-                else selectedImages.delete(id);
-                const item = marqueeState.itemById instanceof Map
-                    ? marqueeState.itemById.get(id)
-                    : getImageItemEl(id);
-                if (!item) continue;
-                const selected = next.has(id);
-                setCardSelectedState(item, selected);
-                const checkbox = item.querySelector('.select-checkbox');
-                if (checkbox) checkbox.checked = selected;
-            }
-            if ((selectedImages.size > 0) !== hadSelection) updateSaveButtonText();
-        }
-
         function applyMarqueeSelection() {
             if (!marqueeState.geometry) buildMarqueeGeometry();
             const box = marqueeContentRect();
@@ -433,7 +710,11 @@
                     card.bottom < box.top || card.top > box.bottom) continue;
                 next.add(card.id);
             }
-            applyMarqueeSelectionDiff(next);
+            applySelectionDiff(next, function (id) {
+                return marqueeState.itemById instanceof Map
+                    ? marqueeState.itemById.get(id)
+                    : getImageItemEl(id);
+            });
         }
 
         function updateMarqueeBox() {
@@ -459,44 +740,6 @@
             });
         }
 
-        function stopMarqueeAutoScroll() {
-            if (marqueeState.autoScrollFrame) {
-                cancelAnimationFrame(marqueeState.autoScrollFrame);
-                marqueeState.autoScrollFrame = 0;
-            }
-        }
-
-        function marqueeAutoScrollStep() {
-            marqueeState.autoScrollFrame = 0;
-            if (!marqueeState.active || !marqueeState.moved || !marqueeSurface) return;
-
-            const rect = marqueeSurface.getBoundingClientRect();
-            const edge = 52;
-            const y = marqueeState.lastY;
-            let delta;
-
-            if (y > rect.bottom - edge) {
-                const ratio = Math.min(1, (y - (rect.bottom - edge)) / edge);
-                delta = Math.max(2, Math.round(ratio * 18));
-            } else if (y < rect.top + edge) {
-                const ratio = Math.min(1, ((rect.top + edge) - y) / edge);
-                delta = -Math.max(2, Math.round(ratio * 18));
-            } else {
-                return;
-            }
-
-            if (!delta) return;
-
-            const maxScroll = Math.max(0, marqueeSurface.scrollHeight - marqueeSurface.clientHeight);
-            const next = Math.max(0, Math.min(maxScroll, marqueeSurface.scrollTop + delta));
-            if (next === marqueeSurface.scrollTop) return;
-
-            marqueeSurface.scrollTop = next;
-            updateMarqueeBox();
-            applyMarqueeSelection();
-            marqueeState.autoScrollFrame = requestAnimationFrame(marqueeAutoScrollStep);
-        }
-
         /** 鼠标滚轮或程序滚动时，内容坐标变化也要立即重算选择 */
         function onMarqueeScroll() {
             if (!marqueeState.active || !marqueeState.moved) return;
@@ -505,33 +748,14 @@
             scheduleMarqueeRender();
         }
 
-        function updateMarqueeAutoScroll() {
-            if (!marqueeState.active || !marqueeState.moved || !marqueeSurface) {
-                stopMarqueeAutoScroll();
-                return;
-            }
-            const rect = marqueeSurface.getBoundingClientRect();
-            const y = marqueeState.lastY;
-            const edge = 52;
-            const atEdge = y > rect.bottom - edge || y < rect.top + edge;
-            const maxScroll = Math.max(0, marqueeSurface.scrollHeight - marqueeSurface.clientHeight);
-            const canScroll = (y > rect.bottom - edge && marqueeSurface.scrollTop < maxScroll) ||
-                (y < rect.top + edge && marqueeSurface.scrollTop > 0);
-
-            if (atEdge && canScroll) {
-                if (!marqueeState.autoScrollFrame) {
-                    marqueeState.autoScrollFrame = requestAnimationFrame(marqueeAutoScrollStep);
-                }
-            } else {
-                stopMarqueeAutoScroll();
-            }
-        }
-
         function flushMarqueeRender() {
             if (!marqueeState.active || !marqueeState.moved) return;
             updateMarqueeBox();
             applyMarqueeSelection();
-            updateMarqueeAutoScroll();
+            updateEdgeAutoScroll(marqueeState, 52, function () {
+                updateMarqueeBox();
+                applyMarqueeSelection();
+            });
         }
 
         function scheduleMarqueeRender() {
@@ -588,7 +812,7 @@
         }
 
         function stopMarquee() {
-            stopMarqueeAutoScroll();
+            stopEdgeAutoScroll(marqueeState);
             if (marqueeState.renderFrame) {
                 cancelAnimationFrame(marqueeState.renderFrame);
                 marqueeState.renderFrame = 0;
