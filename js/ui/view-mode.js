@@ -95,14 +95,15 @@ async function switchViewMode() {
                 // 网格模式：无已加载缩略图则强制重置懒加载状态并重新注册
                 const existingCanvas = thumbnailContainer.querySelector('.thumbnail-canvas');
                 if (!existingCanvas) {
-                    if (!thumbnailContainer.querySelector('.thumbnail-placeholder')) {
-                        const placeholder = document.createElement('div');
+                    let placeholder = thumbnailContainer.querySelector('.thumbnail-placeholder');
+                    if (!placeholder) {
+                        placeholder = document.createElement('div');
                         placeholder.className = 'thumbnail-placeholder';
-                        placeholder.innerHTML = PLACEHOLDER_SVG;
-                        placeholder.title = t('view.loading');
                         thumbnailContainer.innerHTML = '';
                         thumbnailContainer.appendChild(placeholder);
                     }
+                    placeholder.innerHTML = '<div class="loading" aria-hidden="true"></div>';
+                    placeholder.title = t('view.loading');
                     delete imageItem.dataset.lazyLoaded;
                     if (imageLazyLoader) {
                         imageLazyLoader.unobserve(imageId);
@@ -119,11 +120,11 @@ async function switchViewMode() {
                 if (!placeholder) {
                     placeholder = document.createElement('div');
                     placeholder.className = 'thumbnail-placeholder';
-                    placeholder.innerHTML = getPlaceholderSvg();
-                    placeholder.title = t('view.clickToPreview');
                     thumbnailContainer.innerHTML = '';
                     thumbnailContainer.appendChild(placeholder);
                 }
+                placeholder.innerHTML = getPlaceholderSvg();
+                placeholder.title = t('view.clickToPreview');
             }
         }
 

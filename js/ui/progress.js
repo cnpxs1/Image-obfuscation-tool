@@ -16,6 +16,11 @@
 
     /** 获取当前操作的目标图片 ID 列表（优先当前视图内选中，否则当前视图全部） */
     function getTargetImageIds() {
+        // 移动端预览只覆盖内容区时，底栏操作仅作用于当前预览图片
+        if (isMobileViewerLayout() && activePreviewImageId &&
+            images.some(item => item.id === activePreviewImageId)) {
+            return [activePreviewImageId];
+        }
         const visibleIds = getVisibleImageIds();
         return selectedImages.size > 0 ? getSelectedVisibleImageIds() : visibleIds;
     }

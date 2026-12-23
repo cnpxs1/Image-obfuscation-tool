@@ -30,7 +30,7 @@
         const placeholder = document.createElement('div');
         placeholder.className = 'thumbnail-placeholder';
         if (currentViewMode === 'grid') {
-            placeholder.innerHTML = PLACEHOLDER_SVG;
+            placeholder.innerHTML = '<div class="loading" aria-hidden="true"></div>';
             placeholder.title = t('view.loading');
         } else {
             placeholder.innerHTML = getPlaceholderSvg();

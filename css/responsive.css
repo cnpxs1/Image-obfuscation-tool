@@ -352,13 +352,13 @@
     }
 
     .toast-host {
-        top: auto;
-        bottom: var(--sp-3);
+        top: var(--sp-3);
+        bottom: auto;
         width: calc(100% - var(--sp-6));
     }
 
     .toast {
-        transform: translateY(6px);
+        transform: translateY(-6px);
     }
 
     .i18n-lang-select {
@@ -545,6 +545,33 @@
     .topbar .icon-btn {
         width: 40px;
         height: 40px;
+    }
+}
+
+/* ==================== 移动端图片预览 ==================== */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    /* ViewerJS 保持原关闭按钮和原播放全屏逻辑，仅把模态框挂进主内容区 */
+    .main-area > .viewer-container.viewer-content-area.viewer-fixed {
+        position: absolute;
+        background-color: var(--overlay);
+        -webkit-backdrop-filter: blur(16px) saturate(1.1);
+        backdrop-filter: blur(16px) saturate(1.1);
+    }
+
+    /* 全屏播放沿用 ViewerJS 原来的全视口表现 */
+    html:fullscreen .main-area > .viewer-container.viewer-content-area.viewer-fixed {
+        position: fixed;
+        z-index: 2015 !important;
+        background-color: rgba(0, 0, 0, 0.5);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    /* ViewerJS 换图时自带的主图加载环，与操作加载圈统一颜色 */
+    .viewer-container.viewer-content-area .viewer-canvas.viewer-loading::after {
+        top: calc(50% - var(--viewer-loading-shift, 0px));
+        border-color: var(--border);
+        border-top-color: var(--accent);
     }
 }
 

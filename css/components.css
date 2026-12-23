@@ -668,6 +668,27 @@ body.is-checkbox-dragging {
     to { transform: rotate(360deg); }
 }
 
+/* 查看器当前图片与处理中缩略图的加载圈 */
+.preview-loading-overlay {
+    position: absolute;
+    inset: 0;
+    bottom: var(--viewer-loading-bottom, 0px);
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.preview-loading-overlay .loading,
+.processing-overlay .loading,
+.thumbnail-placeholder .loading {
+    width: 40px;
+    height: 40px;
+    border-width: 4px;
+    animation-duration: 1s;
+}
+
 /* ==================== 工具提示 ==================== */
 #cacheIndicator::after,
 .text-tooltip::after {

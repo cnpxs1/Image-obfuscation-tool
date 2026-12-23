@@ -9,6 +9,100 @@ function getImageBrokenSrc() {
     return (asset && asset.src) || 'img/icons/image-broken.svg';
 }
 
+/** 是否为移动端内容区预览布局（与底栏显示条件一致） */
+function isMobileViewerLayout() {
+    return window.matchMedia('(max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)').matches;
+}
+
+/** 移动端预览挂到主内容区，桌面仍挂到 body */
+function getPreviewHost() {
+    return isMobileViewerLayout() ? (document.getElementById('mainArea') || document.body) : document.body;
+}
+
+/** 替换预览图 Blob URL，并返回旧 URL 供释放 */
+function replacePreviewImageSource(img, blob) {
+    const oldUrl = img.dataset.blobUrl || (img.src.startsWith('blob:') ? img.src : '');
+    const newUrl = URL.createObjectURL(blob);
+    img.dataset.blobUrl = newUrl;
+    img.src = newUrl;
+    delete img.dataset.loadFailed;
+    return oldUrl;
+}
+
+/** 移动端预览中处理完当前图片后，只刷新当前图片 */
+async function refreshActivePreviewAfterChange() {
+    const previewId = activePreviewImageId;
+    if (!previewId || !isMobileViewerLayout() ||
+        (!viewerInstance && !document.querySelector('.main-area > .basic-viewer'))) return;
+
+    let blob;
+    try {
+        blob = await storage.get(`current_${previewId}`);
+    } catch (error) {
+        logWarn(t('log.category.viewer'), (error && error.message) || String(error));
+        return;
+    }
+    if (!blob || !activePreviewImageId || !isMobileViewerLayout()) return;
+
+    if (viewerInstance) {
+        const viewer = viewerInstance;
+        const index = viewer.images?.findIndex(img => img.dataset?.imageId === previewId) ?? -1;
+        if (index < 0) return;
+        const sourceImage = viewer.images[index];
+        const oldUrl = replacePreviewImageSource(sourceImage, blob);
+        const needsView = viewer.index === index && !viewer.viewed;
+        // 官方 update(): 检测到原图 src 变化后只刷新对应索引
+        try {
+            viewer.update();
+            if (needsView) viewer.view(index);
+        } catch (error) {
+            URL.revokeObjectURL(sourceImage.dataset.blobUrl);
+            sourceImage.dataset.blobUrl = oldUrl;
+            sourceImage.src = oldUrl;
+            logWarn(t('log.category.viewer'), (error && error.message) || String(error));
+            return;
+        }
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        return;
+    }
+
+    if (activePreviewImageId !== previewId) return;
+    const basicImage = document.querySelector('.main-area > .basic-viewer img');
+    if (!basicImage) return;
+    const oldUrl = replacePreviewImageSource(basicImage, blob);
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+}
+
+/** 在移动端查看器上显示操作加载圈 */
+function showActivePreviewLoading() {
+    if (!activePreviewImageId || !isMobileViewerLayout()) return;
+    const root = document.querySelector('.main-area > .viewer-container.viewer-content-area, .main-area > .basic-viewer');
+    if (!root) return;
+    hideActivePreviewLoading();
+    syncViewerLoadingCenter();
+    const overlay = document.createElement('div');
+    overlay.className = 'preview-loading-overlay';
+    overlay.setAttribute('role', 'status');
+    overlay.setAttribute('aria-label', t('view.loading'));
+    overlay.innerHTML = '<div class="loading" aria-hidden="true"></div>';
+    root.appendChild(overlay);
+}
+
+/** 隐藏当前查看器上的操作加载圈 */
+function hideActivePreviewLoading() {
+    document.querySelectorAll('.preview-loading-overlay').forEach(el => el.remove());
+}
+
+/** 将 ViewerJS 加载环对齐到工具栏上方的图片内容区中心 */
+function syncViewerLoadingCenter() {
+    const root = document.querySelector('.main-area > .viewer-container.viewer-content-area');
+    const toolbar = root?.querySelector('.viewer-toolbar');
+    if (!toolbar) return;
+    const bottomInset = Math.max(0, root.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().top);
+    root.style.setProperty('--viewer-loading-bottom', `${bottomInset}px`);
+    root.style.setProperty('--viewer-loading-shift', `${bottomInset / 2}px`);
+}
+
     // getViewerLoadPromise 已在 js/lib/cdn.js 中定义，此处直接使用
     // 基础图片查看器 - 当所有Viewer.js 资源都失效时的兜底方案
     function showBasicViewer(imageData) {
@@ -22,9 +116,21 @@ function getImageBrokenSrc() {
 
         // ========== 创建 DOM 元素 ==========
 
+        const contentLayout = isMobileViewerLayout();
+        const previewId = imageData.id || activePreviewImageId;
+        if (contentLayout && previewId) activePreviewImageId = previewId;
+
         const viewerContainer = document.createElement('div');
+        viewerContainer.className = 'basic-viewer';
         viewerContainer.setAttribute('data-basic-viewer', 'true');
-        viewerContainer.style.cssText = `
+        viewerContainer.style.cssText = contentLayout ? `
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            background: var(--overlay); display: flex; align-items: center;
+            justify-content: center; z-index: 60; cursor: zoom-out; overflow: hidden;
+            -webkit-backdrop-filter: blur(16px) saturate(1.1);
+            backdrop-filter: blur(16px) saturate(1.1);
+            opacity: 0; transition: opacity 0.2s ease;
+        ` : `
             position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
             background: rgba(0, 0, 0, 0.9); display: flex; align-items: center;
             justify-content: center; z-index: 10000; cursor: zoom-out;
@@ -36,7 +142,8 @@ function getImageBrokenSrc() {
         img.src = imageData.blobUrl || imageData.url;
         img.alt = escapeHtml(imageData.originalName);
         img.style.cssText = `
-            display: block; max-width: calc(100vw - 50px); max-height: calc(100vh - 50px);
+            display: block; max-width: calc(${contentLayout ? '100%' : '100vw'} - 50px);
+            max-height: calc(${contentLayout ? '100%' : '100vh'} - 50px);
             object-fit: contain; opacity: 0; transition: opacity 0.2s ease;
             -webkit-user-drag: none; user-select: none;
         `;
@@ -94,6 +201,7 @@ function getImageBrokenSrc() {
             // 防止重复关闭
             if (closeBasicViewer._called) return;
             closeBasicViewer._called = true;
+            if (previewId && activePreviewImageId === previewId) activePreviewImageId = null;
 
             // 移除按钮事件
             closeBtn.removeEventListener('click', handleCloseClick);
@@ -173,7 +281,7 @@ function getImageBrokenSrc() {
         // ========== 展示 ==========
 
         document.body.style.overflow = 'hidden';
-        document.body.appendChild(viewerContainer);
+        getPreviewHost().appendChild(viewerContainer);
 
         // 背景蒙版先淡入，图片内容和关闭按钮延迟 250ms 后淡入
         requestAnimationFrame(() => {
@@ -197,7 +305,7 @@ function getImageBrokenSrc() {
             const blob = await storage.get(`current_${imageData.id}`);
             if (blob && !isPreviewStale(token)) {
                 const url = URL.createObjectURL(blob);
-                showBasicViewer({ blobUrl: url, originalName: imageData.name });
+                showBasicViewer({ id: imageData.id, blobUrl: url, originalName: imageData.name });
             } else if (!blob) {
                 logError(t('log.category.viewer'), t('log.msg.getImageDataFailed', { id: imageData.id }));
             }
@@ -222,9 +330,14 @@ function getImageBrokenSrc() {
             if (container.parentNode) container.parentNode.removeChild(container);
         });
         cleanupExistingViewer();
+        if (activeBasicViewerClose) {
+            activeBasicViewerClose();
+            activeBasicViewerClose = null;
+        }
 
         // 2. 递增令牌，使旧未完成的调用失效
         const token = ++previewNonce;
+        activePreviewImageId = isMobileViewerLayout() ? imageId : null;
 
         // 3. 若关闭 Viewer.js 开关，跳过创建全部图片元素，直接用基础查看器
         if (!useViewerJs) {
@@ -420,7 +533,7 @@ function getImageBrokenSrc() {
         // 存储加载 Promise 到容器
         container._loadPromises = Promise.allSettled(loadPromises);
 
-        document.body.appendChild(container);
+        getPreviewHost().appendChild(container);
         return container;
     }
 
@@ -452,10 +565,21 @@ function getImageBrokenSrc() {
 
             // @ts-ignore - Viewer.js 是动态加载的，忽略类型检查
             const ViewerConstructor = window.Viewer;
+            const contentLayout = isMobileViewerLayout();
+            const syncActivePreviewImage = (detail) => {
+                if (!contentLayout) return;
+                const currentId = detail.originalImage?.dataset?.imageId ||
+                    viewerInstance?.images?.[detail.index]?.dataset?.imageId;
+                if (currentId) activePreviewImageId = currentId;
+                syncViewerLoadingCenter();
+            };
 
             viewerInstance = new ViewerConstructor(container, {
                 // 基础配置
                 inline: false,
+                className: contentLayout ? 'viewer-content-area' : '',
+                container: getPreviewHost(),
+                zIndex: contentLayout ? 60 : 2015,
                 backdrop: true,
                 loading: true,
 
@@ -503,6 +627,11 @@ function getImageBrokenSrc() {
                     } else {
                         logLog(t('log.msg.loadedImagesPartial', { n: loadedCount, ids: failedImages.join('、') }));
                     }
+                },
+
+                view(event) {
+                    // view 在切图开始时同步触发；detail.image 是克隆节点，原始图从 originalImage 取
+                    syncActivePreviewImage(event.detail);
                 },
 
                 viewed(event) {
@@ -631,6 +760,7 @@ function getImageBrokenSrc() {
             revokeBlobUrls(container);
             container.parentNode.removeChild(container);
         }
+        activePreviewImageId = null;
         logLog(t('log.msg.viewerResourcesCleaned'));
     }
 
@@ -653,6 +783,7 @@ function getImageBrokenSrc() {
             if (viewerInstance && viewerInstance.update) {
                 try {
                     viewerInstance.update();
+                    syncViewerLoadingCenter();
                     logLog(t('log.msg.windowResized'));
                 } catch (_) { /* viewer 可能在定时器触发前已销毁 */ }
             }

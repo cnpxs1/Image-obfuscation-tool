@@ -43,10 +43,14 @@ let hasImportedFiles = false;
  * @property {function(number): void} view - 切换到指定索引的图片
  * @property {function(): void} [update] - 更新查看器状态
  * @property {HTMLImageElement[]} [images] - 图片元素列表（运行时由 Viewer.js 提供）
+ * @property {number} [index] - 当前显示的图片索引
+ * @property {boolean} [viewed] - 当前图片是否已加载完成
  */
 
 /** @type {ViewerInstance|null} Viewer.js 实例 */
 let viewerInstance = null;
+/** @type {string|null} 移动端内容区预览中的当前图片 ID */
+let activePreviewImageId = null;
 /** @type {number} 预览取消标志 */
 let previewNonce = 0;
 /**
@@ -204,14 +208,17 @@ async function forEachTargetImage(actionVerbKey, delayMs, processorFn) {
 async function processBatch(operation) {
     if (isProcessing) return;
     isProcessing = true;
+    showActivePreviewLoading();
     try {
         const timerStarted = await processBatchConcurrent(operation);
         if (timerStarted) stopProcessingTimer();
+        await refreshActivePreviewAfterChange();
     } catch (error) {
         logError(t('log.category.batch'), t('log.msg.batchProcessFailed', { msg: error.message || error }));
         showTempStatus(t('toast.processFailed'));
         stopProcessingTimer();
     } finally {
+        hideActivePreviewLoading();
         isProcessing = false;
     }
 }

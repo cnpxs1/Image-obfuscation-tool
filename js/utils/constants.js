@@ -12,9 +12,6 @@ const LEVEL_ORDER = ['error', 'warn', 'info']; // 严重程度降序
 // ---- 日志级别层级 ----
 const LOG_LEVEL_HIERARCHY = ['off', 'error', 'warn', 'info', 'log'];
 
-/** 缩略图加载前占位符 SVG（网格/列表视图通用） */
-const PLACEHOLDER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" style="display:block;width:60px;height:60px;margin:auto;opacity:.3"><rect width="100" height="100" fill="#ccc" rx="8"/><text x="50" y="58" text-anchor="middle" font-size="40" fill="#999">…</text></svg>';
-
 /** 扩展名 → MIME 类型映射 */
 const MIME_MAP = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
