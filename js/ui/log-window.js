@@ -415,7 +415,7 @@
         showDockPreview(dragState.dockCandidate);
     }
 
-    function onDragEnd(e) {
+    function onDragEnd() {
         if (!dragState) return;
         var state = dragState;
         stopDragListeners();

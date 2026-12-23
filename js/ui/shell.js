@@ -159,10 +159,10 @@
             if (dx < -60) closeDrawer(true);
         }, { passive: true });
 
-        // 抽屉里的操作触发后收起抽屉，避免遮挡处理进度
+        // 日志入口和许可证链接会切换到主区，点击后收起抽屉；批量操作保留抽屉以便连续操作
         sidebarEl.addEventListener('click', function (e) {
             if (!e.target.closest) return;
-            if (e.target.closest('#encrypt-btn, #decrypt-btn, #restore-btn, #save-format-btn, #select-all, #clear-selection, #clear-all, #log-open-btn, .sidebar-footer a')) {
+            if (e.target.closest('#log-open-btn, .sidebar-footer a')) {
                 closeDrawer(false);
             }
         });

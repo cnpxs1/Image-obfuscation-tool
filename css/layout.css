@@ -38,6 +38,17 @@
     min-width: 0;
 }
 
+/* 顶栏图标按钮与语言入口默认显示边框，而非只在交互时才有轮廓 */
+.topbar .icon-btn,
+.topbar .btn-ghost {
+    border-color: var(--border);
+}
+
+.topbar .icon-btn {
+    width: 36px;
+    height: 36px;
+}
+
 .topbar-brand {
     display: flex;
     align-items: center;

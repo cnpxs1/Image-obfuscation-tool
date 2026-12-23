@@ -41,7 +41,8 @@ let hasImportedFiles = false;
  * @property {function(): void} destroy - 销毁实例
  * @property {function(): void} show - 显示查看器
  * @property {function(number): void} view - 切换到指定索引的图片
- * @property {Array<{dataset: Object}>} images - 图片元素列表
+ * @property {function(): void} [update] - 更新查看器状态
+ * @property {HTMLImageElement[]} [images] - 图片元素列表（运行时由 Viewer.js 提供）
  */
 
 /** @type {ViewerInstance|null} Viewer.js 实例 */

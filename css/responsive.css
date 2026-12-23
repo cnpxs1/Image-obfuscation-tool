@@ -41,6 +41,11 @@
         pointer-events: auto;
     }
 
+    /* 抽屉打开时让顶栏及其语言下拉浮在侧栏之上 */
+    .app.drawer-open .topbar {
+        z-index: calc(var(--z-drawer) + 1);
+    }
+
     .drawer-scrim {
         top: var(--topbar-h);
         display: block;
@@ -126,7 +131,7 @@
     }
 
     .topbar-tools {
-        gap: 0;
+        gap: var(--sp-2);
     }
 
     .bottombar {
@@ -510,12 +515,11 @@
 /* 移动端顶栏语言入口：沿用桌面语言菜单，仅保留图标按钮 */
 @media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
     #lang-menu-btn.lang-entry {
-        width: 32px;
-        height: 32px;
-        min-height: 32px;
+        width: 36px;
+        height: 36px;
+        min-height: 36px;
         padding: 0;
         gap: 0;
-        border: 0;
     }
 
     #lang-menu-btn .icon {
@@ -534,6 +538,13 @@
         width: 40px;
         height: 40px;
         min-height: 40px;
+    }
+}
+
+@media (pointer: coarse) {
+    .topbar .icon-btn {
+        width: 40px;
+        height: 40px;
     }
 }
 

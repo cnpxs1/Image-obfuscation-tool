@@ -249,7 +249,6 @@ function updateLogStatusText(shown) {
 /** 渲染底部统计筛选按钮 */
 function renderStats(statsEl, levels) {
     const counts = LogManager.getCounts();
-    const allActive = levels.size === 0;
     statsEl.innerHTML = LEVEL_ORDER.map(lv => {
         const active = levels.has(lv) ? ' active' : '';
         return `<button type="button" class="log-stat-btn${active}" data-level="${lv}" aria-pressed="${levels.has(lv) ? 'true' : 'false'}">
