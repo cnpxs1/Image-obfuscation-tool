@@ -17,7 +17,7 @@
     "build:single": "node scripts/build-single.mjs",
     "zip": "node scripts/zip-static.mjs",
     "build": "vite build && node scripts/build-single.mjs && node scripts/zip-static.mjs",
-    "preview": "vite preview --outDir dist/static"
+    "preview": "vite preview --outDir dist/static --host 0.0.0.0"
   },
   "dependencies": {
     "@simonwep/pickr": "1.10.3",
