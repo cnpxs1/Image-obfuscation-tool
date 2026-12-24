@@ -26,7 +26,7 @@
         "outputTitle": "Output",
         "storageTitle": "Storage",
         "storageUsed": "{used} of {quota} used",
-        "storageUnavailable": "Storage information unavailable",
+        "storageUnavailable": "Storage usage information unavailable",
         "primaryActions": "Primary actions",
         "content": "Image list",
         "import": "Import",
