@@ -1,181 +1,346 @@
 # Image-obfuscation-tool
 
-**基于希尔伯特曲线的纯前端图像混淆/解混淆工具**
+**基于希尔伯特空间填充曲线的纯前端图像混淆 / 解混淆工具**
 
 ![GitHub Stars](https://img.shields.io/github/stars/cnpxs1/Image-obfuscation-tool?style=flat-square) ![GitHub Forks](https://img.shields.io/github/forks/cnpxs1/Image-obfuscation-tool?style=flat-square) ![License](https://img.shields.io/github/license/cnpxs1/Image-obfuscation-tool?style=flat-square) ![Commits](https://img.shields.io/github/commit-activity/y/cnpxs1/Image-obfuscation-tool?style=flat-square&label=Total%20Commits) ![HTML](https://img.shields.io/badge/language-HTML%20%2B%20Native%20JS-orange?style=flat-square)
 
 ---
 
-## 📖 项目简介
+## 项目简介
 
-Image-obfuscation-tool 是一款**纯前端运行**的图像工具，依托**希尔伯特空间填充曲线**算法实现像素级有序混淆与无损解混淆，全程无需后端服务器、无需上传图片至云端，所有像素运算在浏览器本地完成，彻底保障用户图片隐私安全。
+Image-obfuscation-tool 是一个完全在浏览器本地运行的图像工具。它使用希尔伯特空间填充曲线重排像素，实现可逆的图像混淆与解混淆，并提供批量处理、实时预览、筛选整理和多格式导出功能。
 
-工具主打开箱即用、极简交互，支持单张/批量图片拖拽上传、多格式导出、一键混淆/解混淆，核心优势是保留像素空间关联性，还原无失真、无画质损耗，适用于图像隐私脱敏、算法教学演示、像素艺术预处理、敏感图片临时加密等场景，无需安装环境，打开即用。
+所有图片数据与像素运算都留在当前浏览器中，不需要后端服务，也不会上传图片。项目采用原生 HTML、CSS 和 JavaScript 编写，支持多文件静态站点、单文件 HTML、ZIP / 7z 分发以及 PWA 离线访问。
 
----
+当前界面已完成桌面端与移动端的响应式整合，支持浅色 / 深色主题、中英文界面、自定义语言文件、Viewer.js 图片预览和会话级本地缓存。
 
-## 🧠 开发说明
+## 核心特性
 
-**声明**：本项目核心代码***使用AI完成开发***，全程仅用于技术学习、算法验证与开源交流，无任何商业牟利、侵权违规用途，代码逻辑公开透明，符合开源社区合规规范。
+- **纯前端、本地处理**：图片读取、像素重排、缩略图生成与格式转换均在浏览器内完成，运行时没有后端依赖。
+- **希尔伯特曲线混淆**：使用希尔伯特曲线遍历顺序和黄金分割偏移重排像素；混淆与解混淆互为逆过程，不是随机打乱像素。
+- **批量工作流**：支持拖拽或多选导入图片、导入 ZIP、批量混淆、解混淆、还原、保存和删除。
+- **筛选与选择**：左侧栏可按全部、原始、已混淆、已解混淆筛选；支持网格 / 列表视图和已选图片批量操作。
+- **多格式输出**：支持保存为 PNG、JPG、BMP 或 WebP，可设置 JPG / WebP 质量、无损 WebP 以及无透明格式的背景色；支持逐个下载和 ZIP 打包下载。
+- **图片预览**：集成 Viewer.js，支持缩放、旋转、翻转、切换和播放；加载失败时自动降级到内置基础查看器。
+- **响应式与主题**：桌面端使用侧栏工作区，移动端使用抽屉、底部操作栏与内容区预览；支持浅色和深色主题。
+- **高效计算与存储**：使用 Web Worker 池处理像素任务，图片临时存放在 Cache API 或 IndexedDB 中。
+- **国际化与离线**：内置简体中文和英文界面，支持导入自定义语言文件；多文件静态站点支持 PWA。
 
----
+## 快速开始
 
-## ✨ 核心特性
+### 在线访问
 
-- **纯前端零依赖**：仅由HTML+原生JavaScript编写，无框架依赖，单文件设计，双击即可运行，无需部署、无需配置环境
+直接打开 GitHub Pages：
 
-- **希尔伯特曲线算法**：采用空间填充分形曲线实现像素映射，有序打乱像素排布，混淆后保留图像空间结构，还原过程无像素丢失、无画质衰减
+<https://cnpxs1.github.io/Image-obfuscation-tool/>
 
-- **批量高效处理**：支持多张图片同时拖拽上传，支持批量混淆、批量解混淆、批量导出，大幅提升多图处理效率
+该站点由 CI 从 `dist/static` 镜像到仓库的 `docs/` 后发布。
 
-- **本地隐私优先**：图片数据仅在用户浏览器本地缓存运算，全程不上传任何服务器，关闭页面后缓存自动清除，杜绝隐私泄露
+### 本地运行
 
-- **多 格 式 兼 容**：支持JPG、JPEG、PNG、WebP等主流图片格式导入，保留PNG透明通道，导出可自选格式，适配各类使用需求
+需要 Node.js（`>= 20.19` 或 `>= 22.12`）和 pnpm。项目在 `package.json` 中声明的 pnpm 版本为 `pnpm@12.15.0`。
 
-- **极简零门槛操作**：可视化拖拽上传、一键功能触发、实时效果预览，无需专业技术基础，新手可快速上手操作
+```bash
+git clone https://github.com/cnpxs1/Image-obfuscation-tool.git
+cd Image-obfuscation-tool
+pnpm install
+pnpm dev
+```
 
-- **跨浏览器适配**：兼容Chrome、Edge、Firefox、Safari等现代主流浏览器，响应式布局适配电脑端，加载速度快、运行稳定
+开发服务器默认监听 `http://localhost:5173`。修改源码后如需验证完整产物：
 
----
+```bash
+pnpm build
+pnpm preview
+```
 
-## 🚀 快速开始
+`pnpm preview` 预览 `dist/static`，默认地址为 `http://localhost:4173`。
 
-### 一、本地部署（推荐）
-若需模拟生产环境或解决部分浏览器的跨域限制，可使用 Python 或 Node.js 启动本地服务器：
-- **Python:** 安装 `python` 后，在根目录执行 `python -m http.server 8080` 或直接运行 [server.py](server.py)
-- **Node.js:** 安装 `Node.js` 后，在根目录执行 `npx http-server -p 8080`
-- 随后在浏览器访问 `http://localhost:8080`或`http://127.0.0.1:8080`
+### 构建产物
 
-### 二、直接打开（简单）
-1. 克隆仓库至本地：`git clone https://github.com/cnpxs1/Image-obfuscation-tool.git`
-2. 进入项目根目录，找到核心入口文件 **index.html**
-3. 双击文件，使用任意现代浏览器打开即可使用
+| 路径 | 说明 |
+| --- | --- |
+| `dist/static/` | 多文件静态站点，可直接部署到任意静态服务器 |
+| `dist/single/index.html` | 完全自包含的单文件 HTML，第三方库、样式与图标均已内联 |
+| `dist/image-obfuscation-tool-static.zip` | `dist/static` 的 ZIP 压缩包（兼容性优先） |
+| `dist/image-obfuscation-tool-static.7z` | `dist/static` 的 7z 压缩包（体积更小） |
 
-### 三、在线预览（GitHub Pages）
-直接访问在线地址：<https://cnpxs1.github.io/Image-obfuscation-tool/>
+多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 的发布源为 `docs/`，本地构建的 `dist/` 不入库。
 
-**温馨提示**：工具不兼容 IE 等老旧浏览器；处理 4K 及以上超大分辨率图片时，处理速度受设备 CPU/内存性能影响，请耐心等待运算完成。
+### 无 Node 环境预览
 
----
+发布包可直接使用。若获得的是源码副本，且已经包含由 `pnpm sync-assets` 生成的 `assets/`，可以使用：
 
-## 📝 详细使用教程
+```bash
+python server.py
+```
 
-### 1. 图片上传
+或使用任意静态服务器托管站点。`server.py` 默认监听 `8080`，支持 gzip、ETag 与 no-cache。仅使用源码根目录部署时，第三方库的本地降级副本需要先通过 `pnpm sync-assets` 生成。
 
-- 直接选择/拖拽多张图片至浏览器上传区域
-- 打包为 zip 后上传
+## 使用说明
 
-### 2. 图像混淆操作
+### 1. 导入图片
 
-1. 图片加载完成后，预览区展示原始清晰图像
+- 通过「添加图片」选择多张图片，或将图片 / ZIP 文件拖入页面。
+- 支持 PNG、JPG / JPEG、BMP、WebP 图片，以及包含这些图片的 ZIP 压缩包。
+- 导入完成后，图片信息会显示在图片库中；列表视图不生成缩略图，可减少内存占用。
 
-2. 点击界面【混淆图像】按钮，工具自动调用希尔伯特曲线算法打乱像素
+### 2. 筛选、选择与视图
 
-3. 等待运算完成，预览区实时展示混淆后的视觉效果，可直观查看混淆程度
+- 左侧「图片」区域提供全部、原始、已混淆、已解混淆四种筛选。
+- 可切换网格视图与列表视图；网格视图显示缩略图，列表视图侧重文件信息。
+- 通过卡片复选框或「全选」选择图片。执行批量操作时：
+  - 已选择图片：仅处理选中的图片；
+  - 未选择图片：处理当前筛选结果中的全部图片。
+- 移动端通过抽屉访问筛选和批量操作，底部操作栏提供常用入口。
 
-### 3. 图像解混淆操作
+### 3. 处理图片
 
-1. 上传**本工具生成的混淆图片**（第三方混淆图片不支持还原）
+- **混淆**：按希尔伯特曲线顺序与偏移量重新排列像素。
+- **解混淆**：执行逆向像素映射，适用于本工具生成的混淆图片。
+- **还原**：直接恢复导入时保存的原始备份，不重新计算像素映射。
+- **保存**：按当前选择或全部图片导出。
 
-2. 点击【解混淆】按钮，工具逆向执行像素映射逻辑，快速还原原图
+批量处理期间会显示进度条。进度条滚出主滚动区后，会停靠在内容区头部（`.content-head`）的下边框，滚回后恢复原位。
 
-3. 解混淆完成后预览区展示原始清晰图像，像素、画质、透明度均无损耗
+### 4. 预览图片
 
-### 4. 导出与保存
+- 点击缩略图或列表项打开图片预览。
+- Viewer.js 支持缩放、旋转、翻转、前后切换和播放。
+- 如果 Viewer.js 无法加载，会自动退回内置基础查看器，仍可查看图片和关闭预览。
+- 移动端预览显示在主内容区内，顶部和底部栏仍可使用；底部批量操作只作用于当前预览图片。
 
-混淆或解混淆操作完成后，点击【保存】按钮，选择保存格式与路径，即可将处理后的图片下载至本地，支持单张导出、批量导出、打包为zip下载。
+### 5. 输出设置
 
----
+- 保存格式可选 PNG、JPG、BMP、WebP。
+- 高级设置中可配置图片质量、无损 WebP 以及无透明通道格式的背景色。
+- 可关闭打包下载，逐张保存；开启后会将待保存图片打包为 ZIP。
+- 处理结果内部统一以 PNG 保存；保存时会再转换为目标格式。
 
-## 🔬 核心技术原理
+### 6. 其他界面功能
 
-本工具基于**希尔伯特空间填充曲线**实现图像混淆与还原，算法逻辑如下：
+- 顶栏提供浅色 / 深色主题切换、界面语言菜单和高级设置入口。
+- 高级设置中可调整日志级别、处理计时、Viewer.js / Pickr 加载开关、存储后端以及清除本地配置。
+- 日志窗口支持搜索、级别过滤、时间戳、自动滚动、复制和停靠到底部；默认级别为 `warn`，调到 `log` 时会将 `logLog` 的 console 日志一并记入面板；仅有 `log` 级别时不显示悬浮提示按钮。移动端级别筛选位于日志面板底部，搜索框保留在顶部工具栏。
 
-- **曲 线 特 性**：希尔伯特曲线是连续分形曲线，可将二维平面像素坐标有序映射为一维序列，填满整个图像空间，兼顾连续性与空间关联性
+## 技术实现
 
-- **混 淆 逻 辑**：遍历图像像素，按照希尔伯特曲线的路径顺序重新排布像素位置，实现视觉上的模糊混淆，并非随机打散像素
+### 希尔伯特曲线重排
 
-- **解混淆逻辑**：逆向读取希尔伯特曲线的映射关系，将混淆后的一维像素序列还原为原始二维坐标，实现百分百无损还原
+希尔伯特曲线是一种连续空间填充曲线，可以把二维图像坐标映射成一维连续序列。本工具按图像尺寸缓存曲线，并结合黄金分割偏移生成像素置换：
 
-- **算 法 优 势**：相比随机像素混淆、简单分块打乱，该算法还原精度更高、运算效率更快，且混淆效果可控，适合轻量化隐私处理场景
+- 混淆时，将源像素按偏移后的曲线顺序写入目标位置；
+- 解混淆时，使用相反的偏移方向读取像素，恢复原始排列；
+- 「还原」直接读取导入时保存的原图备份，与解混淆路径不同。
 
----
+这种方式保留了原图的颜色分布与空间结构，因此混淆图即使经过有损压缩，也仍能恢复出可读的视觉轮廓；但它不是密码学意义上的加密。
+
+### 浏览器端处理
+
+- 像素任务在线程间通过 Web Worker 池并发执行；Worker 不可用时会退回同步处理。
+- BMP 等大图的格式编码也会在 Worker 中处理，减少主线程阻塞。
+- 使用 Canvas 池复用临时画布，并在页面隐藏或卸载时清理临时资源。
+- 通过统一存储适配层在 Cache API 与 IndexedDB 之间自动选择后端；可在设置中手动切换并迁移当前缓存。
+- 支持在解析图像时保留 Alpha 透明通道；输出 JPG / BMP 等无透明格式时按设置填充背景色。
+
+### 界面与可访问性
+
+- 样式由 `css/tokens.css` 中的设计令牌驱动，组件层尽量不硬编码颜色。
+- 界面支持键盘焦点样式、ARIA 标签、可跳转到主内容区，以及 prefers-reduced-motion 适配。
+- 图片列表与批量进度使用异步更新；当批量进度条离开视口时，会显示在 `.content-head` 下边框的停靠进度条。
+- 多文件静态站点包含 `manifest.json` 与 `sw.js`，可安装为 PWA；单文件构建会移除 PWA 注册。
+
+## 🌐 界面国际化（i18n）
+
+所有界面文案（按钮、提示、日志、设置项、许可证页面等）都存放在 `i18n/` 目录的 JSON 语言文件中。程序启动时加载当前语言，切换语言无需刷新页面。
+
+### 语言文件
+
+| 文件 | 说明 |
+| --- | --- |
+| `i18n/zh-CN.json` | 简体中文（完整构建中的默认回退语言） |
+| `i18n/en-US.json` | English |
+| `i18n/template.json` | 自定义语言模板 |
+
+新增内置语言时，在 `i18n/` 下添加名为 `<语言ID>.json` 的文件，并保证 `meta.id` 与文件名一致。默认构建会自动包含全部有效内置语言；也可以在构建时只选择部分语言，详见[构建语言选择](#构建语言选择)。
+
+### 使用方式
+
+1. **切换语言**：打开顶栏的语言菜单，选择内置语言或已导入的自定义语言，立即生效并自动记住选择。
+2. **获取参考文件**：语言菜单中的「获取参考语言文件」会下载一份以英文为底稿、已替换好 `meta` 字段的 JSON 文件，可直接修改。
+3. **导入自定义语言**：点击「导入语言文件」，选择一个或多个 `.json` 文件。自定义语言会保存在浏览器本地，刷新后仍可使用。
+4. **删除自定义语言**：选中已导入的自定义语言（且当前语言为自定义语言）后，可使用删除入口移除。
+5. **编辑内置语言**：通过本地 HTTP 服务器运行时，修改 `i18n/zh-CN.json` 或 `i18n/en-US.json` 后刷新页面即可生效。
+
+### 语言文件格式
+
+```json
+{
+  "meta": { "id": "my-lang", "name": "我的语言", "lang": "zh-CN", "author": "作者名" },
+  "app": { "title": "图片混淆工具" },
+  "common": { "encrypt": "混淆" }
+}
+```
+
+- `meta.name` 必填，用于在语言菜单中显示；`meta.id` 缺省时使用文件名。
+- 嵌套键会展开为「段.键」形式；缺失的键会回退到 `zh-CN`。
+- `{n}`、`{name}` 等占位符由程序替换，翻译时请保留占位符并调整语序。
+- 修改 `i18n/*.json` 后运行 `pnpm gen-langs`，或直接执行 `pnpm build`，会重新生成 `js/i18n/builtin-langs.js` 内联快照；单文件与 `file://` 场景会使用该快照。
 
 ## 📂 项目文件结构
 
 ```plaintext
 Image-obfuscation-tool/
-├── index.html            # 核心主文件，集成UI界面、算法逻辑、功能交互
-├── server.py             # Gzip 压缩本地静态服务（Python）
-├── sw.js                 # Service Worker，PWA离线缓存服务
-├── manifest.json         # PWA应用清单，定义应用名称、图标、主题
-├── favicon.svg           # 网站图标（SVG格式，CC BY-NC-SA 4.0 素材）
-├── README.md             # 项目说明文档
-├── LICENSE               # MIT开源许可证文件（源代码与文档）
-├── LICENSE-FAVICON.md    # Favicon 素材的 CC BY-NC-SA 4.0 协议说明
-├── LICENSE-CC-BY-NC-SA-4.0 # CC BY-NC-SA 4.0 协议全文
-├── .gitignore            # Git忽略规则配置
-├── assets/               # 第三方静态资源
-│   ├── viewerjs/         # viewer.js静态资源
-│   ├── fflate/           # fflate静态资源
-│   └── irojs/            # iro.js静态资源
-└── img/                  # 图标素材（img/icons/favicon 为 CC BY-NC-SA 4.0 素材）
-    ├── placeholder.svg   # 图片占位图
-    ├── img-error.svg     # 图片加载失败占位图
-    └── icons/            # SVG图标资源目录
-        ├── close.svg     # 关闭
-        ├── error.svg     # 错误
-        ├── grid.svg      # 网格模式
-        ├── info.svg      # 信息
-        ├── list.svg      # 列表模式
-        ├── refresh.svg   # 刷新
-        ├── settings.svg  # 设置
-        ├── warn.svg      # 警告
-        └── favicon/      # 网站图标（Favicon）
-            ├── RGB/      # 标准色域图标
-            ├── RGBA/     # 透明通道图标
-            └── PWA/      # PWA可安装图标
-
+├── .github/workflows/ci.yml       # GitHub Actions：构建静态站点并更新 docs
+├── package.json                   # 依赖与构建脚本
+├── pnpm-lock.yaml                 # 依赖锁定文件
+├── pnpm-workspace.yaml            # pnpm 工作区与构建脚本许可配置
+├── vite.config.js                 # Vite 开发服务器与多文件静态构建
+├── index.html                     # 应用骨架与脚本加载顺序
+├── css/
+│   ├── reset.css                  # 基础重置与焦点样式
+│   ├── tokens.css                 # 颜色、间距、圆角、字体等设计令牌
+│   ├── layout.css                 # 桌面 / 移动外壳布局
+│   ├── components.css             # 按钮、卡片、进度、日志等组件样式
+│   └── responsive.css             # 响应式断点与移动端适配
+├── js/
+│   ├── cdn.js                     # CDN 加载与本地 / 内联回退
+│   ├── app.js                     # 全局状态与批量操作
+│   ├── events.js                  # DOMContentLoaded 事件绑定
+│   ├── utils/                     # 常量、DOM 工具、日志、Canvas 池
+│   ├── core/                      # 希尔伯特曲线、图像处理、存储适配
+│   ├── io/                        # 文件导入、格式编码、缩略图、ZIP
+│   ├── ui/                        # 预览、选择、筛选、进度、设置、日志窗口
+│   └── i18n/                      # 国际化加载器与内联语言快照
+├── i18n/                          # zh-CN.json / en-US.json / template.json
+├── img/icons/                     # CSS mask 图标；favicon 子目录为图标素材
+├── assets/                        # 第三方库本地副本（由 sync-assets 生成，不入库）
+├── scripts/
+│   ├── sync-assets.mjs            # 从 node_modules 同步第三方库到 assets/
+│   ├── gen-builtin-langs.mjs      # 生成 js/i18n/builtin-langs.js
+│   ├── i18n-build.mjs             # 内置语言发现、参数校验与快照生成
+│   ├── build.mjs                  # 完整构建入口，解析 --langs 并串联构建步骤
+│   ├── build-entry.js             # Vite 构建占位入口
+│   ├── build-single.mjs           # 生成完全自包含的单文件 HTML
+│   └── zip-static.mjs             # 调用 7-Zip 打包静态站点
+├── docs/                          # CI 更新到仓库的多文件构建产物（GitHub Pages）
+├── dist/                          # 本地构建产物（不入库）
+├── server.py                      # 支持 gzip / no-cache 的本地静态服务器
+├── sw.js                          # Service Worker
+├── manifest.json                  # PWA 清单
+├── favicon.svg                    # 网站图标
+├── LICENSE                        # MIT 许可证
+├── LICENSE-FAVICON.md             # Favicon 素材许可证说明
+├── LICENSE-CC-BY-NC-SA-4.0        # CC BY-NC-SA 4.0 协议全文
+├── README.md                      # 项目说明
+├── .jscpd.json                    # 重复代码检测的范围与阈值
+└── .gitignore                     # Git 忽略规则
 ```
 
----
+`assets/`、`dist/` 与 `dev-docs/` 为生成或本地内容，不进入版本库；`docs/` 由 CI 自动提交。
 
-## ⚠️ 注意事项
+## 开发与构建
 
-- 仅支持还原**本工具生成的混淆图片**，第三方加密/混淆图片无法保证还原效果
+### 常用脚本
 
-- 带透明背景的 PNG 及 WebP 格式，混淆与还原过程中支持保留 Alpha 透明度通道
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm install` | 安装依赖 |
+| `pnpm sync-assets` | 将 Viewer.js、fflate、Pickr 复制到 `assets/` |
+| `pnpm gen-langs` | 根据 `i18n/*.json` 重新生成内联语言快照 |
+| `pnpm dev` | 启动 Vite 开发服务器（自动执行 `sync-assets`） |
+| `pnpm build` | 生成多文件站点、单文件 HTML、ZIP 与 7z；可追加 `--langs` |
+| `pnpm build:static` | 只构建 `dist/static` |
+| `pnpm build:single` | 先构建静态站点，再生成 `dist/single/index.html` |
+| `pnpm zip` | 将 `dist/static` 打包为 ZIP / 7z |
+| `pnpm check:duplicates` | 使用 jscpd 检查 JS / CSS 源码中的重复代码块 |
+| `pnpm preview` | 预览 `dist/static`（默认监听 `0.0.0.0:4173`） |
 
-- 超大分辨率图片（单图＞8K）建议拆分处理，避免浏览器内存占用过高
+`pnpm build` 的流程为：同步第三方资源并生成语言快照，然后执行 `vite build`、单文件构建和压缩包构建。
 
-- 工具仅为本地运算工具，关闭浏览器页面后，未导出的图片缓存会自动清除
+`pnpm check:duplicates` 使用 `.jscpd.json` 中的配置扫描 `js/`、`scripts/`、`sw.js`、`vite.config.js` 与 `css/`。检测阈值为 50 tokens / 8 lines，当前检查结果为 0 个精确克隆；该门禁不替代语义审查，也不检测忽略标识符后的结构近似重复。生成的 `js/i18n/builtin-langs.js` 不参与检测。
 
-- 建议在正规现代浏览器中使用，避免影响功能运行
+### 构建语言选择
 
-## 📜 免责声明
+默认执行 `pnpm build` 会包含 `i18n/` 下全部内置语言。如需只打包部分语言，可以追加 `--langs` 参数：
 
-本工具仅供**技术交流、学习研究、个人隐私临时处理**使用，**严禁用于违法违规、商业侵权、隐私窃取、恶意篡改**等不正当场景。
+```bash
+pnpm build --langs zh-CN
+pnpm build --langs zh-CN,en-US
+pnpm build --langs=zh-CN,en-US
+```
 
-使用者需自行承担因违规使用本工具所产生的全部法律责任，项目作者不承担任何连带责任。
+- 语言 ID 对应 `i18n/<ID>.json` 的文件名，不区分大小写；未知语言会让构建立即失败并列出可选语言。
+- 语言筛选会同时作用于 `dist/static/i18n/`、`dist/static/js/i18n/builtin-langs.js`、单文件 HTML 的内嵌快照以及 `sw.js` 的预缓存清单。
+- `i18n/template.json` 是语言导入模板，不属于内置语言，任何构建都会保留。
+- 不传 `--langs` 时，如设置了 `BUILD_LANGS` 环境变量则使用它，否则包含全部内置语言；命令行参数优先于环境变量。
+- `BUILD_LANGS` 也可配合 `pnpm build:static` / `pnpm build:single` 使用，以便在 CI 或自定义脚本中裁剪静态产物。
+- 只选择部分语言时，源码中的 `js/i18n/builtin-langs.js` 仍保持全部语言快照（供开发和 `pnpm gen-langs` 使用），只有构建产物会被裁剪。
+- 如果构建未包含 `zh-CN`，运行时回退语言会自动选用第一个可用内置语言；例如仅构建 `en-US` 时会以英文正常启动。
 
----
+### 构建说明
+
+- 多文件静态站点保留原目录结构，`js/`、`css/` 由 esbuild 压缩，`index.html` 由 html-minifier-terser 处理；第三方库的版权注释会保留。
+- 单文件构建会把样式、脚本、图标与第三方库内联到一个 HTML 文件，并移除 PWA 注册、manifest 与 apple-touch-icon。
+- 静态站点打包依赖本机 7-Zip；脚本会探测常见安装位置，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe`。
+- `assets/` 是生成目录，不要手工修改；`pnpm dev` 与 `pnpm build` 会自动执行同步。
+- 项目使用经典脚本而非 ES Module，`index.html` 底部的脚本加载顺序不可随意调整。
+- 样式颜色、尺寸与层级优先使用 `tokens.css` 中的设计令牌；新增模块应放入对应目录，并保持中文注释与现有代码风格一致。
+
+### CI 与部署
+
+- GitHub Actions 仅在推送到 `main` 时执行 `pnpm build:static`，并上传 `static-web` artifact。
+- 推送到 `main` 时，workflow 还会把 `dist/static` 镜像到 `docs/` 并自动提交推送，用于 GitHub Pages 发布。
+- CI 只构建多文件静态站点，不构建单文件 HTML、ZIP 或 7z；这两类产物需要在本地运行 `pnpm build` 生成。
+- `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
+
+## 注意事项
+
+- 混淆算法不是加密算法：它不提供密钥、口令保护或抗分析安全性，不应作为敏感数据的唯一保护措施。
+- 仅建议解混淆本工具生成的混淆图片；其他工具或随机打乱后的图片无法保证恢复结果。
+- PNG / WebP 导入时按图像解码结果处理透明通道；输出 JPG / BMP 等格式时会使用设置中的背景色填充透明区域。
+- 大分辨率图片会显著增加内存占用与处理时间；超大图建议先拆分，或使用性能更好的设备处理。
+- 图片缓存属于当前会话的临时数据：初始化、正常刷新或关闭页面时，旧缓存会被清理；界面偏好与自定义语言保存在 `localStorage`，可在设置中清除配置。
+- 应使用支持现代 Web API（Web Worker、Canvas、Cache API / IndexedDB 等）的浏览器，不支持 IE 等老旧浏览器。
+- 多文件站点部署时需要保证 `assets/` 中的第三方库可访问；使用单文件产物时无需此目录。
+
+## 开发声明
+
+本项目核心代码主要使用 AI 辅助开发，用于技术学习、算法验证和开源交流。代码与实现思路公开，欢迎查看、验证和提出改进。
+
+## 免责声明
+
+本工具仅供技术交流、学习研究和个人隐私临时处理使用。使用者应遵守当地法律法规，不得将本工具用于违法违规、商业侵权、隐私窃取或恶意篡改等用途。因使用本工具产生的责任由使用者自行承担，项目作者不承担连带责任。
 
 ## 📄 开源许可证
 
-本项目采用 **MIT License** 开源协议，允许个人/企业免费使用、修改、分发源码，使用时需保留原作者版权声明，详情查看 [LICENSE](LICENSE) 文件。
+本项目源代码与文档采用 **MIT License**，可自由使用、修改和分发，但需保留原始版权声明。详见 [LICENSE](LICENSE)。
 
-**Favicon 素材除外**：根目录的 `favicon.svg` 以及 `img/icons/favicon/` 目录下的全部文件（包括 `PWA/`、`RGB/`、`RGBA/` 下的 PNG、ICO、SVG 变体）采用 **CC BY-NC-SA 4.0**（Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International，知识共享署名-非商业性使用-相同方式共享 4.0 国际）协议授权。您可以在遵守以下条款的前提下共享和演绎这些素材：
+根目录的 `favicon.svg` 以及 `img/icons/favicon/` 下的全部 PNG、ICO、SVG 素材采用 **CC BY-NC-SA 4.0** 协议，详见 [LICENSE-FAVICON.md](LICENSE-FAVICON.md) 与 [协议全文](LICENSE-CC-BY-NC-SA-4.0)。这些素材的授权条款为：
 
-- **署名（BY）**：需给出适当的署名、提供协议链接，并说明是否作出了修改
-- **非商业性使用（NC）**：不得将素材用于商业目的
-- **相同方式共享（SA）**：若修改素材或以其为基础进行创作，须以相同协议分发
+- **署名（BY）**：需给出适当署名、提供协议链接，并说明是否作出修改。
+- **非商业性使用（NC）**：不得将素材用于商业目的。
+- **相同方式共享（SA）**：修改后的素材需以相同协议分发。
 
-详情查看 [LICENSE-FAVICON.md](LICENSE-FAVICON.md) 与 [CC BY-NC-SA 4.0 协议全文](LICENSE-CC-BY-NC-SA-4.0)。除根目录的 `favicon.svg` 与 `img/icons/favicon/` 外，项目源代码、文档以及 `img/icons/` 下的其他图标仍遵循 MIT License。
-
----
+除上述 Favicon 素材外，源代码、文档以及 `img/icons/` 下的其他图标仍适用 MIT License。
 
 ## 📦第三方依赖
-### 本项目使用以下开源库：
-- [ViewerJS](https://github.com/fengyuanchen/viewerjs) - 实现图片预览功能，基于 **MIT** 协议开源
-- [fflate](https://github.com/101arrowz/fflate) - 8kB 超小体积，实现高性能 ZIP 压缩与解压缩，基于 **MIT** 协议开源
-- [iro.js](https://github.com/jaames/iro.js) - 模块化、注重设计的JavaScript色彩选择器小部件，基于 **MPL 2.0** 协议开源
+
+### 运行时依赖
+
+| 库 | 版本 | 用途 | 许可证 |
+| --- | --- | --- | --- |
+| [ViewerJS](https://github.com/fengyuanchen/viewerjs) | 1.15.2 | 图片预览、缩放、旋转、翻转与播放 | MIT |
+| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | ZIP 压缩与解压缩 | MIT |
+| [Pickr](https://github.com/Simonwep/pickr) | 1.10.3 | 颜色选择器 | MIT |
+
+### 构建依赖
+
+| 包 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Vite](https://vite.dev/) | 开发服务器与静态构建驱动 | MIT |
+| [esbuild](https://esbuild.github.io/) | JavaScript / CSS 压缩转换 | MIT |
+| [html-minifier-terser](https://github.com/terser/html-minifier-terser) | HTML 压缩清理 | MIT |
+| [jscpd](https://github.com/kucherenko/jscpd) | 重复代码自动检测 | MIT |
+
+各依赖的许可证文件随 `node_modules` 安装；多文件产物会在 `assets/*/LICENSE` 中保留第三方库的许可信息。

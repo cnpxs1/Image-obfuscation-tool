@@ -1,4 +1,5 @@
-const CACHE_VERSION = 'v2';
+// 各分支独立连续；dev 使用 V2-dev5，main 保持自身的 v1
+const CACHE_VERSION = 'V2-dev5';
 const PRECACHE_NAME = `image-tool-precache-${CACHE_VERSION}`;
 const RUNTIME_NAME = `image-tool-runtime-${CACHE_VERSION}`;
 
@@ -6,12 +7,53 @@ const PRECACHE_URLS = [
     './index.html',
     './manifest.json',
     './favicon.svg',
+    './img/icons/placeholder.svg',
+    './css/reset.css',
+    './css/tokens.css',
+    './css/layout.css',
+    './css/components.css',
+    './css/responsive.css',
     './assets/viewerjs/viewer.min.css',
     './assets/viewerjs/viewer.min.js',
-    './assets/irojs/iro.js',
+    './assets/pickr/pickr.min.js',
+    './assets/pickr/pickr.classic.min.css',
     './assets/fflate/fflate.js',
+    './img/icons/import.svg',
+    './img/icons/save.svg',
+    './img/icons/back.svg',
+    './img/icons/lock.svg',
+    './img/icons/unlock.svg',
+    './img/icons/restore.svg',
+    './img/icons/log.svg',
+    './img/icons/menu.svg',
+    './img/icons/settings.svg',
+    './img/icons/grid.svg',
+    './img/icons/image.svg',
+    './img/icons/list.svg',
+    './img/icons/refresh.svg',
+    './img/icons/search.svg',
+    './img/icons/copy.svg',
+    './img/icons/minimize.svg',
+    './img/icons/dock.svg',
+    './img/icons/trash.svg',
+    './img/icons/language.svg',
+    './img/icons/more.svg',
+    './img/icons/theme-light.svg',
+    './img/icons/theme-dark.svg',
+    './img/icons/image-broken.svg',
+    './img/icons/close.svg',
+    './img/icons/error.svg',
+    './img/icons/warn.svg',
+    './img/icons/info.svg',
     './img/icons/favicon/PWA/pwa-192.png',
-    './img/icons/favicon/PWA/pwa-512.png'
+    './img/icons/favicon/PWA/pwa-512.png',
+    /* __I18N_PRECACHE_START__ */
+    './i18n/zh-CN.json',
+    './i18n/en-US.json',
+    /* __I18N_PRECACHE_END__ */
+    './i18n/template.json',
+    './js/i18n/builtin-langs.js',
+    './js/i18n/i18n.js'
 ];
 
 // ---- Install: 预缓存所有静态资源 ----
@@ -53,26 +95,47 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    // 脚本/样式/语言文件 → Network-first（修改后刷新即可生效，离线回退缓存）
+    // 注意：这些资源若使用 Cache-first，开发时修改 JS/CSS 后会被 runtime 缓存挡住
+    if (url.pathname.indexOf('/js/') !== -1 ||
+        url.pathname.indexOf('/css/') !== -1 ||
+        url.pathname.indexOf('/i18n/') !== -1) {
+        event.respondWith(networkFirstForAsset(request, 3000));
+        return;
+    }
+
     // 同源静态资源 → Cache-first
     event.respondWith(cacheFirst(request));
 });
 
 // ---- 缓存策略实现 ----
 
-// Network-first + 超时回退缓存（用于 index.html）
-async function networkFirstWithTimeout(request, timeoutMs) {
+// Network-first + 超时回退缓存；网络失败时优先返回请求自身的缓存
+async function networkFirst(request, timeoutMs, fallback) {
     try {
         const networkResponse = await timeoutFetch(request, timeoutMs);
-        // 仅缓存成功的响应
         if (networkResponse.ok) {
             const cache = await caches.open(RUNTIME_NAME);
             await cache.put(request, networkResponse.clone());
         }
         return networkResponse;
     } catch (e) {
-        // 优先精确匹配请求 URL
         const cached = await caches.match(request);
         if (cached) return cached;
+        return fallback();
+    }
+}
+
+// 语言文件等资源不做 index.html 兜底，避免把 HTML 当作 JSON 返回
+function networkFirstForAsset(request, timeoutMs) {
+    return networkFirst(request, timeoutMs, function () {
+        return new Response('', { status: 503, headers: { 'Content-Type': 'application/json' } });
+    });
+}
+
+// Network-first + 超时回退缓存（用于 index.html）
+function networkFirstWithTimeout(request, timeoutMs) {
+    return networkFirst(request, timeoutMs, async function () {
         // 回退到预缓存的 index.html（App Shell 模式）
         const fallback = await caches.match('./index.html');
         if (fallback) return fallback;
@@ -81,7 +144,7 @@ async function networkFirstWithTimeout(request, timeoutMs) {
             '<html lang="zh-CN"><body><h1>离线</h1><p>请连接网络后重试。</p></body></html>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         );
-    }
+    });
 }
 
 function timeoutFetch(request, ms) {

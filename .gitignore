@@ -2,9 +2,11 @@
 node_modules/
 package-lock.json
 yarn.lock
-pnpm-lock.yaml
 
-# 项目构建打包产物
+# 由 pnpm 依赖生成的第三方库本地降级副本
+assets/
+
+# 项目构建打包产物（dist 由 CI 自动更新到仓库，本地默认忽略）
 dist/
 build/
 
@@ -17,6 +19,9 @@ build/
 
 # Claude Code配置文件
 .claude/
+
+# Codex 本地说明（暂不入库，内容与 CLAUDE.md 重复）
+AGENTS.md
 
 # 本地临时需求文档（隐藏的开发文档）
 .Exacta*.md
@@ -41,3 +46,6 @@ __pycache__/
 
 # 项目文档（开发文档）
 dev-docs/
+
+# 本地视觉调试工具产物（截图等）
+.dsh-vision-toolkit/
