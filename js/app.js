@@ -60,7 +60,7 @@ let previewNonce = 0;
  */
 function isPreviewStale(token) { return token !== previewNonce; }
 /** @type {string} 日志输出级别: 'error' | 'warn' | 'info' | 'log' */
-let logLevel = 'info';
+let logLevel = 'warn';
 /** @type {boolean} 本地存储开关 */
 let localStorageEnabled = true;
 /** @type {boolean} 使用 Viewer.js 查看器 */

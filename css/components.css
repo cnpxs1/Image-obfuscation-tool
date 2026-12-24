@@ -990,9 +990,17 @@ body.is-marquee-selecting {
     background: var(--surface-2);
 }
 
+/* 最小化时统计信息仅作只读展示，清除激活筛选残留的按钮外观 */
+.log-panel.is-minimized .log-stat-btn,
+.log-panel.is-minimized .log-stat-btn.active {
+    border-color: transparent;
+    background: transparent;
+}
+
 .log-stat-btn[data-level="error"] { color: var(--danger); }
 .log-stat-btn[data-level="warn"] { color: var(--warning); }
 .log-stat-btn[data-level="info"] { color: var(--accent); }
+.log-stat-btn[data-level="log"] { color: var(--text-muted); }
 
 .log-search {
     position: relative;
@@ -1100,6 +1108,7 @@ body.is-marquee-selecting {
 .log-panel-item.level-error { border-left-color: var(--danger); }
 .log-panel-item.level-warn { border-left-color: var(--warning); }
 .log-panel-item.level-info { border-left-color: var(--accent); }
+.log-panel-item.level-log { border-left-color: var(--text-muted); }
 
 .log-panel-item .log-timestamp {
     flex: 0 0 auto;
@@ -1125,6 +1134,7 @@ body.is-marquee-selecting {
 .log-panel-item.level-error .log-file { color: var(--danger); }
 .log-panel-item.level-warn .log-file { color: var(--warning); }
 .log-panel-item.level-info .log-file { color: var(--accent); }
+.log-panel-item.level-log .log-file { color: var(--text-muted); }
 
 .log-panel-item .log-reason {
     flex: 1 1 auto;
@@ -1145,6 +1155,10 @@ body.is-marquee-selecting {
     font-family: var(--font), sans-serif;
     font-size: var(--fs-12);
     text-align: center;
+}
+
+.log-mobile-tools {
+    display: none;
 }
 
 .log-panel-footer {
@@ -1257,6 +1271,7 @@ body.is-marquee-selecting {
 .log-fab-level[data-level="error"] { color: var(--danger); }
 .log-fab-level[data-level="warn"] { color: var(--warning); }
 .log-fab-level[data-level="info"] { color: var(--accent); }
+.log-fab-level[data-level="log"] { color: var(--text-muted); }
 
 .log-fab-level .icon {
     width: 14px;

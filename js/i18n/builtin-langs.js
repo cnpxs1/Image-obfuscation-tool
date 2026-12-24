@@ -242,7 +242,8 @@ const BUILTIN_LANGS_JSON = {
             "license": "LICENSE",
             "storage2": "Storage",
             "worker": "Worker池",
-            "overlay": "遮罩层清理"
+            "overlay": "遮罩层清理",
+            "console": "控制台"
         },
         "msg": {
             "timerSummary": "[处理计时] {op}处理 {n} 张图片，总耗时 {time}",
@@ -678,7 +679,8 @@ const BUILTIN_LANGS_JSON = {
             "license": "LICENSE",
             "storage2": "Storage",
             "worker": "Worker Pool",
-            "overlay": "Overlay Cleanup"
+            "overlay": "Overlay Cleanup",
+            "console": "Console"
         },
         "msg": {
             "timerSummary": "[Timer] {op}processed {n} image(s) in {time}",

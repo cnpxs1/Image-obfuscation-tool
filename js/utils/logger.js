@@ -1,6 +1,6 @@
 // 图片混淆工具 — 日志系统（数据 + DevTools 风格面板）
 //
-// 数据层：LogManager（最多 100 条，error / warn / info 三级）
+// 数据层：LogManager（最多 100 条，error / warn / info / log 四级）
 // 展示层：级别过滤、文本搜索、时间戳开关、自动滚动、复制、清空
 // 窗口行为（拖动 / 缩放 / 停靠 / 移动端抽屉）在 js/ui/log-window.js
 
@@ -21,10 +21,10 @@ function formatLogTimestamp(timestamp) {
 
 /**
  * 日志管理器
- * 统一管理三级日志的添加、查询和清理
+ * 统一管理四级日志的添加、查询和清理
  */
 const LogManager = {
-    _counts: { error: 0, warn: 0, info: 0 },
+    _counts: { error: 0, warn: 0, info: 0, log: 0 },
 
     add(fileName, reason, level, metadata = {}) {
         const timestamp = new Date();
@@ -75,7 +75,7 @@ const LogManager = {
     },
 
     clear() {
-        this._counts = { error: 0, warn: 0, info: 0 };
+        this._counts = { error: 0, warn: 0, info: 0, log: 0 };
         this.cleanupLogs();
         logs = [];
     },
@@ -130,13 +130,16 @@ logInfo = function(fileName, reason, metadata = {}) {
 
 logLog = function(...args) {
     if (!shouldOutputLog('log')) return;
+    const reason = args.map(arg => typeof arg === 'string' ? arg : String(arg)).join(' ');
+    LogManager.add(t('log.category.console'), reason, 'log');
     _origConsoleLog(...args);
+    refreshLogUi();
 };
 
 // ==================== 面板状态 ====================
 
 let logPanelVisible = false;
-/** @type {Set<string>} 空集 = 全部；可多选 error / warn / info */
+/** @type {Set<string>} 空集 = 全部；可多选 error / warn / info / log */
 let currentFilter = new Set();
 let logSearchText = '';
 let logShowTimestamp = true;
@@ -309,13 +312,15 @@ function scrollLogToLatest() {
 function updateLogFab() {
     const fab = logEl('logFab');
     const counts = LogManager.getCounts();
-    const total = counts.error + counts.warn + counts.info;
+    const total = counts.error + counts.warn + counts.info + counts.log;
 
     const sideCount = logEl('log-side-count');
     if (sideCount) sideCount.textContent = total > 99 ? '99+' : String(total);
 
     if (!fab) return;
-    if (total === 0 || logPanelVisible) {
+    // 仅有 log 级别时为诊断明细，不主动弹出悬浮按钮；仍可从侧栏计数进入日志面板
+    const alertCount = counts.error + counts.warn + counts.info;
+    if (alertCount === 0 || logPanelVisible) {
         fab.style.display = 'none';
         return;
     }

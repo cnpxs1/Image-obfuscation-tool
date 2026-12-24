@@ -210,7 +210,7 @@
         // 移动端没有最小化按钮，忽略桌面遗留的最小化状态，避免抽屉只剩标题栏
         var effectiveMinimized = minimized && !isMobile();
         panel.classList.toggle('is-minimized', effectiveMinimized);
-        syncStatsPlacement(effectiveMinimized);
+        syncLogControlsPlacement(effectiveMinimized);
         minimizeBtn.setAttribute('aria-pressed', minimized ? 'true' : 'false');
         var key = minimized ? 'log.restoreWindow' : 'log.minimize';
         minimizeBtn.setAttribute('data-i18n-title', key);
@@ -221,13 +221,15 @@
     }
 
     /**
-     * 最小化时把级别计数移入标题栏；仅展示，不保留按钮交互。
+     * 管理级别筛选的位置：桌面最小化时移入标题栏，移动端移到底部工具行。
+     * 搜索框始终保留在顶部工具栏。
      * @param {boolean} placeInHeader
      */
-    function syncStatsPlacement(placeInHeader) {
+    function syncLogControlsPlacement(placeInHeader) {
         var stats = document.getElementById('logStats');
         var header = document.getElementById('logDragHandle');
         var toolbar = panel && panel.querySelector('.log-toolbar');
+        var mobileTools = document.getElementById('logMobileTools');
         if (!stats || !header || !toolbar) return;
 
         if (placeInHeader) {
@@ -237,13 +239,16 @@
             }
             stats.setAttribute('inert', '');
             stats.setAttribute('aria-hidden', 'true');
-        } else {
-            if (stats.parentElement !== toolbar) {
-                toolbar.insertBefore(stats, toolbar.firstChild);
-            }
-            stats.removeAttribute('inert');
-            stats.removeAttribute('aria-hidden');
+            return;
         }
+
+        stats.removeAttribute('inert');
+        stats.removeAttribute('aria-hidden');
+        if (isMobile() && mobileTools) {
+            if (stats.parentElement !== mobileTools) mobileTools.appendChild(stats);
+            return;
+        }
+        if (stats.parentElement !== toolbar) toolbar.insertBefore(stats, toolbar.firstChild);
     }
 
     function setMode(next) {
@@ -659,6 +664,8 @@
             applyMode();
             syncDockButton();
         }
+        // applyMode 的移动端分支会提前返回，这里补一次位置同步，保证跨断点后控件仍在正确区域
+        syncMinimizeVisual();
     }
 
     function init() {

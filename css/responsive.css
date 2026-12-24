@@ -326,6 +326,19 @@
         padding: var(--sp-1);
     }
 
+    .log-mobile-tools {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        flex: 0 0 auto;
+        padding: var(--sp-1) var(--sp-1);
+        border-top: 1px solid var(--border);
+    }
+
+    .log-mobile-tools .log-stat-btn {
+        height: 24px;
+    }
+
     .log-search {
         flex-basis: 128px;
     }
@@ -349,7 +362,7 @@
     }
 
     .log-jump-latest {
-        bottom: 42px;
+        bottom: 74px;
     }
 
     .log-fab {

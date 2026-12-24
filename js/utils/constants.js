@@ -6,8 +6,8 @@
 /** 日志最大数量限制 */
 const MAX_LOGS = 100;
 
-const LEVEL_COLORS = { error: 'var(--danger)', warn: 'var(--warning)', info: 'var(--accent)' };
-const LEVEL_ORDER = ['error', 'warn', 'info']; // 严重程度降序
+const LEVEL_COLORS = { error: 'var(--danger)', warn: 'var(--warning)', info: 'var(--accent)', log: 'var(--text-muted)' };
+const LEVEL_ORDER = ['error', 'warn', 'info', 'log']; // 严重程度降序
 
 // ---- 日志级别层级 ----
 const LOG_LEVEL_HIERARCHY = ['off', 'error', 'warn', 'info', 'log'];
