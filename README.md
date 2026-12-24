@@ -34,7 +34,7 @@ Image-obfuscation-tool 是一个完全在浏览器本地运行的图像工具。
 
 <https://cnpxs1.github.io/Image-obfuscation-tool/>
 
-该站点由 CI 从 `dist/static` 镜像到仓库的 `docs/` 后发布。
+该站点由 GitHub Pages 从 `main` 分支的 `docs/` 目录构建并发布；`docs/` 内容由 CI 在推送到 `main` 后从 `dist/static` 镜像并提交。
 
 ### 本地运行
 
@@ -65,7 +65,7 @@ pnpm preview
 | `dist/image-obfuscation-tool-static.zip` | `dist/static` 的 ZIP 压缩包（兼容性优先） |
 | `dist/image-obfuscation-tool-static.7z` | `dist/static` 的 7z 压缩包（体积更小） |
 
-多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 的发布源为 `docs/`，本地构建的 `dist/` 不入库。
+多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 的发布源为 `main` 分支的 `docs/` 目录，本地构建的 `dist/` 不入库。
 
 ### 无 Node 环境预览
 
@@ -290,7 +290,7 @@ pnpm build --langs=zh-CN,en-US
 ### CI 与部署
 
 - GitHub Actions 仅在推送到 `main` 时执行 `pnpm build:static`，并上传 `static-web` artifact。
-- 推送到 `main` 时，workflow 还会把 `dist/static` 镜像到 `docs/` 并自动提交推送，用于 GitHub Pages 发布。
+- 推送到 `main` 时，workflow 还会把 `dist/static` 镜像到 `docs/` 并自动提交推送；随后由 GitHub Pages 从 `main` 分支的 `docs/` 目录构建发布。
 - CI 只构建多文件静态站点，不构建单文件 HTML、ZIP 或 7z；这两类产物需要在本地运行 `pnpm build` 生成。
 - `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
 
