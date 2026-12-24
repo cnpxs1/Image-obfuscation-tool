@@ -567,11 +567,44 @@
         backdrop-filter: none;
     }
 
+    .viewer-container.viewer-content-area {
+        --viewer-loading-bottom: 0px;
+        --viewer-loading-shift: 0px;
+        --viewer-action-size: clamp(24px, 7.4vmin, 44px);
+        --viewer-action-gap: clamp(4px, 1.3vmin, 6px);
+        --viewer-action-scale: 1;
+    }
+
     /* ViewerJS 换图时自带的主图加载环，与操作加载圈统一颜色 */
     .viewer-container.viewer-content-area .viewer-canvas.viewer-loading::after {
-        top: calc(50% - var(--viewer-loading-shift, 0px));
+        top: calc(50% - var(--viewer-loading-shift));
         border-color: var(--border);
         border-top-color: var(--accent);
+    }
+
+    /* 底部工具按钮随触控屏短边缩放，图标同步缩放且整排不溢出 */
+    .viewer-container.viewer-content-area .viewer-toolbar > ul > li {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--viewer-action-size);
+        height: var(--viewer-action-size);
+    }
+
+    .viewer-container.viewer-content-area .viewer-toolbar > ul > li + li {
+        margin-left: var(--viewer-action-gap);
+    }
+
+    .viewer-container.viewer-content-area .viewer-toolbar > ul > .viewer-large {
+        width: calc(var(--viewer-action-size) * 1.25);
+        height: calc(var(--viewer-action-size) * 1.25);
+        margin-top: calc(var(--viewer-action-size) * -0.125);
+        margin-bottom: calc(var(--viewer-action-size) * -0.125);
+    }
+
+    .viewer-container.viewer-content-area .viewer-toolbar > ul > li::before {
+        margin: 0;
+        transform: scale(var(--viewer-action-scale));
     }
 }
 

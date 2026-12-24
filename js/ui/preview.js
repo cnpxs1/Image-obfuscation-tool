@@ -93,7 +93,7 @@ function hideActivePreviewLoading() {
     document.querySelectorAll('.preview-loading-overlay').forEach(el => el.remove());
 }
 
-/** 将 ViewerJS 加载环对齐到工具栏上方的图片内容区中心 */
+/** 同步 ViewerJS 加载环中心与工具栏图标缩放 */
 function syncViewerLoadingCenter() {
     const root = document.querySelector('.main-area > .viewer-container.viewer-content-area');
     const toolbar = root?.querySelector('.viewer-toolbar');
@@ -101,6 +101,8 @@ function syncViewerLoadingCenter() {
     const bottomInset = Math.max(0, root.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().top);
     root.style.setProperty('--viewer-loading-bottom', `${bottomInset}px`);
     root.style.setProperty('--viewer-loading-shift', `${bottomInset / 2}px`);
+    const action = toolbar.querySelector('ul > li:not(.viewer-large)');
+    if (action) root.style.setProperty('--viewer-action-scale', String(action.getBoundingClientRect().width / 24));
 }
 
     // getViewerLoadPromise 已在 js/lib/cdn.js 中定义，此处直接使用
@@ -150,13 +152,17 @@ function syncViewerLoadingCenter() {
         img.addEventListener('dragstart', (e) => e.preventDefault());
 
         const closeBtn = document.createElement('button');
-        closeBtn.textContent = '×';
+        closeBtn.type = 'button';
+        closeBtn.className = 'basic-viewer-close';
+        const closeIcon = document.createElement('span');
+        closeIcon.className = 'icon icon-close';
+        closeIcon.setAttribute('aria-hidden', 'true');
+        closeBtn.appendChild(closeIcon);
         closeBtn.tabIndex = 0;
         closeBtn.setAttribute('aria-label', t('common.close'));
         closeBtn.style.cssText = `
             position: absolute; right: 20px; top: 20px; width: 40px; height: 40px;
-            background-color: rgba(0, 0, 0, 0.5); border: none; border-radius: 50%;
-            color: white; font-size: 24px; font-weight: normal; line-height: 1;
+            border: none; border-radius: 50%;
             cursor: pointer; transition: background-color 0.15s, opacity 0.2s ease;
             display: flex; align-items: center; justify-content: center; z-index: 10001;
             opacity: 0;
@@ -187,14 +193,6 @@ function syncViewerLoadingCenter() {
             }
         };
 
-        const handleCloseHoverIn = () => {
-            closeBtn.style.backgroundColor = 'rgba(0, 0, 0, 0.8)';
-        };
-
-        const handleCloseHoverOut = () => {
-            closeBtn.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
-        };
-
         const handleImageStopPropagation = (e) => e.stopPropagation();
 
         function closeBasicViewer() {
@@ -206,8 +204,6 @@ function syncViewerLoadingCenter() {
             // 移除按钮事件
             closeBtn.removeEventListener('click', handleCloseClick);
             closeBtn.removeEventListener('keydown', handleCloseKey);
-            closeBtn.removeEventListener('mouseenter', handleCloseHoverIn);
-            closeBtn.removeEventListener('mouseleave', handleCloseHoverOut);
 
             // 移除全局键盘事件
             document.removeEventListener('keydown', handleEscapeKey);
@@ -254,8 +250,6 @@ function syncViewerLoadingCenter() {
 
         closeBtn.addEventListener('click', handleCloseClick);
         closeBtn.addEventListener('keydown', handleCloseKey);
-        closeBtn.addEventListener('mouseenter', handleCloseHoverIn);
-        closeBtn.addEventListener('mouseleave', handleCloseHoverOut);
         document.addEventListener('keydown', handleEscapeKey);
 
         viewerContainer.onclick = closeBasicViewer;
