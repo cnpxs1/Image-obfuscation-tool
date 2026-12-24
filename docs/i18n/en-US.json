@@ -234,7 +234,8 @@
             "license": "LICENSE",
             "storage2": "Storage",
             "worker": "Worker Pool",
-            "overlay": "Overlay Cleanup"
+            "overlay": "Overlay Cleanup",
+            "console": "Console"
         },
         "msg": {
             "timerSummary": "[Timer] {op}processed {n} image(s) in {time}",

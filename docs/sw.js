@@ -110,9 +110,8 @@ self.addEventListener('fetch', event => {
 
 // ---- 缓存策略实现 ----
 
-// Network-first + 超时回退缓存（用于语言文件等需要及时更新的静态资源）
-// 与 networkFirstWithTimeout 的区别：失败时不做 index.html 兜底，避免把 HTML 当作 JSON 返回
-async function networkFirstForAsset(request, timeoutMs) {
+// Network-first + 超时回退缓存；网络失败时优先返回请求自身的缓存
+async function networkFirst(request, timeoutMs, fallback) {
     try {
         const networkResponse = await timeoutFetch(request, timeoutMs);
         if (networkResponse.ok) {
@@ -123,24 +122,20 @@ async function networkFirstForAsset(request, timeoutMs) {
     } catch (e) {
         const cached = await caches.match(request);
         if (cached) return cached;
-        return new Response('', { status: 503, headers: { 'Content-Type': 'application/json' } });
+        return fallback();
     }
 }
 
+// 语言文件等资源不做 index.html 兜底，避免把 HTML 当作 JSON 返回
+function networkFirstForAsset(request, timeoutMs) {
+    return networkFirst(request, timeoutMs, function () {
+        return new Response('', { status: 503, headers: { 'Content-Type': 'application/json' } });
+    });
+}
+
 // Network-first + 超时回退缓存（用于 index.html）
-async function networkFirstWithTimeout(request, timeoutMs) {
-    try {
-        const networkResponse = await timeoutFetch(request, timeoutMs);
-        // 仅缓存成功的响应
-        if (networkResponse.ok) {
-            const cache = await caches.open(RUNTIME_NAME);
-            await cache.put(request, networkResponse.clone());
-        }
-        return networkResponse;
-    } catch (e) {
-        // 优先精确匹配请求 URL
-        const cached = await caches.match(request);
-        if (cached) return cached;
+function networkFirstWithTimeout(request, timeoutMs) {
+    return networkFirst(request, timeoutMs, async function () {
         // 回退到预缓存的 index.html（App Shell 模式）
         const fallback = await caches.match('./index.html');
         if (fallback) return fallback;
@@ -149,7 +144,7 @@ async function networkFirstWithTimeout(request, timeoutMs) {
             '<html lang="zh-CN"><body><h1>离线</h1><p>请连接网络后重试。</p></body></html>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         );
-    }
+    });
 }
 
 function timeoutFetch(request, ms) {
