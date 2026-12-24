@@ -2,7 +2,7 @@
 
 **基于希尔伯特空间填充曲线的纯前端图像混淆 / 解混淆工具**
 
-![GitHub Stars](https://img.shields.io/github/stars/cnpxs1/Image-obfuscation-tool?style=flat-square) ![GitHub Forks](https://img.shields.io/github/forks/cnpxs1/Image-obfuscation-tool?style=flat-square) ![License](https://img.shields.io/github/license/cnpxs1/Image-obfuscation-tool?style=flat-square) ![Commits](https://img.shields.io/github/commit-activity/y/cnpxs1/Image-obfuscation-tool?style=flat-square&label=Total%20Commits) ![HTML](https://img.shields.io/badge/language-HTML%20%2B%20Native%20JS-orange?style=flat-square)
+![GitHub Stars](https://img.shields.io/github/stars/cnpxs1/Image-obfuscation-tool?style=flat-square) ![GitHub Forks](https://img.shields.io/github/forks/cnpxs1/Image-obfuscation-tool?style=flat-square) ![License: MIT + CC BY-NC-SA 4.0](https://img.shields.io/badge/license-MIT%20%2B%20CC%20BY--NC--SA%204.0-blue?style=flat-square) ![Commits](https://img.shields.io/github/commit-activity/y/cnpxs1/Image-obfuscation-tool?style=flat-square&label=Total%20Commits) ![HTML](https://img.shields.io/badge/language-HTML%20%2B%20Native%20JS-orange?style=flat-square)
 
 ---
 
