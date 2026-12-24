@@ -187,14 +187,14 @@ export default defineConfig({
     plugins: [
         {
             name: 'static-build',
-            apply: 'build',
+            apply: /** @type {'build'} */ ('build'),
             async closeBundle() {
                 await buildStaticSite();
             },
         },
         {
             name: 'disable-sw-in-dev',
-            apply: 'serve',
+            apply: /** @type {'serve'} */ ('serve'),
             transformIndexHtml(html) {
                 // dev 下给本地 CSS 加请求级版本号，彻底绕开浏览器对 <link> 的旧缓存
                 const stamp = Date.now().toString(36);
@@ -207,7 +207,7 @@ export default defineConfig({
         },
         {
             name: 'serve-license-assets',
-            apply: 'serve',
+            apply: /** @type {'serve'} */ ('serve'),
             configureServer(server) {
                 server.middlewares.use((req, res, next) => {
                     const pathname = (req.url || '').split('?')[0];
