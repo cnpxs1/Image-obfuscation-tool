@@ -282,8 +282,8 @@
     width: 100%;
 }
 
-.setting-num-input {
-    width: 64px;
+.setting-num-input,
+.setting-rgb-input {
     height: 30px;
     padding: 0 var(--sp-1);
     border: 1px solid var(--border-strong);
@@ -292,23 +292,19 @@
     font-family: var(--font-mono), monospace;
     font-size: var(--fs-13);
     text-align: center;
+}
+
+.setting-num-input {
+    width: 64px;
+}
+
+.setting-rgb-input {
+    width: 48px;
 }
 
 #quality-input::-webkit-inner-spin-button,
 #quality-input::-webkit-outer-spin-button {
     opacity: 1;
-}
-
-.setting-rgb-input {
-    width: 48px;
-    height: 30px;
-    padding: 0 var(--sp-1);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
-    background: var(--surface);
-    font-family: var(--font-mono), monospace;
-    font-size: var(--fs-13);
-    text-align: center;
 }
 
 .setting-hex-input {

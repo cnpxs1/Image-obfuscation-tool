@@ -465,6 +465,19 @@
         return lang ? lang.name : I18n.langId;
     }
 
+    /** 将语言 JSON 的 meta 改为可供用户再导入的自定义语言模板 */
+    function buildReferenceLanguageJson(rawText, referenceId) {
+        const data = JSON.parse(rawText);
+        const meta = data && data.meta && typeof data.meta === 'object' ? data.meta : {};
+        data.meta = {
+            id: 'my-lang',
+            name: 'My Language',
+            lang: meta.lang || referenceId,
+            author: 'your name'
+        };
+        return JSON.stringify(data, null, 4);
+    }
+
     /** 获取参考语言文件（英文内容优先；如果未构建英文则用当前内置回退语言） */
     async function getReferenceJson() {
         const singleFile = typeof window !== 'undefined' && window.__SINGLE_FILE__ === true;
@@ -473,17 +486,7 @@
         if (!singleFile && typeof fetch === 'function') {
             try {
                 const res = await fetch('i18n/' + referenceId + '.json', { cache: 'no-cache' });
-                if (res.ok) {
-                    const data = JSON.parse(await res.text());
-                    const meta = data && data.meta && typeof data.meta === 'object' ? data.meta : {};
-                    data.meta = {
-                        id: 'my-lang',
-                        name: 'My Language',
-                        lang: meta.lang || referenceId,
-                        author: 'your name'
-                    };
-                    return JSON.stringify(data, null, 4);
-                }
+                if (res.ok) return buildReferenceLanguageJson(await res.text(), referenceId);
             } catch (e) {
                 // file:// 或语言文件缺失时继续使用内置快照
             }
@@ -493,15 +496,7 @@
         const raw = snapshots[referenceId] || snapshots['en-US'] ||
             snapshots[fallbackLangId] || Object.values(snapshots)[0];
         if (!raw) throw new Error('Reference language is not available');
-        const data = JSON.parse(raw);
-        const meta = data && data.meta && typeof data.meta === 'object' ? data.meta : {};
-        data.meta = {
-            id: 'my-lang',
-            name: 'My Language',
-            lang: meta.lang || referenceId,
-            author: 'your name'
-        };
-        return JSON.stringify(data, null, 4);
+        return buildReferenceLanguageJson(raw, referenceId);
     }
 
     // ---- 导出到全局 ----

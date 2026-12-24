@@ -262,6 +262,17 @@ async function saveImageInFormat(imageData, format) {
 // 选择功能函数
 // =============================================
 
+/** 更新按钮文案节点；带图标按钮只改文字，避免清掉图标 */
+function setButtonI18nLabel(btn, key) {
+    const label = btn.querySelector('[data-i18n]');
+    if (label) {
+        label.textContent = t(key);
+        label.setAttribute('data-i18n', key);
+    } else {
+        btn.textContent = t(key);
+    }
+}
+
 /**
  * 更新批量操作按钮文字：未选择时“所有”，有选择时“所选”
  */
@@ -275,13 +286,7 @@ function updateBatchActionLabels() {
     for (const [id, key] of actions) {
         const btn = document.getElementById(id);
         if (!btn) continue;
-        const label = btn.querySelector('[data-i18n]');
-        if (label) {
-            label.textContent = t(key);
-            label.setAttribute('data-i18n', key);
-        } else {
-            btn.textContent = t(key);
-        }
+        setButtonI18nLabel(btn, key);
     }
 }
 
@@ -295,17 +300,10 @@ function updateSaveButtonText() {
         document.getElementById('topbar-save-btn')
     ];
 
+    const text = t(key);
     for (const saveBtn of saveButtons) {
         if (!saveBtn) continue;
-        // 按钮内含图标，只改文案节点，避免 textContent 把图标一并清掉
-        const label = saveBtn.querySelector('[data-i18n]');
-        if (label) {
-            label.textContent = t(key);
-            label.setAttribute('data-i18n', key);
-        } else {
-            saveBtn.textContent = t(key);
-        }
-        const text = t(key);
+        setButtonI18nLabel(saveBtn, key);
         saveBtn.setAttribute('data-i18n-aria', key);
         saveBtn.setAttribute('data-i18n-title', key);
         saveBtn.setAttribute('aria-label', text);

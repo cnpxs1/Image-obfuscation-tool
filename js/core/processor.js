@@ -324,23 +324,40 @@
     }
 
     /**
+     * 解码当前图片并准备可复用的画布与像素数据，供串行路径和 Worker 路径共用。
+     * 调用方负责在 finally 中关闭 bitmap 并归还 canvas。
+     * @param {Object} imageData - 图片数据对象
+     * @returns {Promise<{bitmap: ImageBitmap, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, imgData: ImageData}>}
+     */
+    async function prepareImageForPixelOperation(imageData) {
+        const sourceBlob = await storage.get(`current_${imageData.id}`);
+        if (!sourceBlob) throw new Error(t('error.dataMissing'));
+
+        const bitmap = await createImageBitmap(sourceBlob, { premultiplyAlpha: 'none' });
+        let canvas = null;
+        let prepared = false;
+        try {
+            canvas = getCanvasFromPool(bitmap.width, bitmap.height);
+            const ctx = drawBitmapToCanvas(canvas, bitmap, { willReadFrequently: true });
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            prepared = true;
+            return { bitmap, canvas, ctx, imgData };
+        } finally {
+            if (!prepared) {
+                if (canvas) releaseCanvasToPool(canvas);
+                bitmap.close();
+            }
+        }
+    }
+
+    /**
      * 处理单张图片（串行版本，Worker 不可用时降级使用）
      */
     async function processSingleImage(imageData, operation) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
 
-        // 获取当前图片 Blob
-        const sourceBlob = await storage.get(`current_${imageData.id}`);
-        if (!sourceBlob) throw new Error(t('error.dataMissing'));
-
-        // 通过 ImageBitmap 加载到 canvas
-        const bitmap = await createImageBitmap(sourceBlob, { premultiplyAlpha: 'none' });
-        const canvas = getCanvasFromPool(bitmap.width, bitmap.height);
+        const { bitmap, canvas, ctx, imgData } = await prepareImageForPixelOperation(imageData);
         try {
-            const ctx = drawBitmapToCanvas(canvas, bitmap, { willReadFrequently: true });
-
-            // 获取像素数据
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const totalPixels = canvas.width * canvas.height;
             const { curve, offset } = getCachedCurve(canvas.width, canvas.height);
 
@@ -375,14 +392,8 @@
         if (operation === 'restore') { await restoreImageData(imageData); return; }
 
         // --- 阶段 1：I/O 读取 + 解码（主线程）---
-        const sourceBlob = await storage.get('current_' + imageData.id);
-        if (!sourceBlob) throw new Error(t('error.dataMissing'));
-
-        const bitmap = await createImageBitmap(sourceBlob, { premultiplyAlpha: 'none' });
-        const canvas = getCanvasFromPool(bitmap.width, bitmap.height);
+        const { bitmap, canvas, ctx, imgData } = await prepareImageForPixelOperation(imageData);
         try {
-            const ctx = drawBitmapToCanvas(canvas, bitmap, { willReadFrequently: true });
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const totalPixels = canvas.width * canvas.height;
             // 直接把 ImageData 的 ArrayBuffer 交给 Worker（Transferable 零拷贝）。
             // getImageData 返回的 ImageData 独占其 buffer，画布不会共享同一块内存，
@@ -477,57 +488,46 @@
         const pool = getWorkerPool();
 
         // Worker 池不可用（如 file:// 协议下 Chrome 拒绝 Worker），降级到串行处理
-        if (pool.failed) {
-            logWarn(t('log.category.worker'), t('log.msg.workerUnavailableSerial'));
-            let successCount = 0, failureCount = 0;
-            for (let i = 0; i < tasks.length; i++) {
-                const imageData = tasks[i];
-                const item = getImageItemEl(imageData.id);
-                const overlay = item ? showProcessingOverlay(item) : null;
-                try {
-                    await processSingleImage(imageData, operation);
-                    successCount++;
-                } catch (error) {
-                    failureCount++;
-                    logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
-                } finally {
-                    if (overlay) overlay.remove();
-                    await updateProgressStatus(batchStatusEl, i + 1, tasks.length, 'action.process');
-                }
-            }
-            showBatchStatus(successCount, failureCount, 'action.process');
-            return true;
-        }
+        const useSerial = pool.failed;
+        if (useSerial) logWarn(t('log.category.worker'), t('log.msg.workerUnavailableSerial'));
 
         // 并发限制：Worker 数量的 2 倍（Worker 跑像素时，主线程可预读/编码下一张）
-        const CONCURRENCY = Math.max(1, pool.size * 2);
-        const semaphore = new Semaphore(CONCURRENCY);
-
+        const semaphore = useSerial ? null : new Semaphore(Math.max(1, pool.size * 2));
         let successCount = 0, failureCount = 0;
         let completed = 0;
 
-        const promises = tasks.map(function(imageData) {
-            return (async function() {
-                const item = getImageItemEl(imageData.id);
-                const overlay = item ? showProcessingOverlay(item) : null;
-
-                await semaphore.acquire();
-                try {
-                    await processOneImageConcurrent(imageData, operation, pool);
-                    successCount++;
-                } catch (error) {
-                    failureCount++;
-                    logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
-                } finally {
-                    if (overlay) overlay.remove();
-                    completed++;
-                    await updateProgressStatus(batchStatusEl, completed, tasks.length, 'action.process');
-                    semaphore.release();
+        // 串行降级与 Worker 并发共用失败日志、卡片遮罩和进度记录
+        const runTask = async function(imageData) {
+            const item = getImageItemEl(imageData.id);
+            const overlay = item ? showProcessingOverlay(item) : null;
+            let acquired = false;
+            try {
+                if (semaphore) {
+                    await semaphore.acquire();
+                    acquired = true;
                 }
-            })();
-        });
+                if (useSerial) await processSingleImage(imageData, operation);
+                else await processOneImageConcurrent(imageData, operation, pool);
+                successCount++;
+            } catch (error) {
+                failureCount++;
+                logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
+            } finally {
+                if (overlay) overlay.remove();
+                completed++;
+                try {
+                    await updateProgressStatus(batchStatusEl, completed, tasks.length, 'action.process');
+                } finally {
+                    if (acquired) semaphore.release();
+                }
+            }
+        };
 
-        await Promise.allSettled(promises);
+        if (useSerial) {
+            for (const imageData of tasks) await runTask(imageData);
+        } else {
+            await Promise.allSettled(tasks.map(runTask));
+        }
 
         showBatchStatus(successCount, failureCount, 'action.process');
         return true;

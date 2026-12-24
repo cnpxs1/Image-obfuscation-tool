@@ -4,13 +4,6 @@
 // 展示层：级别过滤、文本搜索、时间戳开关、自动滚动、复制、清空
 // 窗口行为（拖动 / 缩放 / 停靠 / 移动端抽屉）在 js/ui/log-window.js
 
-// 日志存根赋值（变量已在 loader.js 中通过 let 声明，此处覆盖接管日志系统）
-// 注意：使用赋值而非 let 声明，避免重复声明导致的 SyntaxError
-logLog = function(...args) { console.log(...args); };
-logInfo = function(fileName, reason, metadata) { console.info('[INFO] ' + fileName + ' - ' + reason, metadata || {}); };
-logWarn = function(fileName, reason, metadata) { console.warn('[WARN] ' + fileName + ' - ' + reason, metadata || {}); };
-logError = function(fileName, reason, metadata) { console.error('[ERROR] ' + fileName + ' - ' + reason, metadata || {}); };
-
 // ==================== 日志数据层 ====================
 
 /** @type {Array<Object>} 日志数据存储 */

@@ -87,8 +87,8 @@
     }
 }
 
-/* ==================== 移动：底部操作条 + 单列 ==================== */
-@media (max-width: 767px) {
+/* ==================== 手机布局共用：移动壳与底栏 ==================== */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
     .app {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
@@ -98,16 +98,31 @@
             "bottombar";
     }
 
-    .app[data-keyboard="true"] .bottombar {
-        display: none;
+    .topbar {
+        grid-template-columns: minmax(0, 1fr) auto;
     }
 
     .sidebar {
         width: min(82vw, 280px);
     }
 
+    .topbar-actions,
+    #settings-btn {
+        display: none;
+    }
+
+    .bottombar {
+        display: grid;
+    }
+}
+
+/* ==================== 移动：底部操作条 + 单列 ==================== */
+@media (max-width: 767px) {
+    .app[data-keyboard="true"] .bottombar {
+        display: none;
+    }
+
     .topbar {
-        grid-template-columns: minmax(0, 1fr) auto;
         gap: var(--sp-2);
         padding: 0 var(--sp-2);
     }
@@ -125,17 +140,8 @@
         height: 26px;
     }
 
-    .topbar-actions,
-    #settings-btn {
-        display: none;
-    }
-
     .topbar-tools {
         gap: var(--sp-2);
-    }
-
-    .bottombar {
-        display: grid;
     }
 
     .bottom-action {
@@ -468,32 +474,6 @@
 
 /* 手机横屏宽度会超过 767px，按高度与触控指针强制回到移动壳，避免丢失底栏 */
 @media (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
-    .app {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
-        grid-template-areas:
-            "topbar"
-            "main"
-            "bottombar";
-    }
-
-    .topbar {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .sidebar {
-        width: min(82vw, 280px);
-    }
-
-    .topbar-actions,
-    #settings-btn {
-        display: none;
-    }
-
-    .bottombar {
-        display: grid;
-    }
-
     .main-scroll {
         --main-pad: var(--sp-3);
         padding-bottom: var(--sp-3);

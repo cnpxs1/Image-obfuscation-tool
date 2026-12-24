@@ -2,7 +2,7 @@
  *
  * 分层：reset → tokens → layout → components → responsive
  * 组件层禁止硬编码色值，所有颜色必须来自本文件。
- * 主题：<html data-theme="light|dark"> 显式指定；未指定时跟随系统。
+ * 主题：首屏脚本根据本地偏好或系统偏好写入 <html data-theme="light|dark">。
  */
 
 :root {
@@ -162,20 +162,6 @@
     --status-decrypted-bg: rgba(56, 142, 60, 0.18);
     --status-decrypted-fg: #81c784;
     --status-decrypted-border: rgba(129, 199, 132, 0.55);
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-        --status-original-bg: rgba(25, 118, 210, 0.18);
-        --status-original-fg: #64b5f6;
-        --status-original-border: rgba(100, 181, 246, 0.55);
-        --status-encrypted-bg: rgba(194, 24, 91, 0.18);
-        --status-encrypted-fg: #f06292;
-        --status-encrypted-border: rgba(240, 98, 146, 0.55);
-        --status-decrypted-bg: rgba(56, 142, 60, 0.18);
-        --status-decrypted-fg: #81c784;
-        --status-decrypted-border: rgba(129, 199, 132, 0.55);
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
