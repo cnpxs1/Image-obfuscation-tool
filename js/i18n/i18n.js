@@ -24,15 +24,17 @@
 
     const STORAGE_LANG_KEY = 'i18n.lang';
     const STORAGE_CUSTOM_KEY = 'i18n.custom';
-    const FALLBACK_LANG = 'zh-CN';
+    const DEFAULT_LANG = 'zh-CN';
+    /** 当前构建实际包含的默认回退语言：优先 zh-CN，否则取第一个可用内置语言 */
+    let fallbackLangId = DEFAULT_LANG;
 
     const I18n = {
         /** @type {Object} 当前语言的扁平字典 */
         dict: {},
-        /** @type {Object} zh-CN 兜底字典（缺失键时回退） */
+        /** @type {Object} 内置回退语言兜底字典（缺失键时回退） */
         fallbackDict: {},
         /** @type {string} 当前语言标识 */
-        langId: FALLBACK_LANG,
+        langId: DEFAULT_LANG,
         /** @type {string} 当前语言的 locale（用于日期时间格式化） */
         locale: 'zh-CN',
         /** @type {Array<{id: string, name: string, author: string, builtin: boolean}>} 语言列表 */
@@ -44,7 +46,7 @@
         _warnedKeys: new Set()
     };
 
-    /** 全局翻译函数（缺失键回退 zh-CN，再回退键名本身） */
+    /** 全局翻译函数（缺失键回退内置回退语言，再回退键名本身） */
     function t(key, params) {
         const lang = I18n;
         let text = lang.dict[key];
@@ -138,8 +140,12 @@
     /** 解析内置语言快照（同步，保证 t() 立即可用） */
     function seedBuiltinLangs() {
         I18n.languages = [];
+        I18n.fallbackDict = {};
         const snapshots = getBuiltinSnapshots();
-        for (const id of Object.keys(snapshots)) {
+        const ids = Object.keys(snapshots);
+        // 构建时可能只包含部分语言；仍优先用 zh-CN 兜底，缺失时退回第一个快照
+        fallbackLangId = ids.indexOf(DEFAULT_LANG) !== -1 ? DEFAULT_LANG : (ids[0] || DEFAULT_LANG);
+        for (const id of ids) {
             try {
                 const parsed = parseLanguageJson(snapshots[id]);
                 I18n.languages.push({
@@ -149,12 +155,12 @@
                     lang: parsed.meta.lang || parsed.meta.id || id,
                     builtin: true
                 });
-                if (id === FALLBACK_LANG) I18n.fallbackDict = parsed.dict;
+                if (id === fallbackLangId) I18n.fallbackDict = parsed.dict;
             } catch (e) {
                 console.warn('[i18n] 内置语言 ' + id + ' 解析失败: ' + e.message);
             }
         }
-        // 同步种子字典：当前语言尚未加载时先用 zh-CN，保证 t() 可用
+        // 同步种子字典：当前语言尚未加载时先用回退语言，保证 t() 可用
         if (Object.keys(I18n.dict).length === 0) I18n.dict = I18n.fallbackDict;
         sortLanguages();
     }
@@ -241,7 +247,7 @@
         return parsed.dict;
     }
 
-    /** 判断当前语言或 zh-CN 兜底字典是否包含指定键 */
+    /** 判断当前语言或内置回退字典是否包含指定键 */
     function hasTranslation(key) {
         return I18n.dict[key] !== undefined || I18n.fallbackDict[key] !== undefined;
     }
@@ -253,7 +259,7 @@
         // <html lang>
         const langAttr = I18n.locale || I18n.langId;
         if (document.documentElement) document.documentElement.lang = langAttr;
-        // 页面标题与描述（当前语言缺失时由 t() 回退 zh-CN）
+        // 页面标题与描述（当前语言缺失时由 t() 回退内置回退语言）
         if (hasTranslation('app.title')) document.title = t('app.title');
         const metaDesc = document.querySelector('meta[name="description"]');
         if (metaDesc && hasTranslation('app.metaDescription')) metaDesc.content = t('app.metaDescription');
@@ -316,14 +322,14 @@
             seedBuiltinLangs();
             restoreCustomLangs();
             let savedLang = readStorage(STORAGE_LANG_KEY);
-            if (!findLanguage(savedLang)) savedLang = FALLBACK_LANG;
+            if (!findLanguage(savedLang)) savedLang = fallbackLangId;
             try {
                 await setLanguage(savedLang, false);
             } catch (e) {
-                // 语言文件缺失/损坏时退回内置中文，避免初始化 Promise 拒绝导致界面停摆
-                console.warn('[i18n] 初始化语言失败，使用 zh-CN 兜底: ' + (e && e.message ? e.message : e));
-                I18n.langId = FALLBACK_LANG;
-                I18n.locale = FALLBACK_LANG;
+                // 语言文件缺失/损坏时退回当前构建的内置回退语言，避免初始化 Promise 拒绝导致界面停摆
+                console.warn('[i18n] 初始化语言失败，使用内置回退语言 ' + fallbackLangId + ': ' + (e && e.message ? e.message : e));
+                I18n.langId = fallbackLangId;
+                I18n.locale = fallbackLangId;
                 I18n.dict = I18n.fallbackDict;
                 applyLanguage();
             }
@@ -440,14 +446,14 @@
         }
     }
 
-    /** 删除自定义语言（当前语言被删除时回退到 zh-CN） */
+    /** 删除自定义语言（当前语言被删除时回退到内置回退语言） */
     async function removeLanguage(id) {
         I18n.customLangs = I18n.customLangs.filter(function (l) { return l.id !== id; });
         I18n.languages = I18n.languages.filter(function (l) { return !(l.id === id && !l.builtin); });
         sortLanguages();
         try { localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(I18n.customLangs)); } catch (e) { /* 忽略 */ }
         if (I18n.langId === id) {
-            await setLanguage(FALLBACK_LANG, true);
+            await setLanguage(fallbackLangId, true);
         } else {
             renderLanguageSelect();
         }
@@ -459,18 +465,21 @@
         return lang ? lang.name : I18n.langId;
     }
 
-    /** 获取参考语言文件（英文内容；优先读取 i18n/en-US.json，单文件/离线时用内置快照重建） */
+    /** 获取参考语言文件（英文内容优先；如果未构建英文则用当前内置回退语言） */
     async function getReferenceJson() {
         const singleFile = typeof window !== 'undefined' && window.__SINGLE_FILE__ === true;
+        const english = findLanguage('en-US');
+        const referenceId = english && english.builtin ? 'en-US' : fallbackLangId;
         if (!singleFile && typeof fetch === 'function') {
             try {
-                const res = await fetch('i18n/en-US.json', { cache: 'no-cache' });
+                const res = await fetch('i18n/' + referenceId + '.json', { cache: 'no-cache' });
                 if (res.ok) {
                     const data = JSON.parse(await res.text());
+                    const meta = data && data.meta && typeof data.meta === 'object' ? data.meta : {};
                     data.meta = {
                         id: 'my-lang',
                         name: 'My Language',
-                        lang: 'en-US',
+                        lang: meta.lang || referenceId,
                         author: 'your name'
                     };
                     return JSON.stringify(data, null, 4);
@@ -481,13 +490,15 @@
         }
 
         const snapshots = getBuiltinSnapshots();
-        const raw = snapshots['en-US'] || snapshots[FALLBACK_LANG];
+        const raw = snapshots[referenceId] || snapshots['en-US'] ||
+            snapshots[fallbackLangId] || Object.values(snapshots)[0];
         if (!raw) throw new Error('Reference language is not available');
         const data = JSON.parse(raw);
+        const meta = data && data.meta && typeof data.meta === 'object' ? data.meta : {};
         data.meta = {
             id: 'my-lang',
             name: 'My Language',
-            lang: 'en-US',
+            lang: meta.lang || referenceId,
             author: 'your name'
         };
         return JSON.stringify(data, null, 4);

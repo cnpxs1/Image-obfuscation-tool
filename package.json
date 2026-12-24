@@ -16,7 +16,7 @@
     "prebuild:single": "pnpm build:static",
     "build:single": "node scripts/build-single.mjs",
     "zip": "node scripts/zip-static.mjs",
-    "build": "vite build && node scripts/build-single.mjs && node scripts/zip-static.mjs",
+    "build": "node scripts/build.mjs",
     "preview": "vite preview --outDir dist/static --host 0.0.0.0"
   },
   "dependencies": {

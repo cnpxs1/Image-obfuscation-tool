@@ -47,8 +47,10 @@ const PRECACHE_URLS = [
     './img/icons/info.svg',
     './img/icons/favicon/PWA/pwa-192.png',
     './img/icons/favicon/PWA/pwa-512.png',
+    /* __I18N_PRECACHE_START__ */
     './i18n/zh-CN.json',
     './i18n/en-US.json',
+    /* __I18N_PRECACHE_END__ */
     './i18n/template.json',
     './js/i18n/builtin-langs.js',
     './js/i18n/i18n.js'

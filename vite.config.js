@@ -4,6 +4,11 @@ import { minify } from 'html-minifier-terser';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+    TEMPLATE_FILE,
+    buildBuiltinLangsSource,
+    resolveLanguageSelection,
+} from './scripts/i18n-build.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 // 本地构建输出到 dist/static；仓库根 dist/ 的其他内容由 CI 维护
@@ -37,9 +42,12 @@ function walkFiles(dir, ext, out = []) {
 /** 用 esbuild 压缩单个 JS/CSS 文件（保持全局经典脚本语义，剔除自有代码注释） */
 async function minifyFile(file, loader) {
     const code = fs.readFileSync(file, 'utf8');
-    const options = { loader, minify: true, legalComments: 'none' };
-    if (loader === 'js') options.target = 'es2020';
-    const result = await transform(code, options);
+    const result = await transform(code, {
+        loader,
+        minify: true,
+        legalComments: 'none',
+        target: loader === 'js' ? 'es2020' : undefined,
+    });
     fs.writeFileSync(file, result.code);
 }
 
@@ -56,6 +64,36 @@ const HTML_MINIFY_OPTIONS = {
     caseSensitive: true,
 };
 
+/** 按构建语言选择裁剪 i18n 目录、重建内联快照并同步 Service Worker 预缓存 */
+function applyI18nSelection(languageIds) {
+    const i18nDir = path.join(OUT_DIR, 'i18n');
+    const keepFiles = new Set([...languageIds.map(id => id + '.json'), TEMPLATE_FILE]);
+    for (const file of fs.readdirSync(i18nDir)) {
+        if (file.endsWith('.json') && !keepFiles.has(file)) {
+            fs.rmSync(path.join(i18nDir, file), { force: true });
+        }
+    }
+
+    const snapshotPath = path.join(OUT_DIR, 'js/i18n/builtin-langs.js');
+    fs.writeFileSync(snapshotPath, buildBuiltinLangsSource(languageIds, { root: ROOT }), 'utf8');
+
+    // sw.js 的预缓存清单必须和实际输出的语言文件一致，否则 cache.addAll 会失败
+    const swPath = path.join(OUT_DIR, 'sw.js');
+    let sw = fs.readFileSync(swPath, 'utf8');
+    const startMarker = '    /* __I18N_PRECACHE_START__ */';
+    const endMarker = '    /* __I18N_PRECACHE_END__ */';
+    const start = sw.indexOf(startMarker);
+    const end = sw.indexOf(endMarker);
+    if (start === -1 || end < start) {
+        throw new Error('[build] sw.js 缺少 i18n 预缓存清单标记');
+    }
+    const urls = languageIds.map(id => '    ' + JSON.stringify('./i18n/' + id + '.json') + ',').join('\n');
+    sw = sw.slice(0, start + startMarker.length) + '\n' + urls + '\n' + sw.slice(end);
+    fs.writeFileSync(swPath, sw, 'utf8');
+
+    console.log('[build] 内置语言：' + languageIds.join(', ') + '（保留 template.json 模板）');
+}
+
 /**
  * 多文件静态构建：
  * 经典脚本不使用 ES Module，Vite 的 HTML 资源处理会破坏 <script src> / <link>，
@@ -65,6 +103,7 @@ async function buildStaticSite() {
     if (!fs.existsSync(path.join(ROOT, 'assets/viewerjs/viewer.min.js'))) {
         throw new Error('[build] assets/ 未同步，请先运行 pnpm sync-assets');
     }
+    const languageIds = resolveLanguageSelection(process.env.BUILD_LANGS, ROOT);
 
     fs.rmSync(OUT_DIR, { recursive: true, force: true });
     fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -77,6 +116,8 @@ async function buildStaticSite() {
         }
         fs.cpSync(src, path.join(OUT_DIR, item), { recursive: true });
     }
+
+    applyI18nSelection(languageIds);
 
     for (const file of walkFiles(path.join(OUT_DIR, 'js'), '.js')) {
         await minifyFile(file, 'js');
@@ -93,79 +134,31 @@ async function buildStaticSite() {
     console.log(`[build] 多文件静态构建完成：${path.relative(ROOT, OUT_DIR)}`);
 }
 
-function staticBuildPlugin() {
-    return {
-        name: 'static-build',
-        apply: 'build',
-        async closeBundle() {
-            await buildStaticSite();
-        },
-    };
-}
-
 /** 开发模式下清理历史 Service Worker 与缓存，避免旧产物接管 dev 预览 */
 const DEV_SW_CLEANUP_SCRIPT = `<script>
 (function () {
     if (!('serviceWorker' in navigator)) return;
-    var RELOAD_KEY = '__vite_dev_sw_cleaned__';
-    Promise.all([
-        navigator.serviceWorker.getRegistrations().then(function (regs) {
-            return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
-        }),
-        window.caches ? caches.keys().then(function (keys) {
-            return Promise.all(keys.map(function (key) { return caches.delete(key); }));
-        }) : Promise.resolve()
-    ]).then(function () {
-        if (navigator.serviceWorker.controller && !sessionStorage.getItem(RELOAD_KEY)) {
+    const RELOAD_KEY = '__vite_dev_sw_cleaned__';
+    let pending = 2;
+    const finish = function () {
+        pending--;
+        if (pending === 0 && navigator.serviceWorker.controller && !sessionStorage.getItem(RELOAD_KEY)) {
             sessionStorage.setItem(RELOAD_KEY, '1');
             location.reload();
         }
-    });
+    };
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+    }).then(finish, finish);
+    if (window.caches) {
+        caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+        }).then(finish, finish);
+    } else {
+        finish();
+    }
 })();
 </script>`;
-
-/** 开发服务器下移除 Service Worker 注册，避免 SW 缓存干扰 Vite HMR */
-function disableSwInDevPlugin() {
-    return {
-        name: 'disable-sw-in-dev',
-        apply: 'serve',
-        transformIndexHtml(html) {
-            // dev 下给本地 CSS 加请求级版本号，彻底绕开浏览器对 <link> 的旧缓存
-            const stamp = Date.now().toString(36);
-            return html
-                .replace(/<script id="sw-register">[\s\S]*?<\/script>/, '')
-                .replace(/(<link\b[^>]*href=")((?:\.\/)?css\/[^"]+\.css)(")/g,
-                    (match, prefix, href, suffix) => `${prefix}${href}?v=${stamp}${suffix}`)
-                .replace('</body>', () => `${DEV_SW_CLEANUP_SCRIPT}\n</body>`);
-        },
-    };
-}
-
-/** dev 下按纯文本返回第三方 LICENSE，避免被 import-analysis 当成 JS */
-function serveLicenseAssetsPlugin() {
-    return {
-        name: 'serve-license-assets',
-        apply: 'serve',
-        configureServer(server) {
-            server.middlewares.use((req, res, next) => {
-                const pathname = (req.url || '').split('?')[0];
-                if (!/^\/assets\/(viewerjs|fflate)\/LICENSE$/.test(pathname)) {
-                    next();
-                    return;
-                }
-                const file = path.join(ROOT, pathname);
-                if (!fs.existsSync(file)) {
-                    next();
-                    return;
-                }
-                res.statusCode = 200;
-                res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-                res.setHeader('Cache-Control', 'no-store');
-                fs.createReadStream(file).pipe(res);
-            });
-        },
-    };
-}
 
 export default defineConfig({
     root: ROOT,
@@ -185,11 +178,54 @@ export default defineConfig({
     build: {
         // 本地构建输出到 dist/static
         outDir: 'dist/static',
-        // 不写出 Rollup 产物，多文件站点由 staticBuildPlugin 生成
+        // 不写出 Rollup 产物，多文件站点由 static-build 插件生成
         write: false,
         rollupOptions: {
             input: 'scripts/build-entry.js',
         },
     },
-    plugins: [staticBuildPlugin(), disableSwInDevPlugin(), serveLicenseAssetsPlugin()],
+    plugins: [
+        {
+            name: 'static-build',
+            apply: 'build',
+            async closeBundle() {
+                await buildStaticSite();
+            },
+        },
+        {
+            name: 'disable-sw-in-dev',
+            apply: 'serve',
+            transformIndexHtml(html) {
+                // dev 下给本地 CSS 加请求级版本号，彻底绕开浏览器对 <link> 的旧缓存
+                const stamp = Date.now().toString(36);
+                return html
+                    .replace(/<script id="sw-register">[\s\S]*?<\/script>/, '')
+                    .replace(/(<link\b[^>]*href=")((?:\.\/)?css\/[^"]+\.css)(")/g,
+                        (match, prefix, href, suffix) => `${prefix}${href}?v=${stamp}${suffix}`)
+                    .replace('</body>', () => `${DEV_SW_CLEANUP_SCRIPT}\n</body>`);
+            },
+        },
+        {
+            name: 'serve-license-assets',
+            apply: 'serve',
+            configureServer(server) {
+                server.middlewares.use((req, res, next) => {
+                    const pathname = (req.url || '').split('?')[0];
+                    if (!/^\/assets\/(viewerjs|fflate)\/LICENSE$/.test(pathname)) {
+                        next();
+                        return;
+                    }
+                    const file = path.join(ROOT, pathname);
+                    if (!fs.existsSync(file)) {
+                        next();
+                        return;
+                    }
+                    res.statusCode = 200;
+                    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+                    res.setHeader('Cache-Control', 'no-store');
+                    fs.createReadStream(file).pipe(res);
+                });
+            },
+        },
+    ],
 });
