@@ -26,7 +26,7 @@
         "outputTitle": "输出",
         "storageTitle": "存储",
         "storageUsed": "已用 {used} / {quota}",
-        "storageUnavailable": "存储信息不可用",
+        "storageUnavailable": "存储用量信息不可用",
         "primaryActions": "主要操作",
         "content": "图片列表",
         "import": "导入",

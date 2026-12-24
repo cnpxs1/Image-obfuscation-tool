@@ -653,6 +653,19 @@ body.is-checkbox-dragging {
     transition: width var(--dur-3) var(--ease);
 }
 
+/* 滚出视野后停靠在 content-head 下边框的进度条 */
+.content-head > .content-head-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -2px;
+    width: auto;
+    margin: 0;
+    /* 高于 :focus-within 卡片的 z-index: 5，避免卡片边缘压住伸出边框的进度条 */
+    z-index: 10;
+    pointer-events: none;
+}
+
 .loading {
     display: inline-block;
     width: 16px;

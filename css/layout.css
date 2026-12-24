@@ -670,6 +670,7 @@
 /* 内容工具栏：位于滚动区外的固定网格行，滚动时不参与滚动 */
 .content-head {
     grid-row: 1;
+    position: relative;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;

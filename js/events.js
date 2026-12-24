@@ -21,6 +21,7 @@ if (typeof I18n !== 'undefined' && I18n._ready) {
 document.addEventListener('DOMContentLoaded', function() {
     // 初始化高频 DOM 元素缓存（避免后续重复查询）
     batchStatusEl = document.getElementById('batchStatus');
+    initProgressDock();
 
     // content-head 已位于滚动区外，按主滚动区的实际滚动条宽度保持宽度与右侧对齐
     var mainAreaForHead = document.getElementById('mainArea');

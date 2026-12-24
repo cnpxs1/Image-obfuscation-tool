@@ -45,6 +45,49 @@
         showToast(message, isError ? 'error' : isSuccess ? 'success' : 'info', Math.max(duration, 1800));
     }
 
+    let progressDockFrame = 0;
+
+    /** 进度条滚出主滚动区后显示在 content-head 下边框，回滚后隐藏 */
+    function syncProgressDock() {
+        const dock = document.getElementById('contentHeadProgress');
+        if (!dock) return;
+        const cached = batchStatusEl && batchStatusEl._progressEls;
+        const bar = cached && cached.fill.parentElement;
+        const scroll = document.getElementById('mainScroll');
+        if (!bar || !bar.isConnected || !scroll) {
+            dock.hidden = true;
+            return;
+        }
+        const outOfView = bar.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().top;
+        dock.hidden = !outOfView;
+        if (outOfView) {
+            const dockFill = document.getElementById('contentHeadProgressFill');
+            if (dockFill) dockFill.style.width = cached.fill.style.width;
+        }
+    }
+
+    function scheduleProgressDockSync() {
+        if (progressDockFrame) return;
+        const dock = document.getElementById('contentHeadProgress');
+        const cached = batchStatusEl && batchStatusEl._progressEls;
+        if (dock && dock.hidden && !(cached && cached.fill.isConnected)) return;
+        progressDockFrame = requestAnimationFrame(function () {
+            progressDockFrame = 0;
+            syncProgressDock();
+        });
+    }
+
+    /** 初始化进度条停靠检测 */
+    function initProgressDock() {
+        const mainScroll = document.getElementById('mainScroll');
+        if (!mainScroll) return;
+        mainScroll.addEventListener('scroll', scheduleProgressDockSync, { passive: true });
+        window.addEventListener('resize', scheduleProgressDockSync);
+        if (batchStatusEl) {
+            new MutationObserver(scheduleProgressDockSync).observe(batchStatusEl, { childList: true });
+        }
+    }
+
     /** 首次创建进度 DOM 或复用已创建的节点，仅更新文本和宽度 */
     function updateProgressStatus(statusEl, current, total, actionKey, delay = 0) {
         const pct = Math.round(current / total * 100);
@@ -67,6 +110,7 @@
             statusEl.appendChild(bar);
             statusEl._progressEls = { text, fill };
         }
+        scheduleProgressDockSync();
         if (delay > 0) {
             return new Promise(resolve => setTimeout(resolve, delay));
         }
