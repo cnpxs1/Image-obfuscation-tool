@@ -9,8 +9,12 @@
 /** @type {Array<Object>} 日志数据存储 */
 let logs = [];
 
-/** 按当前界面语言格式化日志时间（HH:mm:ss.SSS）；自定义语言 locale 非法时回退 zh-CN */
+/**
+ * 按当前界面语言格式化日志时间（HH:mm:ss.SSS）；自定义语言 locale 非法时回退 zh-CN
+ * @param {Date} timestamp
+ */
 function formatLogTimestamp(timestamp) {
+    /** @type {(n: number, len?: number) => string} */
     const pad = (n, len) => String(n).padStart(len || 2, '0');
     try {
         return pad(timestamp.getHours()) + ':' + pad(timestamp.getMinutes()) + ':' + pad(timestamp.getSeconds()) + '.' + pad(timestamp.getMilliseconds(), 3);
@@ -26,6 +30,12 @@ function formatLogTimestamp(timestamp) {
 const LogManager = {
     _counts: { error: 0, warn: 0, info: 0, log: 0 },
 
+    /**
+     * @param {unknown} fileName
+     * @param {unknown} reason
+     * @param {string} level
+     * @param {Record<string, any>} [metadata]
+     */
     add(fileName, reason, level, metadata = {}) {
         const timestamp = new Date();
         const logEntry = {
@@ -63,6 +73,9 @@ const LogManager = {
         });
     },
 
+    /**
+     * @param {any} logId
+     */
     remove(logId) {
         const index = logs.findIndex(log => log.id === logId);
         if (index !== -1) {
@@ -80,6 +93,9 @@ const LogManager = {
         logs = [];
     },
 
+    /**
+     * @param {Set<string>} levels
+     */
     getByLevels(levels) {
         if (!levels || levels.size === 0) return logs;
         return logs.filter(l => levels.has(l.level));
@@ -98,7 +114,10 @@ const LogManager = {
     }
 };
 
-/** 检查给定级别是否满足当前日志输出阈值 */
+/**
+ * 检查给定级别是否满足当前日志输出阈值
+ * @param {string} level
+ */
 function shouldOutputLog(level) {
     if (logLevel === 'off') return false;
     return LOG_LEVEL_HIERARCHY.indexOf(level) <= LOG_LEVEL_HIERARCHY.indexOf(logLevel);
@@ -146,6 +165,9 @@ let logShowTimestamp = true;
 let logAutoscroll = true;
 let lastLogTrigger = null;
 
+/**
+ * @param {string} id
+ */
 function logEl(id) {
     return document.getElementById(id);
 }
@@ -158,7 +180,11 @@ function logListEl() {
     return logEl('logPanelList');
 }
 
-/** 读取布尔偏好；缺省使用 defaultValue */
+/**
+ * 读取布尔偏好；缺省使用 defaultValue
+ * @param {string} key
+ * @param {boolean} defaultValue
+ */
 function readLogPref(key, defaultValue) {
     try {
         const saved = localStorage.getItem(key);
@@ -168,6 +194,10 @@ function readLogPref(key, defaultValue) {
     return defaultValue;
 }
 
+/**
+ * @param {string} key
+ * @param {boolean} value
+ */
 function writeLogPref(key, value) {
     try { localStorage.setItem(key, value ? '1' : '0'); } catch (e) { /* 忽略 */ }
 }
@@ -198,7 +228,10 @@ function getFilteredLogs() {
     return list;
 }
 
-/** 创建单个日志条目 DOM 元素 */
+/**
+ * 创建单个日志条目 DOM 元素
+ * @param {{ level: any; id: string; formattedTime: string; fileName: string; reason: string; }} l
+ */
 function createLogItem(l) {
     const item = document.createElement('div');
     item.className = `log-panel-item level-${l.level}`;
@@ -221,12 +254,18 @@ function createLogItem(l) {
     return item;
 }
 
-/** 列表是否贴近底部（自动滚动的跟随条件） */
+/**
+ * 列表是否贴近底部（自动滚动的跟随条件）
+ * @param {HTMLElement} list
+ */
 function isLogListNearBottom(list) {
     if (!list) return true;
     return list.scrollHeight - list.scrollTop - list.clientHeight < 40;
 }
 
+/**
+ * @param {number} shown
+ */
 function updateLogStatusText(shown) {
     const statusEl = logEl('logStatusText');
     if (!statusEl) return;
@@ -242,7 +281,11 @@ function updateLogStatusText(shown) {
     statusEl.textContent = t('log.status', { total: logs.length, shown: shown });
 }
 
-/** 渲染底部统计筛选按钮 */
+/**
+ * 渲染底部统计筛选按钮
+ * @param {HTMLElement} statsEl
+ * @param {Set<string>} levels
+ */
 function renderStats(statsEl, levels) {
     const counts = LogManager.getCounts();
     statsEl.innerHTML = LEVEL_ORDER.map(lv => {
@@ -360,16 +403,16 @@ function openLogPanel() {
         window.LogWindow.onOpen();
     }
     if (keepListBottom && mainScroll) mainScroll.scrollTop = mainScroll.scrollHeight;
-    var mobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+    let mobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
     // 移动端不把焦点放到搜索框，避免抽屉一打开就弹出软键盘；最小化时搜索框不可见
-    var focusTarget = (mobile || panel.classList.contains('is-minimized'))
+    let focusTarget = (mobile || panel.classList.contains('is-minimized'))
         ? logEl('logPanelClose')
         : (logEl('logSearch') || panel);
-    var trigger = lastLogTrigger;
-    var sidebar = document.getElementById('sidebar');
-    var applyFocus = function () {
+    let trigger = lastLogTrigger;
+    let sidebar = document.getElementById('sidebar');
+    let applyFocus = function () {
         if (!panel || !panel.classList.contains('is-open')) return;
-        var active = document.activeElement;
+        let active = document.activeElement;
         if (active && active !== document.body && panel.contains(active)) return;
         // 用户若在动画期间点了别的控件，不要抢焦点
         if (active && active !== document.body && active !== trigger &&
@@ -388,8 +431,8 @@ function closeLogPanel() {
     panel.classList.remove('is-open');
     // 先恢复悬浮按钮显示，关闭后焦点才能回到日志按钮
     updateLogFab();
-    var restore = (lastLogTrigger && document.contains(lastLogTrigger)) ? lastLogTrigger : logEl('logFab');
-    var sidebar = document.getElementById('sidebar');
+    let restore = (lastLogTrigger && document.contains(lastLogTrigger)) ? lastLogTrigger : logEl('logFab');
+    let sidebar = document.getElementById('sidebar');
     if (restore && sidebar && sidebar.contains(restore) && sidebar.getAttribute('aria-hidden') === 'true') {
         restore = document.getElementById('menu-btn') || logEl('logFab');
     }
@@ -398,7 +441,7 @@ function closeLogPanel() {
         try { restore.focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
     }
     if (panel.contains(document.activeElement)) {
-        document.activeElement.blur();
+        (/** @type {HTMLElement} */ (document.activeElement)).blur();
     }
     panel.setAttribute('aria-hidden', 'true');
     if (window.LogWindow && typeof window.LogWindow.onClose === 'function') {
@@ -416,7 +459,7 @@ function toggleLogPanel() {
 function clearAllLogs() {
     LogManager.clear();
     logSearchText = '';
-    const search = logEl('logSearch');
+    const search = /** @type {HTMLInputElement | null} */ (logEl('logSearch'));
     if (search) search.value = '';
     updateLogFab();
     if (logPanelVisible) renderLogPanel(currentFilter);
@@ -424,6 +467,9 @@ function clearAllLogs() {
 
 // ==================== 搜索 / 开关 / 复制 ====================
 
+/**
+ * @param {string} text
+ */
 function setLogSearch(text) {
     logSearchText = String(text || '');
     if (logPanelVisible) renderLogPanel(currentFilter);
@@ -470,7 +516,7 @@ function copyFilteredLogs() {
 function initLogUI() {
     initLogPreferences();
 
-    const search = logEl('logSearch');
+    const search = /** @type {HTMLInputElement | null} */ (logEl('logSearch'));
     if (search) {
         search.addEventListener('input', function () { setLogSearch(search.value); });
     }

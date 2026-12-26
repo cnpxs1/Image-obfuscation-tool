@@ -10,15 +10,15 @@
     <!-- 首屏主题：在样式加载前写入 data-theme，避免亮暗闪烁；单文件构建会自然内联 -->
     <script>
         (function () {
-            var saved = '';
+            let saved = '';
             try {
-                var stored = localStorage.getItem('ui-theme') || '';
+                const stored = localStorage.getItem('ui-theme') || '';
                 saved = (stored === 'light' || stored === 'dark') ? stored : '';
             } catch (e) { /* localStorage 不可用时跟随系统 */ }
-            var dark = saved === 'dark' || (!saved && window.matchMedia &&
+            const dark = saved === 'dark' || (!saved && window.matchMedia &&
                 window.matchMedia('(prefers-color-scheme: dark)').matches);
             document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-            var meta = document.querySelector('meta[name="theme-color"]');
+            const meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', dark ? '#0E1116' : '#F6F8FB');
         })();
     </script>

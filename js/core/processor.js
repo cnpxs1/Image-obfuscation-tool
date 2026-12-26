@@ -3,6 +3,11 @@
 // Worker 池 + 图片处理核心
 // =============================================
 
+/**
+ * 发送给像素 Worker 的任务对象
+ * @typedef {{srcBuffer: ArrayBuffer, curve: Uint32Array, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
+ */
+
     // ---- Worker 池并发处理 ----
 
     // Worker 常驻曲线的整池内存预算：4K 曲线 33 MB × 7 个 Worker 会到 231 MB，
@@ -65,10 +70,13 @@
      * 用于 Worker 池 + I/O 预取的并发调度
      */
     class Semaphore {
+        /**
+         * @param {number} max
+         */
         constructor(max) { this.max = max; this.count = 0; this.queue = []; }
         acquire() {
             if (this.count < this.max) { this.count++; return Promise.resolve(); }
-            return new Promise(function(resolve) { this.queue.push(resolve); }.bind(this));
+            return new Promise(function(/** @type {any} */ resolve) { this.queue.push(resolve); }.bind(this));
         }
         release() {
             this.count--;
@@ -86,6 +94,9 @@
      * 大小 = navigator.hardwareConcurrency - 1（最小 1），全局单例
      */
     class WorkerPool {
+        /**
+         * @param {number} size
+         */
         constructor(size) {
             this.size = size;
             this._blobUrl = null;  // 所有 Worker 共享的 Blob URL
@@ -95,7 +106,10 @@
             this._init();
         }
 
-        /** 取出可复用的输出缓冲（尺寸不符或无备用时返回 null） */
+        /**
+         * 取出可复用的输出缓冲（尺寸不符或无备用时返回 null）
+         * @param {number} bytes
+         */
         _takeSpare(bytes) {
             const spare = this._spare;
             if (spare && spare.bytes === bytes) {
@@ -108,6 +122,7 @@
         /**
          * 归还输出缓冲供下一轮复用（调用方必须保证不再读写该 buffer）。
          * 只保留一块且限制上限，避免大图占住过多内存。
+         * @param {ArrayBuffer} buffer
          */
         recycle(buffer) {
             if (!buffer || buffer.byteLength > MAX_SPARE_BYTES) return;
@@ -136,7 +151,7 @@
 
         /**
          * 提交像素映射任务到空闲 Worker，无空闲时排队
-         * @param {{srcBuffer: ArrayBuffer, curve: Uint32Array, offset: number, key: string, encrypt: boolean, totalPixels: number}} task - 曲线、偏移与方向由主线程传入
+         * @param {PixelTask} task - 曲线、偏移与方向由主线程传入
          * @returns {Promise<ArrayBuffer>} dstBuffer
          */
         process(task) {
@@ -154,13 +169,20 @@
             });
         }
 
+        /**
+         * @param {{ busy: boolean, worker: Worker, curveKey: string | null }} entry
+         * @param {PixelTask} task
+         * @param {(value: ArrayBuffer | PromiseLike<ArrayBuffer>) => void} resolve
+         * @param {(reason?: any) => void} reject
+         */
         _dispatch(entry, task, resolve, reject) {
             const self = this;
             entry.busy = true;
 
-            entry.worker.onmessage = function(e) {
+            entry.worker.onmessage = function(/** @type {MessageEvent} */ e) {
                 entry.busy = false;
-                resolve(e.data.dstBuffer);
+                const message = /** @type {{ dstBuffer: ArrayBuffer }} */ (e.data);
+                resolve(message.dstBuffer);
                 self._processQueue();
             };
 
@@ -288,7 +310,10 @@
     // 图片处理核心函数
     // =============================================
 
-    /** 共享还原逻辑：从 original 备份恢复，processSingleImage 和 processOneImageConcurrent 共用 */
+    /**
+     * 共享还原逻辑：从 original 备份恢复，processSingleImage 和 processOneImageConcurrent 共用
+     * @param {AppImageData} imageData
+     */
     async function restoreImageData(imageData) {
         const originalBlob = await storage.get(`original_${imageData.id}`);
         if (!originalBlob) throw new Error(t('error.originalMissing'));
@@ -304,7 +329,7 @@
     /**
      * 处理完成后的统一收尾：写入当前 Blob → 更新元数据 → 刷新缩略图与信息展示
      * 串行降级路径与 Worker 并发路径共用，避免两处元数据记账逻辑漂移
-     * @param {Object} imageData - 图片数据对象
+     * @param {AppImageData} imageData - 图片数据对象
      * @param {HTMLCanvasElement} canvas - 已写入处理后像素的画布，用于生成缩略图（避免二次解码）
      * @param {Blob} newBlob - 已编码的 PNG
      * @param {string} operation - 'encrypt' | 'decrypt'
@@ -326,7 +351,7 @@
     /**
      * 解码当前图片并准备可复用的画布与像素数据，供串行路径和 Worker 路径共用。
      * 调用方负责在 finally 中关闭 bitmap 并归还 canvas。
-     * @param {Object} imageData - 图片数据对象
+     * @param {AppImageData} imageData - 图片数据对象
      * @returns {Promise<{bitmap: ImageBitmap, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, imgData: ImageData}>}
      */
     async function prepareImageForPixelOperation(imageData) {
@@ -352,6 +377,8 @@
 
     /**
      * 处理单张图片（串行版本，Worker 不可用时降级使用）
+     * @param {AppImageData} imageData
+     * @param {string} operation
      */
     async function processSingleImage(imageData, operation) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
@@ -384,7 +411,7 @@
      * 阶段 1（主线程）：storage.get → createImageBitmap → getImageData → 提取 srcBuffer
      * 阶段 2（Worker）：按曲线序置换 dst[curve[i]] = src[curve[i ± offset]]
      * 阶段 3（主线程）：new ImageData → putImageData → encode PNG → storage.set → updateThumbnail
-     * @param {Object} imageData - 图片数据对象
+     * @param {AppImageData} imageData - 图片数据对象
      * @param {string} operation - 操作类型：'encrypt'|'decrypt'|'restore'
      * @param {WorkerPool} pool - Worker 池实例
      */
@@ -497,7 +524,7 @@
         let completed = 0;
 
         // 串行降级与 Worker 并发共用失败日志、卡片遮罩和进度记录
-        const runTask = async function(imageData) {
+        const runTask = async function(/** @type {AppImageData} */ imageData) {
             const item = getImageItemEl(imageData.id);
             const overlay = item ? showProcessingOverlay(item) : null;
             let acquired = false;

@@ -12,7 +12,7 @@ const OUT_DIR = path.join(ROOT, 'dist');
 
 // zip 兼容性最好，7z 体积更小，两份都产出供分发时选择；
 // 文件名带项目名，避免下载后一堆 index.zip 分不清
-const PKG_NAME = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).name;
+const PKG_NAME = JSON.parse(String(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))).name;
 const ARCHIVE_BASE = `${PKG_NAME}-static`;
 const ARCHIVES = [
     { format: 'zip', file: `${ARCHIVE_BASE}.zip` },

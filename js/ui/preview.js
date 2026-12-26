@@ -1,11 +1,19 @@
 // 图片混淆工具 — 图片预览（Viewer.js 集成 + 基础查看器降级）
+/* global activeBasicViewerClose:writable -- 跨文件共享，声明在 app.js */
 
-// 跨文件共享变量（app.js 中 var 声明，此处 var 可重复声明）
-var activeBasicViewerClose;
+/**
+ * Viewer.js view 事件中本模块用到的 detail 字段
+ * @typedef {{ index: number, originalImage?: HTMLImageElement }} ViewerEventDetail
+ */
+
+/**
+ * 基础查看器接收的最小图片信息
+ * @typedef {{ id: string, blobUrl?: string, originalName: string, url?: string }} BasicViewerImage
+ */
 
 /** 获取图片加载失败时的占位图资源（单文件构建会内联为 Data URI） */
 function getImageBrokenSrc() {
-    const asset = document.getElementById('image-broken-asset');
+    const asset = /** @type {HTMLImageElement | null} */ (document.getElementById('image-broken-asset'));
     return (asset && asset.src) || 'img/icons/image-broken.svg';
 }
 
@@ -19,7 +27,11 @@ function getPreviewHost() {
     return isMobileViewerLayout() ? (document.getElementById('mainArea') || document.body) : document.body;
 }
 
-/** 替换预览图 Blob URL，并返回旧 URL 供释放 */
+/**
+ * 替换预览图 Blob URL，并返回旧 URL 供释放
+ * @param {HTMLImageElement} img
+ * @param {Blob} blob
+ */
 function replacePreviewImageSource(img, blob) {
     const oldUrl = img.dataset.blobUrl || (img.src.startsWith('blob:') ? img.src : '');
     const newUrl = URL.createObjectURL(blob);
@@ -67,7 +79,7 @@ async function refreshActivePreviewAfterChange() {
     }
 
     if (activePreviewImageId !== previewId) return;
-    const basicImage = document.querySelector('.main-area > .basic-viewer img');
+    const basicImage = /** @type {HTMLImageElement | null} */ (document.querySelector('.main-area > .basic-viewer img'));
     if (!basicImage) return;
     const oldUrl = replacePreviewImageSource(basicImage, blob);
     if (oldUrl) URL.revokeObjectURL(oldUrl);
@@ -95,7 +107,7 @@ function hideActivePreviewLoading() {
 
 /** 同步 ViewerJS 加载环中心与工具栏图标缩放 */
 function syncViewerLoadingCenter() {
-    const root = document.querySelector('.main-area > .viewer-container.viewer-content-area');
+    const root = /** @type {HTMLElement | null} */ (document.querySelector('.main-area > .viewer-container.viewer-content-area'));
     const toolbar = root?.querySelector('.viewer-toolbar');
     if (!toolbar) return;
     const bottomInset = Math.max(0, root.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().top);
@@ -107,6 +119,9 @@ function syncViewerLoadingCenter() {
 
     // getViewerLoadPromise 已在 js/lib/cdn.js 中定义，此处直接使用
     // 基础图片查看器 - 当所有Viewer.js 资源都失效时的兜底方案
+    /**
+     * @param {BasicViewerImage} imageData
+     */
     function showBasicViewer(imageData) {
         logLog(t('log.msg.basicViewerStarted'));
 
@@ -174,31 +189,31 @@ function syncViewerLoadingCenter() {
 
         // ========== 关闭逻辑（统一定义在前） ==========
 
-        const handleCloseClick = (e) => {
+        const handleCloseClick = (/** @type {MouseEvent} */ e) => {
             e.stopPropagation();
             e.preventDefault();
             closeBasicViewer();
         };
 
-        const handleCloseKey = (e) => {
+        const handleCloseKey = (/** @type {KeyboardEvent} */ e) => {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 closeBasicViewer();
             }
         };
 
-        const handleEscapeKey = (e) => {
+        const handleEscapeKey = (/** @type {KeyboardEvent} */ e) => {
             if (e.key === 'Escape') {
                 closeBasicViewer();
             }
         };
 
-        const handleImageStopPropagation = (e) => e.stopPropagation();
+        const handleImageStopPropagation = (/** @type {Event} */ e) => e.stopPropagation();
 
         function closeBasicViewer() {
             // 防止重复关闭
-            if (closeBasicViewer._called) return;
-            closeBasicViewer._called = true;
+            if (/** @type {any} */ (closeBasicViewer)._called) return;
+            /** @type {any} */ (closeBasicViewer)._called = true;
             if (previewId && activePreviewImageId === previewId) activePreviewImageId = null;
 
             // 移除按钮事件
@@ -291,7 +306,11 @@ function syncViewerLoadingCenter() {
 
     // ==================== Viewer.js 集成 ====================
 
-    /** 为单张图片打开基础查看器（无需构建全部图片元素） */
+    /**
+     * 为单张图片打开基础查看器（无需构建全部图片元素）
+     * @param {AppImageData} imageData
+     * @param {number} token
+     */
     async function openBasicViewer(imageData, token) {
         if (isPreviewStale(token)) return;
         logLog(t('log.msg.enableBasicViewer'));
@@ -310,6 +329,9 @@ function syncViewerLoadingCenter() {
         }
     }
 
+    /**
+     * @param {string} imageId
+     */
     async function showPreview(imageId) {
         const imageData = images.find(item => item.id === imageId);
         if (!imageData) {
@@ -402,7 +424,7 @@ function syncViewerLoadingCenter() {
         }
         // 复用 destroyViewer 清理所有残留容器
         document.querySelectorAll('.image-gallery-container').forEach(container => {
-            destroyViewer(container, true);
+            destroyViewer(/** @type {GalleryContainer} */ (container), true);
         });
     }
 
@@ -415,7 +437,7 @@ function syncViewerLoadingCenter() {
      * @returns {Promise<GalleryContainer>} 容器元素
      */
     async function buildGallery() {
-        const container = document.createElement('div');
+        const container = /** @type {GalleryContainer} */ (document.createElement('div'));
         container.className = 'image-gallery-container';
         container.style.cssText = `
             display: none;
@@ -533,7 +555,7 @@ function syncViewerLoadingCenter() {
 
     /**
      * 按照最佳实践初始化 Viewer.js
-     * @param {Object} imageData - 图片数据
+     * @param {AppImageData} imageData - 图片数据
      * @param {HTMLElement & {_loadPromises?: Promise<any>}} container - 容器元素
      * @param {string} targetImageId - 目标图片 ID
      * @param {number} token - 并发控制令牌
@@ -560,10 +582,12 @@ function syncViewerLoadingCenter() {
             // @ts-ignore - Viewer.js 是动态加载的，忽略类型检查
             const ViewerConstructor = window.Viewer;
             const contentLayout = isMobileViewerLayout();
-            const syncActivePreviewImage = (detail) => {
+            const syncActivePreviewImage = (/** @type {ViewerEventDetail} */ detail) => {
                 if (!contentLayout) return;
+                const viewerImages = viewerInstance && viewerInstance.images;
+                const viewedImage = viewerImages && viewerImages[detail.index];
                 const currentId = detail.originalImage?.dataset?.imageId ||
-                    viewerInstance?.images?.[detail.index]?.dataset?.imageId;
+                    viewedImage?.dataset?.imageId;
                 if (currentId) activePreviewImageId = currentId;
                 syncViewerLoadingCenter();
             };
@@ -623,11 +647,17 @@ function syncViewerLoadingCenter() {
                     }
                 },
 
+                /**
+                 * @param {CustomEvent<ViewerEventDetail>} event
+                 */
                 view(event) {
                     // view 在切图开始时同步触发；detail.image 是克隆节点，原始图从 originalImage 取
                     syncActivePreviewImage(event.detail);
                 },
 
+                /**
+                 * @param {CustomEvent} event
+                 */
                 viewed(event) {
                     const { detail } = event;
                     const currentImage = detail.image;
@@ -677,7 +707,8 @@ function syncViewerLoadingCenter() {
                 // 详细调试信息
                 logError(t('log.category.viewer'), t('log.msg.targetImageNotFound', { id: targetImageId }));
                 logLog(t('log.msg.containerImagesHeader'));
-                Array.from(container.children).forEach((img, idx) => {
+                Array.from(container.children).forEach((child, idx) => {
+                    const img = /** @type {HTMLImageElement} */ (child);
                     const imageId = img.dataset?.imageId || t('log.msg.noId');
                     logLog(`[${idx}] ID: ${imageId}, Alt: ${img.alt}`);
                 });
@@ -715,7 +746,7 @@ function syncViewerLoadingCenter() {
     /**
      * 处理 Viewer.js 初始化失败的情况
      * @param {HTMLElement} container - 容器元素
-     * @param {Object} imageData - 图片数据
+     * @param {AppImageData} imageData - 图片数据
      * @param {number} token - 并发控制令牌
      */
     async function fallbackViewer(container, imageData, token) {

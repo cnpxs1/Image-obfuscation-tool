@@ -147,10 +147,12 @@
             const cellW = Math.abs(dx1 + dy1);
             const cellH = Math.abs(dx2 + dy2);
             // (v>0)-(v<0) 等价于 Math.sign 但无函数调用开销
-            const sX1 = (dx1 > 0) - (dx1 < 0);
-            const sY1 = (dy1 > 0) - (dy1 < 0);
-            const sX2 = (dx2 > 0) - (dx2 < 0);
-            const sY2 = (dy2 > 0) - (dy2 < 0);
+            // JS 会将比较结果的布尔值隐式转成 0/1；tsc 不接受布尔算术，
+            // 这里只做纯类型断言，运行时保留原表达式不变，避免影响热循环速度
+            const sX1 = /** @type {any} */ (dx1 > 0) - /** @type {any} */ (dx1 < 0);
+            const sY1 = /** @type {any} */ (dy1 > 0) - /** @type {any} */ (dy1 < 0);
+            const sX2 = /** @type {any} */ (dx2 > 0) - /** @type {any} */ (dx2 < 0);
+            const sY2 = /** @type {any} */ (dy2 > 0) - /** @type {any} */ (dy2 < 0);
 
             if (cellH === 1) {
                 const step = sX1 + sY1 * w;

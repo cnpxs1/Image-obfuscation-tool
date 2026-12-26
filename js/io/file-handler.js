@@ -1,11 +1,12 @@
 // 图片混淆工具 — 文件导入处理（拖放/选择/ZIP）
+/* global isProcessing:writable -- 跨文件共享，声明在 app.js */
 // =============================================
 // 文件处理
 // =============================================
 
-// 跨文件共享变量（app.js 中 var 声明，此处 var 可重复声明）
-var isProcessing;
-
+    /**
+     * @param {Uint8Array<ArrayBufferLike>} data
+     */
     function isValidImageBytes(data) {
         if (!data || data.length < 4) return false;
         const b = data; // 别名，便于书写
@@ -40,7 +41,10 @@ var isProcessing;
     // 图片管理函数
     // =============================================
 
-    /** 存储错误统一处理，消除重复的 quota / 通用错误弹窗 */
+    /**
+     * 存储错误统一处理，消除重复的 quota / 通用错误弹窗
+     * @param {{ type: string; message: any; }} storageErr
+     */
     function handleStorageError(storageErr) {
         if (storageErr.type === 'quota') {
             alert(t('alert.storageFull'));
@@ -76,7 +80,7 @@ var isProcessing;
                 /** @type {ArrayBuffer} */
                 const buffer = await new Promise((resolve, reject) => {
                     const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
+                    reader.onload = () => resolve(/** @type {ArrayBuffer} */ (reader.result));
                     reader.onerror = () => reject(reader.error);
                     reader.readAsArrayBuffer(file);
                 });
@@ -144,7 +148,7 @@ var isProcessing;
     /**
      * 【Phase 2】批量提交图片数据到应用：一次性创建所有 DOM 容器
      * 使用 DocumentFragment 减少浏览器重排/重绘次数
-     * @param {Object[]} imageDataArray - prepareImageData 返回的 imageData 数组
+     * @param {AppImageData[]} imageDataArray - prepareImageData 返回的 imageData 数组
      */
     function commitImageBatch(imageDataArray) {
         if (!imageDataArray || imageDataArray.length === 0) return;
@@ -193,11 +197,11 @@ var isProcessing;
     const mainArea = document.getElementById('mainArea');
     let dragDepth = 0;
 
-    const isFileDrag = (e) => {
+    const isFileDrag = (/** @type {DragEvent} */ e) => {
         return !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
     };
 
-    const setDragging = (on) => {
+    const setDragging = (/** @type {boolean} */ on) => {
         dragDepth = 0;
         if (mainArea) mainArea.classList.toggle('is-drag-over', on);
     };

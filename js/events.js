@@ -7,7 +7,8 @@
 function refreshZipToggleText() {
     const textEl = document.querySelector('.zip-download-text');
     if (!textEl) return;
-    const checked = document.getElementById('zip-download-toggle')?.checked;
+    const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
+    const checked = zipToggle?.checked;
     textEl.textContent = checked ? t('common.zipDownloadOn') : t('common.zipDownloadOff');
 }
 // 脚本加载即刷新一次；语言切换时刷新；初始化完成后兜底刷新（防止首个 i18n:changed 在监听器注册前发出）
@@ -24,10 +25,10 @@ document.addEventListener('DOMContentLoaded', function() {
     initProgressDock();
 
     // content-head 已位于滚动区外，按主滚动区的实际滚动条宽度保持宽度与右侧对齐
-    var mainAreaForHead = document.getElementById('mainArea');
-    var mainScrollForHead = document.getElementById('mainScroll');
+    let mainAreaForHead = document.getElementById('mainArea');
+    let mainScrollForHead = document.getElementById('mainScroll');
     if (mainAreaForHead && mainScrollForHead) {
-        var syncMainScrollbarWidth = function() {
+        let syncMainScrollbarWidth = function() {
             mainAreaForHead.style.setProperty('--main-scrollbar-w',
                 Math.max(0, mainScrollForHead.offsetWidth - mainScrollForHead.clientWidth) + 'px');
         };
@@ -61,7 +62,8 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('logStats').addEventListener('click', function(e) {
         // 最小化时统计项只展示，不响应点击
         if (document.getElementById('logPanel').classList.contains('is-minimized')) return;
-        const btn = e.target.closest('.log-stat-btn');
+        const target = /** @type {Element} */ (e.target);
+        const btn = /** @type {HTMLElement | null} */ (target.closest('.log-stat-btn'));
         if (!btn) return;
         const lv = btn.dataset.level;
         const newFilter = new Set(currentFilter);
@@ -80,10 +82,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // ---- 文件选择事件 ----
     document.getElementById('add-images').addEventListener('change', (e) => {
-        const files = Array.from(e.target.files);
+        const input = /** @type {HTMLInputElement} */ (e.target);
+        const files = Array.from(input.files);
         if (files.length > 0) {
             void handleFiles(files);
-            e.target.value = ''; // 清除选择，以便可以再次选择相同文件
+            input.value = ''; // 清除选择，以便可以再次选择相同文件
         }
     });
 
@@ -95,8 +98,8 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('restore-btn').addEventListener('click', () => processBatch('restore'));
 
     document.getElementById('save-format-btn').addEventListener('click', () => {
-        const format = document.getElementById('save-format-select').value;
-        void saveImages(format);
+        const formatSelect = /** @type {HTMLSelectElement} */ (document.getElementById('save-format-select'));
+        void saveImages(formatSelect.value);
     });
 
     // ---- 本地存储开关初始化 ----
@@ -126,11 +129,12 @@ document.addEventListener('DOMContentLoaded', function() {
     const imageList = document.getElementById('imageList');
     if (imageList) {
         imageList.addEventListener('click', function(event) {
-            const actionButton = event.target.closest('.action-btn');
+            const target = /** @type {Element} */ (event.target);
+            const actionButton = target.closest('.action-btn');
             if (actionButton) {
                 event.stopPropagation();
                 const operation = actionButton.getAttribute('data-operation');
-                const imageItem = actionButton.closest('.image-item');
+                const imageItem = /** @type {HTMLElement | null} */ (actionButton.closest('.image-item'));
 
                 if (imageItem && operation) {
                     const imageId = imageItem.dataset.id;
@@ -145,11 +149,11 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // 点击 image-item 空白区域时切换勾选状态
-            const imageItem = event.target.closest('.image-item');
+            const imageItem = /** @type {HTMLElement | null} */ (target.closest('.image-item'));
             if (imageItem &&
-                !event.target.closest('.select-checkbox') &&
-                !event.target.closest('.thumbnail-container')) {
-                const checkbox = imageItem.querySelector('.select-checkbox');
+                !target.closest('.select-checkbox') &&
+                !target.closest('.thumbnail-container')) {
+                const checkbox = /** @type {HTMLElement | null} */ (imageItem.querySelector('.select-checkbox'));
                 if (checkbox) {
                     checkbox.click();
                 }
@@ -175,7 +179,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const closeSettingsPanel = () => {
             // 先移走面板内焦点，避免 aria-hidden 作用于仍聚焦的关闭按钮
             if (settingsContainer.contains(document.activeElement)) {
-                document.activeElement.blur();
+                (/** @type {HTMLElement} */ (document.activeElement)).blur();
             }
             settingsContainer.classList.remove('is-open');
             settingsContainer.setAttribute('aria-hidden', 'true');
@@ -214,10 +218,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // ---- 颜色输入框事件绑定 ----
-    const hexInput = document.getElementById('hex-input');
-    const rgbRInput = document.getElementById('rgb-r-input');
-    const rgbGInput = document.getElementById('rgb-g-input');
-    const rgbBInput = document.getElementById('rgb-b-input');
+    const hexInput = /** @type {HTMLInputElement | null} */ (document.getElementById('hex-input'));
+    const rgbRInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-r-input'));
+    const rgbGInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-g-input'));
+    const rgbBInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-b-input'));
 
     if (hexInput) {
         let isHexInputBusy = false;
@@ -227,7 +231,8 @@ document.addEventListener('DOMContentLoaded', function() {
             if (isHexInputBusy) return;
             isHexInputBusy = true;
 
-            const rawValue = e.target.value.trim();
+            const target = /** @type {HTMLInputElement} */ (e.target);
+            const rawValue = target.value.trim();
             let value = '#' + rawValue.replace(/#/g, '').replace(/[^0-9A-Fa-f]/g, '').substring(0, 6);
 
             const hexPart = value.substring(1).toUpperCase();
@@ -236,7 +241,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             requestAnimationFrame(() => {
-                e.target.value = value;
+                target.value = value;
                 updateColorFromHex(value);
                 isHexInputBusy = false;
             });
@@ -299,9 +304,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 if (rgb && rgbRInput && rgbGInput && rgbBInput) {
                     e.preventDefault();
-                    rgbRInput.value = rgb.r;
-                    rgbGInput.value = rgb.g;
-                    rgbBInput.value = rgb.b;
+                    rgbRInput.value = String(rgb.r);
+                    rgbGInput.value = String(rgb.g);
+                    rgbBInput.value = String(rgb.b);
                     updateColorFromRgb();
                 }
             });
@@ -400,9 +405,12 @@ document.addEventListener('DOMContentLoaded', function() {
     // ---- 双向绑定辅助函数 ----
     /**
      * 双向绑定开关控件与 localStorage
+     * @param {string} id
+     * @param {string} key
+     * @param {(checked: boolean) => void} [onChange]
      */
     function bindToggle(id, key, onChange) {
-        const el = document.getElementById(id);
+        const el = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
         if (!el) return;
         el.addEventListener('change', () => {
             if (!localStorageEnabled) return;
@@ -415,9 +423,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     /**
      * 双向绑定下拉框与 localStorage
+     * @param {string} id
+     * @param {string} key
+     * @param {(value: string) => void} [callback]
      */
     function bindSelect(id, key, callback) {
-        const el = document.getElementById(id);
+        const el = /** @type {HTMLSelectElement | null} */ (document.getElementById(id));
         if (!el) return;
         el.addEventListener('change', () => {
             if (!localStorageEnabled) return;
@@ -432,14 +443,18 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // ---- 图片质量 slider 与 number input 双向同步 ----
-    const qualitySlider = document.getElementById('quality-slider');
-    const qualityInput = document.getElementById('quality-input');
+    const qualitySlider = /** @type {HTMLInputElement | null} */ (document.getElementById('quality-slider'));
+    const qualityInput = /** @type {HTMLInputElement | null} */ (document.getElementById('quality-input'));
 
+    /**
+     * @param {string} source
+     * @param {string} value
+     */
     function syncQuality(source, value) {
         const percent = Math.max(1, Math.min(100, parseInt(value) || 1));
         imageQuality = percent / 100;
-        if (source !== 'slider' && qualitySlider) qualitySlider.value = percent;
-        if (source !== 'input' && qualityInput) qualityInput.value = percent;
+        if (source !== 'slider' && qualitySlider) qualitySlider.value = String(percent);
+        if (source !== 'input' && qualityInput) qualityInput.value = String(percent);
         if (localStorageEnabled) saveSetting('imageQuality', String(percent));
     }
 
@@ -459,11 +474,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // 初始化文字气泡
-    const webpTooltip = document.querySelector('.text-tooltip');
+    const webpTooltip = /** @type {HTMLElement | null} */ (document.querySelector('.text-tooltip'));
     if (webpTooltip) initTextTooltip(webpTooltip);
 
     // ---- 本地存储开关 UI 绑定 ----
-    const lsToggle = document.getElementById('localstorage-toggle');
+    const lsToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('localstorage-toggle'));
     if (lsToggle) {
         lsToggle.checked = localStorageEnabled;
         lsToggle.addEventListener('change', function() {
@@ -504,7 +519,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // 缓存方案下拉菜单
     bindSelect('cache-backend-select', 'cacheBackend', async (v) => {
         if (images.length > 0) {
-            const avail = window.__cacheBackendAvail || {};
+            const avail = window.__cacheBackendAvail || { cacheApi: false, indexedDb: false };
             const effective = v === 'auto'
                 ? (avail.cacheApi ? 'cache-api' : (avail.indexedDb ? 'indexeddb' : ''))
                 : v;
@@ -512,14 +527,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 ? t('storage.auto') + '（' + (effective === 'cache-api' ? t('storage.cacheApi') : effective === 'indexeddb' ? t('storage.indexeddb') : t('storage.unavailable')) + '）'
                 : (v === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb'));
             if (!confirm(t('confirm.migrateCache', { n: images.length, label: label }))) {
-                const el = document.getElementById('cache-backend-select');
+                const el = /** @type {HTMLSelectElement | null} */ (document.getElementById('cache-backend-select'));
                 if (el) el.value = storage.preference;
                 saveSetting('cacheBackend', storage.preference);
                 return;
             }
         }
         try {
-            await storage.reinit(v);
+            await storage.reinit(/** @type {'auto'|'cache-api'|'indexeddb'} */ (v));
             const effectiveLabel = v === 'auto'
                 ? t('storage.auto') + ' (' + t('log.msg.actualBackend', { backend: storage.activeBackend === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb') }) + ')'
                 : (v === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb'));
@@ -538,7 +553,7 @@ document.addEventListener('DOMContentLoaded', function() {
             saveSetting('localStorageEnabled', 'true');
         } catch (e) { /* localStorage 不可用，跳过 */ }
         localStorageEnabled = true;
-        const lsToggleEl = document.getElementById('localstorage-toggle');
+        const lsToggleEl = /** @type {HTMLInputElement | null} */ (document.getElementById('localstorage-toggle'));
         if (lsToggleEl) lsToggleEl.checked = true;
         logInfo(t('log.category.localStorage'), t('log.msg.localStorageCleared'));
         location.reload();
@@ -550,8 +565,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (savedQuality !== null) {
             const percent = Math.max(1, Math.min(100, parseInt(savedQuality) || 100));
             imageQuality = percent / 100;
-            if (qualitySlider) qualitySlider.value = percent;
-            if (qualityInput) qualityInput.value = percent;
+            if (qualitySlider) qualitySlider.value = String(percent);
+            if (qualityInput) qualityInput.value = String(percent);
         }
     })();
 

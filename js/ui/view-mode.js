@@ -1,11 +1,10 @@
 // 图片混淆工具 — 视图模式管理（网格/列表切换）
 // ==================== 视图模式管理 ====================
-// var 前置声明：view-mode.js 在 app.js 之前加载，用 var 消除隐式声明警告
-// app.js 中同名 var 声明会被视为同一变量（var 允许跨 script 重复声明）
-var currentViewMode = 'grid'; // 'grid' 或 'list'
-var isSwitchingViewMode = false;
+// 视图模式共享状态：view-mode.js 先于 app.js 加载，在这里声明一次，其他脚本直接引用
+let currentViewMode = 'grid'; // 'grid' 或 'list'
+let isSwitchingViewMode = false;
 /** @type {ImageLazyLoader|null} 图片缩略图懒加载管理器 */
-var imageLazyLoader = null;
+let imageLazyLoader = null;
 
 /**
  * 加载保存的视图模式偏好
@@ -54,6 +53,21 @@ function getPlaceholderSvg() {
 }
 
 /**
+ * 获取或创建缩略图占位节点；创建时会清空容器中的旧内容
+ * @param {Element} container - 缩略图容器
+ * @returns {HTMLElement} 占位节点
+ */
+function getOrCreateThumbnailPlaceholder(container) {
+    const existing = /** @type {HTMLElement | null} */ (container.querySelector('.thumbnail-placeholder'));
+    if (existing) return existing;
+    const placeholder = document.createElement('div');
+    placeholder.className = 'thumbnail-placeholder';
+    container.innerHTML = '';
+    container.appendChild(placeholder);
+    return placeholder;
+}
+
+/**
  * 切换视图模式（带并发锁，防止快速连续点击导致状态混乱）
  */
 async function switchViewMode() {
@@ -73,7 +87,7 @@ async function switchViewMode() {
         }
 
         // 遍历所有现有图片项，动态修改其显示样式和缩略图内容
-        const items = document.querySelectorAll('.image-item');
+        const items = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.image-item'));
         for (const imageItem of items) {
             const imageId = imageItem.dataset.id;
             const imageData = images.find(item => item.id === imageId);
@@ -95,13 +109,7 @@ async function switchViewMode() {
                 // 网格模式：无已加载缩略图则强制重置懒加载状态并重新注册
                 const existingCanvas = thumbnailContainer.querySelector('.thumbnail-canvas');
                 if (!existingCanvas) {
-                    let placeholder = thumbnailContainer.querySelector('.thumbnail-placeholder');
-                    if (!placeholder) {
-                        placeholder = document.createElement('div');
-                        placeholder.className = 'thumbnail-placeholder';
-                        thumbnailContainer.innerHTML = '';
-                        thumbnailContainer.appendChild(placeholder);
-                    }
+                    const placeholder = getOrCreateThumbnailPlaceholder(thumbnailContainer);
                     placeholder.innerHTML = '<div class="loading" aria-hidden="true"></div>';
                     placeholder.title = t('view.loading');
                     delete imageItem.dataset.lazyLoaded;
@@ -116,13 +124,7 @@ async function switchViewMode() {
                     imageLazyLoader.unobserve(imageId);
                 }
                 delete imageItem.dataset.lazyLoaded;
-                let placeholder = thumbnailContainer.querySelector('.thumbnail-placeholder');
-                if (!placeholder) {
-                    placeholder = document.createElement('div');
-                    placeholder.className = 'thumbnail-placeholder';
-                    thumbnailContainer.innerHTML = '';
-                    thumbnailContainer.appendChild(placeholder);
-                }
+                const placeholder = getOrCreateThumbnailPlaceholder(thumbnailContainer);
                 placeholder.innerHTML = getPlaceholderSvg();
                 placeholder.title = t('view.clickToPreview');
             }

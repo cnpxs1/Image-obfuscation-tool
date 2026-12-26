@@ -26,7 +26,7 @@
             const zipData = new Uint8Array(await zipFile.arrayBuffer());
             /** @type {Record<string, Uint8Array>} */
             const unzipped = await new Promise((resolve, reject) =>
-                fflate.unzip(zipData, (err, data) => err ? reject(err) : resolve(data))
+                fflate.unzip(zipData, (/** @type {any} */ err, /** @type {Record<string, Uint8Array<ArrayBufferLike>> | PromiseLike<Record<string, Uint8Array<ArrayBufferLike>>>} */ data) => err ? reject(err) : resolve(data))
             );
 
             // 第一趟：校验并收集有效图片条目
@@ -59,7 +59,7 @@
                 const { fileData, baseName, ext } = entries[i];
                 try {
                     const mime = MIME_MAP[ext] || 'application/octet-stream';
-                    const file = new File([fileData], baseName, { type: mime });
+                    const file = new File([/** @type {BlobPart} */ (fileData)], baseName, { type: mime });
                     batch.push(await prepareImageData(file));
                 } catch (e) {
                     errors.push({ name: baseName, error: e.message });
@@ -103,7 +103,7 @@
         // 流式 ZIP：数据通过 ZipDeflate 逐张推入，不在内存中保留所有图片原始数据
         const zipChunks = [];
         let streamError = null;
-        const zip = new fflate.Zip((err, data) => {
+        const zip = new fflate.Zip((/** @type {any} */ err, /** @type {any} */ data) => {
             if (err) { streamError = err; return; }
             zipChunks.push(data);
         });
@@ -159,7 +159,7 @@
                         const entry = new fflate.AsyncZipDeflate(fileName, { level: 1 });
                         zip.add(entry);
                         const zipOndata = entry.ondata;
-                        entry.ondata = function(err, chunk, final_) {
+                        entry.ondata = function(/** @type {any} */ err, /** @type {any} */ chunk, /** @type {any} */ final_) {
                             if (!zipOndata) {
                                 reject(new Error(t('log.msg.fflateInternalError')));
                                 return;

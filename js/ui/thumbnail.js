@@ -6,7 +6,7 @@
     /**
      * 创建图片项的 DOM 元素（纯工厂函数，不追加到 DOM）
      * 将 DOM 创建与挂载分离，支持批量渲染优化
-     * @param {Object} imageData - 图片数据对象
+     * @param {AppImageData} imageData - 图片数据对象
      * @returns {HTMLDivElement} 完整的 .image-item 元素
      */
     function createImageItem(imageData) {
@@ -105,7 +105,7 @@
             return;
         }
 
-        const refreshBtn = document.getElementById('refresh-list-btn');
+        const refreshBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('refresh-list-btn'));
 
         // 防止重复刷新
         if (isRefreshingThumbnails) {

@@ -234,6 +234,9 @@ Image-obfuscation-tool/
 ├── LICENSE-CC-BY-NC-SA-4.0        # CC BY-NC-SA 4.0 协议全文
 ├── README.md                      # 项目说明
 ├── .jscpd.json                    # 重复代码检测的范围与阈值
+├── tsconfig.json                  # tsc --checkJs 配置（allowJs + checkJs + noEmit）
+├── types/
+│   └── globals.d.ts               # 跨文件全局声明与 Window 扩展（仅供类型检查）
 └── .gitignore                     # Git 忽略规则
 ```
 
@@ -253,12 +256,15 @@ Image-obfuscation-tool/
 | `pnpm build:static` | 只构建 `dist/static` |
 | `pnpm build:single` | 先构建静态站点，再生成 `dist/single/index.html` |
 | `pnpm zip` | 将 `dist/static` 打包为 ZIP / 7z |
+| `pnpm typecheck` | 使用 `tsc --checkJs` 与 suggestion diagnostics 检查 `js/` 与 `sw.js`（不产出文件） |
 | `pnpm check:duplicates` | 使用 jscpd 检查 JS / CSS 源码中的重复代码块 |
 | `pnpm preview` | 预览 `dist/static`（默认监听 `0.0.0.0:4173`） |
 
 `pnpm build` 的流程为：同步第三方资源并生成语言快照，然后执行 `vite build`、单文件构建和压缩包构建。
 
 `pnpm check:duplicates` 使用 `.jscpd.json` 中的配置扫描 `js/`、`scripts/`、`sw.js`、`vite.config.js` 与 `css/`。检测阈值为 50 tokens / 8 lines，当前检查结果为 0 个精确克隆；该门禁不替代语义审查，也不检测忽略标识符后的结构近似重复。生成的 `js/i18n/builtin-langs.js` 不参与检测。
+
+`pnpm typecheck` 先用 `tsconfig.json`（`allowJs` + `checkJs` + `noEmit`）运行 `tsc`，再通过 `scripts/check-ts-suggestions.mjs` 检查 TypeScript Language Service 的 suggestion diagnostics（例如不写参数类型时 WebStorm 会显示的 TS7044，`tsc` 本身不会报出），不产出文件。跨文件共享的全局函数与 `window` 扩展声明集中在 `types/globals.d.ts`；检查使用非严格选项（`strict: false`）以兼容现有经典脚本，不改变构建方式。CI 在构建前执行同一检查。
 
 ### 构建语言选择
 
@@ -342,5 +348,6 @@ pnpm build --langs=zh-CN,en-US
 | [esbuild](https://esbuild.github.io/) | JavaScript / CSS 压缩转换 | MIT |
 | [html-minifier-terser](https://github.com/terser/html-minifier-terser) | HTML 压缩清理 | MIT |
 | [jscpd](https://github.com/kucherenko/jscpd) | 重复代码自动检测 | MIT |
+| [TypeScript](https://www.typescriptlang.org/) | 通过 `tsc --checkJs` 对 JS 源码做静态检查 | Apache-2.0 |
 
 各依赖的许可证文件随 `node_modules` 安装；多文件产物会在 `assets/*/LICENSE` 中保留第三方库的许可信息。

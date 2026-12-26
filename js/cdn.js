@@ -15,7 +15,7 @@ logError = function(fileName, reason, metadata) { console.error('[ERROR] ' + fil
 // ---- 单文件构建内联资源标志 ----
 // 单文件 HTML 会把第三方库内联并设置 window.__INLINE_ASSETS__，
 // 此处用于在 CDN 与本地 assets 均不可用时使用内联副本，CDN 优先顺序保持不变
-var INLINE_ASSETS = window.__INLINE_ASSETS__ || {};
+let INLINE_ASSETS = window.__INLINE_ASSETS__ || {};
 
 // ---- 通用 CDN 回退加载器 ----
 /**
@@ -27,6 +27,10 @@ var INLINE_ASSETS = window.__INLINE_ASSETS__ || {};
  * @param {Function} [onAllFailed] - 全部失败回调
  */
 function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, onAllFailed) {
+    /**
+     * @param {string} failedUrl
+     * @param {number} nextIndex
+     */
     function tryNext(failedUrl, nextIndex) {
         console.warn('[WARN] ' + globalName + ' - 加载失败: ' + failedUrl);
         stateObj.loading = false;
@@ -40,6 +44,10 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
         }
     }
 
+    /**
+     * @param {string} cdnUrl
+     * @param {number} index
+     */
     function load(cdnUrl, index) {
         if (index === void 0) index = 0;
         if (stateObj.loaded || stateObj.loading) return;
@@ -55,7 +63,7 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
 
         stateObj.loading = true;
 
-        var script = document.createElement('script');
+        let script = document.createElement('script');
         script.src = cdnUrl;
         script.onload = function() {
             if (window[globalName] !== undefined) {
@@ -81,7 +89,7 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
 window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: false, promptShown: false, currentCDN: null };
 
 (function() {
-    var viewerRes = window.viewerResources;
+    let viewerRes = window.viewerResources;
     viewerRes._resolve = null; viewerRes._reject = null; viewerRes._timeout = null;
 
     viewerRes._notifyReady = function() {
@@ -90,7 +98,7 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
             viewerRes._resolve(); viewerRes._resolve = viewerRes._reject = null;
         }
     };
-    viewerRes._notifyFailed = function(reason) {
+    viewerRes._notifyFailed = function(/** @type {string} */ reason) {
         if (viewerRes._reject) {
             clearTimeout(viewerRes._timeout);
             viewerRes._reject(new Error(reason)); viewerRes._resolve = viewerRes._reject = null;
@@ -98,9 +106,15 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
     };
     window.createViewerFallback = function(tag, url, onLoad, onError) {
         if (viewerRes.localFallback) return null;
-        var el = document.createElement(tag);
-        if (tag === 'link') { el.rel = 'stylesheet'; el.href = url; }
-        else { el.src = url; }
+        let el;
+        if (tag === 'link') {
+            el = document.createElement('link');
+            el.rel = 'stylesheet';
+            el.href = url;
+        } else {
+            el = document.createElement('script');
+            el.src = url;
+        }
         el.onload = function() { if (onLoad) onLoad(); };
         el.onerror = function() { if (onError) onError(); };
         document.head.appendChild(el);
@@ -108,7 +122,7 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
     };
     window.loadLocalViewerResource = function(type) {
         if (viewerRes.localFallback) return;
-        var isCss = type === 'css';
+        let isCss = type === 'css';
 
         // 单文件构建：Viewer.js 的 CSS/JS 已内联，直接视为本地降级成功
         if (INLINE_ASSETS.viewer && window.Viewer) {
@@ -119,7 +133,7 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
             return;
         }
 
-        var url = './assets/viewerjs/viewer.min.' + (isCss ? 'css' : 'js');
+        let url = './assets/viewerjs/viewer.min.' + (isCss ? 'css' : 'js');
         console.warn('[WARN] Viewer.js - CDN 加载失败，尝试本地 ' + type.toUpperCase());
 
         window.createViewerFallback(isCss ? 'link' : 'script', url,
@@ -200,7 +214,7 @@ window.fflateResources.promise = new Promise(function(resolve, reject) {
 });
 
 function disableZipToggle() {
-    var zipToggle = document.getElementById('zip-download-toggle');
+    let zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
     if (zipToggle) {
         zipToggle.disabled = true;
         zipToggle.title = (typeof t === 'function') ? t('i18n.zipUnavailable') : 'fflate 库加载失败，ZIP 功能不可用';
@@ -228,7 +242,7 @@ loadScriptWithFallback(
 window.viewerLoadPromise = null;
 
 function getViewerLoadPromise() {
-    var viewerRes = window.viewerResources;
+    let viewerRes = window.viewerResources;
     if (window.Viewer && viewerRes.jsLoaded && viewerRes.cssLoaded) {
         return Promise.resolve();
     }
@@ -256,7 +270,7 @@ function getViewerLoadPromise() {
 
 // ---- Viewer.js CSS 动态加载（主 CDN：bootcdn，降级链由 loadCDNFallback 处理） ----
 (function() {
-    var link = document.createElement('link');
+    let link = document.createElement('link');
     link.id = 'viewer-css';
     link.rel = 'stylesheet';
     link.href = 'https://cdn.bootcdn.net/ajax/libs/viewerjs/1.15.2/viewer.min.css';
@@ -275,7 +289,7 @@ function getViewerLoadPromise() {
 
 // ---- Viewer.js JS 动态加载（defer，降级链同上） ----
 (function() {
-    var script = document.createElement('script');
+    let script = document.createElement('script');
     script.id = 'viewer-js-bootcdn';
     script.src = 'https://cdn.bootcdn.net/ajax/libs/viewerjs/1.15.2/viewer.min.js';
     script.defer = true;

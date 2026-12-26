@@ -2,7 +2,7 @@
 
 /** @type {{ bind: Function, unbind: Function }|null} 移动端气泡关闭处理器 */
 let mobileTooltipCloser = null;
-/** @type {Function|null} 缓存指示器 touch 滚动监听器引用（防泄漏） */
+/** @type {((e: TouchEvent) => void) | null} 缓存指示器 touch 滚动监听器引用（防泄漏） */
 let cacheIndicatorTouchListeners = null;
 
 /**
@@ -59,10 +59,10 @@ function updateCacheIndicator(cacheType) {
             indicator.onclick = function(e) {
                 e.stopPropagation();
                 // 激活前先关闭其他已展开的气泡，防止双气泡溢屏
-                if (!this.classList.contains('tooltip-active')) {
-                    dismissOtherTooltips(this);
+                if (!indicator.classList.contains('tooltip-active')) {
+                    dismissOtherTooltips(indicator);
                 }
-                this.classList.toggle('tooltip-active');
+                indicator.classList.toggle('tooltip-active');
                 closer.bind();
             };
 
@@ -78,13 +78,13 @@ function updateCacheIndicator(cacheType) {
  * - 仅在 StorageAdapter 初始化完成后调用
  */
 function updateCacheSelectOptions() {
-    const select = document.getElementById('cache-backend-select');
+    const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('cache-backend-select'));
     if (!select) return;
 
     const avail = window.__cacheBackendAvail || { cacheApi: true, indexedDb: true };
 
     // 更新 Cache API 选项
-    const cacheApiOption = select.querySelector('option[value="cache-api"]');
+    const cacheApiOption = /** @type {HTMLOptionElement | null} */ (select.querySelector('option[value="cache-api"]'));
     if (cacheApiOption) {
         if (!avail.cacheApi) {
             cacheApiOption.disabled = true;
@@ -96,7 +96,7 @@ function updateCacheSelectOptions() {
     }
 
     // 更新 IndexedDB 选项
-    const indexedDbOption = select.querySelector('option[value="indexeddb"]');
+    const indexedDbOption = /** @type {HTMLOptionElement | null} */ (select.querySelector('option[value="indexeddb"]'));
     if (indexedDbOption) {
         if (!avail.indexedDb) {
             indexedDbOption.disabled = true;
@@ -181,7 +181,7 @@ function getImageItemEl(id) {
  * 创建点击外部关闭处理器，用于 tooltip 等浮层组件
  * @param {HTMLElement} el - 目标元素
  * @param {string[]} classList - 关闭时需移除的 CSS 类名
- * @returns {{ bind: Function, unbind: Function }}
+ * @returns {{ bind: () => void, unbind: () => void }}
  */
 function createClickOutsideCloser(el, classList) {
     let controller = null;
@@ -198,7 +198,7 @@ function createClickOutsideCloser(el, classList) {
             const signal = controller.signal;
             // 使用 passive 优化移动端滚动性能
             document.addEventListener('click', (ev) => {
-                if (!el.contains(ev.target)) {
+                if (!el.contains(/** @type {Node} */ (ev.target))) {
                     el.classList.remove(...classList);
                     remove();
                 }
@@ -208,7 +208,10 @@ function createClickOutsideCloser(el, classList) {
     };
 }
 
-/** 检查 localStorage 是否可用于非保护键 */
+/**
+ * 检查 localStorage 是否可用于非保护键
+ * @param {string} key
+ */
 function isStorageEnabledForKey(key) {
     return key === 'localStorageEnabled' || localStorageEnabled;
 }
@@ -234,7 +237,10 @@ function showToast(message, type = 'info', duration = 3000) {
     }, Math.max(800, duration));
 }
 
-/** 释放单个 img 元素的 Blob URL，避免内存泄漏 */
+/**
+ * 释放单个 img 元素的 Blob URL，避免内存泄漏
+ * @param {HTMLImageElement} img
+ */
 function releaseImgBlob(img) {
     if (img && img.dataset.blobUrl && img.dataset.blobUrl.startsWith('blob:')) {
         URL.revokeObjectURL(img.dataset.blobUrl);
@@ -244,13 +250,20 @@ function releaseImgBlob(img) {
     }
 }
 
-/** 释放容器中所有图片元素的 Blob URL（复用 releaseImgBlob 逻辑） */
+/**
+ * 释放容器中所有图片元素的 Blob URL（复用 releaseImgBlob 逻辑）
+ * @param {Element} container
+ */
 function revokeBlobUrls(container) {
     if (!container) return;
     container.querySelectorAll('img').forEach(img => releaseImgBlob(img));
 }
 
-/** 触发浏览器下载 Blob */
+/**
+ * 触发浏览器下载 Blob
+ * @param {Blob | MediaSource} blob
+ * @param {string} fileName
+ */
 function downloadBlob(blob, fileName) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -262,7 +275,10 @@ function downloadBlob(blob, fileName) {
     setTimeout(() => URL.revokeObjectURL(url), 100);
 }
 
-/** 在图片项上显示处理中遮罩，返回遮罩元素 */
+/**
+ * 在图片项上显示处理中遮罩，返回遮罩元素
+ * @param {HTMLElement} item
+ */
 function showProcessingOverlay(item) {
     const overlay = document.createElement('div');
     overlay.className = 'processing-overlay';
@@ -271,7 +287,12 @@ function showProcessingOverlay(item) {
     return overlay;
 }
 
-/** 显示批量操作结果状态消息 */
+/**
+ * 显示批量操作结果状态消息
+ * @param {number} successCount
+ * @param {number} failureCount
+ * @param {string} actionVerbKey
+ */
 function showBatchStatus(successCount, failureCount, actionVerbKey) {
     let message;
     if (failureCount === 0) {
@@ -284,7 +305,10 @@ function showBatchStatus(successCount, failureCount, actionVerbKey) {
     showTempStatus(message, 3000);
 }
 
-/** 校验 RGB 输入值（过滤非数字字符 + 钳位到 0-255），返回数值 */
+/**
+ * 校验 RGB 输入值（过滤非数字字符 + 钳位到 0-255），返回数值
+ * @param {HTMLInputElement} input
+ */
 function validateRgbInput(input) {
     // 过滤所有非数字字符，仅保留 0-9
     let raw = input.value.replace(/[^0-9]/g, '');
@@ -300,7 +324,10 @@ function validateRgbInput(input) {
     return value;
 }
 
-/** 校验质量输入值（钳位到 1-100），返回数值 */
+/**
+ * 校验质量输入值（钳位到 1-100），返回数值
+ * @param {HTMLInputElement} input
+ */
 function validateQualityInput(input) {
     let value = parseInt(input.value) || 1;
     if (value > 100) value = 100;
@@ -309,22 +336,32 @@ function validateQualityInput(input) {
     return value;
 }
 
+/**
+ * @param {string} key
+ * @param {string | boolean} value
+ */
 function saveSetting(key, value) {
     if (!isStorageEnabledForKey(key)) return;
-    try { localStorage.setItem(key, value); } catch (e) {}
+    try { localStorage.setItem(key, String(value)); } catch (e) {}
 }
+/**
+ * @param {string} key
+ */
 function loadSetting(key) {
     if (!isStorageEnabledForKey(key)) return null;
     try { return localStorage.getItem(key); } catch (e) { return null; }
 }
 
+/**
+ * @param {HTMLElement} element
+ */
 function addTouchScrollDismiss(element) {
     if (element._touchDismissListener) {
         document.removeEventListener('touchstart', element._touchDismissListener);
         document.removeEventListener('touchmove', element._touchDismissListener);
     }
     let startY = 0;
-    const closeOnScroll = (e) => {
+    const closeOnScroll = (/** @type {TouchEvent} */ e) => {
         if (!element.classList.contains('tooltip-active')) return;
         if (e.type === 'touchstart') { startY = e.touches[0].clientY; }
         else if (Math.abs(e.touches[0].clientY - startY) > 10) {
@@ -337,6 +374,10 @@ function addTouchScrollDismiss(element) {
     return closeOnScroll;
 }
 
+/**
+ * @param {string} imageId
+ * @param {boolean} [skipUI=false]
+ */
 function cleanupImageFromUi(imageId, skipUI = false) {
     const item = getImageItemEl(imageId);
     if (item) item.remove();

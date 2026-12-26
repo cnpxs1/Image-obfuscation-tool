@@ -17,7 +17,11 @@ const STATIC_DIR = path.join(ROOT, 'dist/static');
 const OUT_DIR = path.join(ROOT, 'dist/single');
 const OUT_FILE = path.join(OUT_DIR, 'index.html');
 
-/** 读取 dist/static 下的文件（限制在 STATIC_DIR 内） */
+/**
+ * 读取 dist/static 下的文件（限制在 STATIC_DIR 内）
+ * @param {string} rel - 相对 STATIC_DIR 的路径
+ * @returns {string} UTF-8 文本
+ */
 function readStatic(rel) {
     const file = path.resolve(STATIC_DIR, rel);
     if (file !== STATIC_DIR && !file.startsWith(STATIC_DIR + path.sep)) {
@@ -26,7 +30,7 @@ function readStatic(rel) {
     if (!fs.existsSync(file)) {
         throw new Error(`缺少构建资源：${rel}`);
     }
-    return fs.readFileSync(file, 'utf8');
+    return String(fs.readFileSync(file, 'utf8'));
 }
 
 /** 内联脚本内容中出现 </script> 会提前闭合标签 */
@@ -59,6 +63,7 @@ for (const [code, label] of [[viewerJs, 'Viewer.js'], [pickrJs, 'Pickr'], [fflat
     assertNoScriptClose(code, label);
 }
 
+//noinspection JSUnresolvedReference
 const inlineAssetsBlock = [
     '<style id="viewer-css-inline">',
     viewerCss,
@@ -78,6 +83,7 @@ const inlineAssetsBlock = [
 ].join('\n');
 
 // 以 cdn.js 的脚本标签为锚点，不依赖 HTML 注释（多文件构建会移除注释）
+//noinspection HtmlUnknownTarget
 const cdnScriptAnchor = '<script src="js/cdn.js"></script>';
 if (!html.includes(cdnScriptAnchor)) {
     throw new Error('index.html 中未找到 js/cdn.js 脚本标签，无法确定第三方库内联位置');
@@ -105,7 +111,7 @@ function inlineCssAssets(css) {
         if (!fs.existsSync(file)) {
             throw new Error(`缺少图标资源：img/${rel}`);
         }
-        const svg = fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ').trim();
+        const svg = String(fs.readFileSync(file, 'utf8')).replace(/\s+/g, ' ').trim();
         return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
     });
 }
@@ -132,8 +138,7 @@ html = html.replace(/<script id="sw-register">[\s\S]*?<\/script>/g, '');
 // 并在构建期校验，避免许可标注在资源处理过程中被丢失。
 const FAVICON_LICENSE = 'CC BY-NC-SA 4.0';
 const FAVICON_LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/';
-const favicon = fs.readFileSync(path.join(STATIC_DIR, 'favicon.svg'));
-const faviconSvg = favicon.toString('utf8');
+const faviconSvg = String(fs.readFileSync(path.join(STATIC_DIR, 'favicon.svg'), 'utf8'));
 if (!faviconSvg.includes(FAVICON_LICENSE) || !faviconSvg.includes(FAVICON_LICENSE_URL)) {
     console.error('[single] favicon.svg 缺少 CC BY-NC-SA 4.0 许可元数据');
     process.exit(1);
@@ -151,7 +156,7 @@ html = html.replace(
 );
 
 // 空状态插画内联，避免单文件下依赖 img/icons/placeholder.svg
-const placeholderSvg = fs.readFileSync(path.join(STATIC_DIR, 'img/icons/placeholder.svg'), 'utf8');
+const placeholderSvg = String(fs.readFileSync(path.join(STATIC_DIR, 'img/icons/placeholder.svg'), 'utf8'));
 const placeholderData = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(placeholderSvg);
 html = html.replace(
     /(<img\b[^>]*?)\ssrc="(?:\.\/)?img\/icons\/placeholder\.svg"/g,

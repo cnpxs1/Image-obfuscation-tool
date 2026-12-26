@@ -37,7 +37,7 @@
         langId: DEFAULT_LANG,
         /** @type {string} 当前语言的 locale（用于日期时间格式化） */
         locale: 'zh-CN',
-        /** @type {Array<{id: string, name: string, author: string, builtin: boolean}>} 语言列表 */
+        /** @type {Array<{id: string, name: string, author: string, lang: string, builtin: boolean}>} 语言列表 */
         languages: [],
         /** @type {Array<{id: string, name: string, author: string, json: string}>} 自定义语言（原始 JSON 文本） */
         customLangs: [],
@@ -46,7 +46,11 @@
         _warnedKeys: new Set()
     };
 
-    /** 全局翻译函数（缺失键回退内置回退语言，再回退键名本身） */
+    /**
+     * 全局翻译函数（缺失键回退内置回退语言，再回退键名本身）
+     * @param {string} key
+     * @param {Record<string, any>} [params]
+     */
     function t(key, params) {
         const lang = I18n;
         let text = lang.dict[key];
@@ -61,16 +65,25 @@
         return interpolate(String(text), params);
     }
 
-    /** {var} 占位符插值 */
+    /**
+     * {var} 占位符插值
+     * @param {string} text
+     * @param {Record<string, any>} [params]
+     */
     function interpolate(text, params) {
         if (!params) return text;
-        return text.replace(/\{([a-zA-Z0-9_]+)\}/g, function (match, name) {
+        return text.replace(/\{([a-zA-Z0-9_]+)}/g, function (match, name) {
             const value = params[name];
             return value === undefined || value === null ? match : String(value);
         });
     }
 
-    /** 将嵌套 JSON 展平为点分键字典 */
+    /**
+     * 将嵌套 JSON 展平为点分键字典
+     * @param {Record<string, any>} nested
+     * @param {string} prefix
+     * @param {Record<string, any>} out
+     */
     function flattenDict(nested, prefix, out) {
         for (const key of Object.keys(nested)) {
             const value = nested[key];
@@ -84,7 +97,10 @@
         return out;
     }
 
-    /** 解析语言 JSON 并校验 [meta]，返回 { dict, meta }，失败抛错 */
+    /**
+     * 解析语言 JSON 并校验 [meta]，返回 { dict, meta }，失败抛错
+     * @param {string} jsonText
+     */
     function parseLanguageJson(jsonText) {
         let data;
         try {
@@ -124,10 +140,17 @@
         });
     }
 
-    /** 读取 localStorage（异常安全） */
+    /**
+     * 读取 localStorage（异常安全）
+     * @param {string} key
+     */
     function readStorage(key) {
         try { return localStorage.getItem(key); } catch (e) { return null; }
     }
+    /**
+     * @param {string} key
+     * @param {string} value
+     */
     function writeStorage(key, value) {
         try { localStorage.setItem(key, value); } catch (e) { /* 存储不可用时忽略 */ }
     }
@@ -198,12 +221,18 @@
         sortLanguages();
     }
 
-    /** 按 id 查找语言 */
+    /**
+     * 按 id 查找语言
+     * @param {string} id
+     */
     function findLanguage(id) {
         return I18n.languages.find(function (l) { return l.id === id; }) || null;
     }
 
-    /** 加载指定语言的字典（内置：fetch JSON → 快照兜底；自定义：解析存储的 JSON） */
+    /**
+     * 加载指定语言的字典（内置：fetch JSON → 快照兜底；自定义：解析存储的 JSON）
+     * @param {string} id
+     */
     async function loadDict(id) {
         const lang = findLanguage(id);
         if (!lang) throw new Error('Unknown language: ' + id);
@@ -247,7 +276,10 @@
         return parsed.dict;
     }
 
-    /** 判断当前语言或内置回退字典是否包含指定键 */
+    /**
+     * 判断当前语言或内置回退字典是否包含指定键
+     * @param {string} key
+     */
     function hasTranslation(key) {
         return I18n.dict[key] !== undefined || I18n.fallbackDict[key] !== undefined;
     }
@@ -261,7 +293,7 @@
         if (document.documentElement) document.documentElement.lang = langAttr;
         // 页面标题与描述（当前语言缺失时由 t() 回退内置回退语言）
         if (hasTranslation('app.title')) document.title = t('app.title');
-        const metaDesc = document.querySelector('meta[name="description"]');
+        const metaDesc = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="description"]'));
         if (metaDesc && hasTranslation('app.metaDescription')) metaDesc.content = t('app.metaDescription');
 
         // 静态元素文本
@@ -288,8 +320,9 @@
             if (key && hasTranslation(key)) el.setAttribute('data-tooltip', t(key));
         });
         document.querySelectorAll('[data-i18n-value]').forEach(function (el) {
-            const key = el.getAttribute('data-i18n-value');
-            if (key && hasTranslation(key) && el.value !== '') el.value = t(key);
+            const input = /** @type {HTMLInputElement} */ (el);
+            const key = input.getAttribute('data-i18n-value');
+            if (key && hasTranslation(key) && input.value !== '') input.value = t(key);
         });
         document.querySelectorAll('[data-i18n-html]').forEach(function (el) {
             const key = el.getAttribute('data-i18n-html');
@@ -300,7 +333,11 @@
         document.dispatchEvent(new CustomEvent('i18n:changed', { bubbles: true, detail: { id: I18n.langId } }));
     }
 
-    /** 切换语言并持久化 */
+    /**
+     * 切换语言并持久化
+     * @param {string} id
+     * @param {boolean} [persist]
+     */
     async function setLanguage(id, persist) {
         if (persist === undefined) persist = true;
         const lang = findLanguage(id);
@@ -349,7 +386,7 @@
 
     /** 渲染语言下拉框 */
     function renderLanguageSelect() {
-        const select = document.getElementById('lang-select');
+        const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('lang-select'));
         if (!select) return;
         select.innerHTML = '';
         I18n.languages.forEach(function (lang) {
@@ -371,7 +408,7 @@
 
     /** 绑定语言栏控件（下拉切换 / 导入 / 删除） */
     function bindLanguageControls() {
-        const select = document.getElementById('lang-select');
+        const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('lang-select'));
         if (select) {
             select.addEventListener('change', function () {
                 void setLanguage(select.value, true).catch(function (e) {
@@ -382,7 +419,7 @@
         }
 
         const importBtn = document.getElementById('lang-import-btn');
-        const importInput = document.getElementById('lang-import-input');
+        const importInput = /** @type {HTMLInputElement | null} */ (document.getElementById('lang-import-input'));
         if (importBtn && importInput) {
             importBtn.addEventListener('click', function () { importInput.click(); });
             importInput.addEventListener('change', function () {
@@ -405,7 +442,10 @@
         }
     }
 
-    /** 导入一个或多个 .json 语言文件 */
+    /**
+     * 导入一个或多个 .json 语言文件
+     * @param {File[]} files
+     */
     async function importLanguages(files) {
         for (const file of files) {
             try {
@@ -446,7 +486,10 @@
         }
     }
 
-    /** 删除自定义语言（当前语言被删除时回退到内置回退语言） */
+    /**
+     * 删除自定义语言（当前语言被删除时回退到内置回退语言）
+     * @param {string} id
+     */
     async function removeLanguage(id) {
         I18n.customLangs = I18n.customLangs.filter(function (l) { return l.id !== id; });
         I18n.languages = I18n.languages.filter(function (l) { return !(l.id === id && !l.builtin); });
@@ -465,7 +508,11 @@
         return lang ? lang.name : I18n.langId;
     }
 
-    /** 将语言 JSON 的 meta 改为可供用户再导入的自定义语言模板 */
+    /**
+     * 将语言 JSON 的 meta 改为可供用户再导入的自定义语言模板
+     * @param {string} rawText
+     * @param {string} referenceId
+     */
     function buildReferenceLanguageJson(rawText, referenceId) {
         const data = JSON.parse(rawText);
         const meta = data && data.meta && typeof data.meta === 'object' ? data.meta : {};
@@ -500,7 +547,7 @@
     }
 
     // ---- 导出到全局 ----
-    global.I18n = I18n;
+    global.I18n = /** @type {I18nApi} */ (I18n);
     global.t = t;
     I18n.t = t;
     I18n.init = init;

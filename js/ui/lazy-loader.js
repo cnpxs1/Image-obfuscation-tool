@@ -47,7 +47,7 @@ class ImageLazyLoader {
     /**
      * 注册图片项到观察列表
      * @param {HTMLElement} item - .image-item 元素
-     * @param {Object} imageData - 图片数据对象
+     * @param {AppImageData} imageData - 图片数据对象
      */
     observe(item, imageData) {
         const id = imageData.id;
@@ -87,7 +87,10 @@ class ImageLazyLoader {
         this.loadTokens.clear();
     }
 
-    /** 只把当前可见的图片加入加载队列，避免快速滑动时积压大量解码任务 */
+    /**
+     * 只把当前可见的图片加入加载队列，避免快速滑动时积压大量解码任务
+     * @param {string} imageId
+     */
     _enqueue(imageId) {
         if (this.loaded.has(imageId) || this.loading.has(imageId) || this.pendingSet.has(imageId)) return;
         if (!this.queued.has(imageId)) return;
@@ -103,7 +106,7 @@ class ImageLazyLoader {
                 setTimeout(resolve, 0);
                 return;
             }
-            const wait = (deadline) => {
+            const wait = (/** @type {IdleDeadline} */ deadline) => {
                 // 最多等待约 24ms；即使没有空闲时间也继续加载，保留 400px 视口外提前加载
                 if (deadline.didTimeout || deadline.timeRemaining() > 8) {
                     resolve();
@@ -144,7 +147,9 @@ class ImageLazyLoader {
         }
     }
 
-    /** @private */
+    /**
+     * @param {HTMLElement} item
+     */
     async _loadItem(item) {
         const imageId = item.dataset.id;
         if (!imageId || this.loaded.has(imageId) || this.loading.has(imageId)) return;
@@ -154,7 +159,7 @@ class ImageLazyLoader {
         if (!entry) return;
 
         const { imageData } = entry;
-        const thumbnailContainer = item.querySelector('.thumbnail-container');
+        const thumbnailContainer = /** @type {HTMLElement | null} */ (item.querySelector('.thumbnail-container'));
         if (!thumbnailContainer) {
             this.observer.unobserve(item);
             this.queued.delete(imageId);

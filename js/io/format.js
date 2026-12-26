@@ -3,7 +3,11 @@
 // 图片格式转换函数
 // =============================================
 
-    /** 将 'jpeg' 规范化为 'jpg' (同一 MIME 类型)，其余原样返回 */
+    /**
+     * 将 'jpeg' 规范化为 'jpg' (同一 MIME 类型)，其余原样返回
+     * @param {string} format
+     * @returns {string}
+     */
     function getOutputExtension(format) {
         return format === 'jpeg' ? 'jpg' : format;
     }
@@ -24,7 +28,7 @@
         const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
         const canvas = getCanvasFromPool(bitmap.width, bitmap.height);
         try {
-            const ctx = canvas.getContext('2d', { premultipliedAlpha: false });
+            const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { premultipliedAlpha: false }));
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
             if ((fmt === 'jpg' || fmt === 'bmp') && blobMayHaveTransparency(blob.type)) {
@@ -38,8 +42,11 @@
                 return new Blob([bmpData], { type: 'image/bmp' });
             }
             // png / jpg / webp 统一走 toBlob
+            const webpLosslessToggle = fmt === 'webp'
+                ? /** @type {HTMLInputElement | null} */ (document.getElementById('webp-lossless-toggle'))
+                : null;
             const q = fmt === 'webp'
-                ? ((opts.lossless != null ? opts.lossless : document.getElementById('webp-lossless-toggle')?.checked) ? 1.0 : (opts.quality != null ? opts.quality : imageQuality))
+                ? ((opts.lossless != null ? opts.lossless : webpLosslessToggle?.checked) ? 1.0 : (opts.quality != null ? opts.quality : imageQuality))
                 : (opts.quality != null ? opts.quality : imageQuality);
             return await canvasToBlobPromise(canvas, mime, q);
         } finally {
@@ -53,18 +60,15 @@
     // =============================================
 
     /**
-     * 将Canvas转换为BMP格式的二进制数据（优化版本）
-     * @param {HTMLCanvasElement} canvas - 要转换的Canvas元素
-     * @returns {ArrayBuffer} BMP格式的二进制数据
-     *
+     * 将 RGBA 像素数据编码为 BMP 24位格式
+     * 供同步 canvasToBmp 和异步 Web Worker 共用，消除维护双份代码的风险
      * 优化点：
      * 1. 使用Uint8Array直接填充文件头，减少DataView开销
      * 2. 预计算行对齐参数，避免循环中重复计算
-     * 3. 对大图(>2MB)可考虑使用Web Worker处理
-     */
-    /**
-     * 将 RGBA 像素数据编码为 BMP 24位格式
-     * 供同步 canvasToBmp 和异步 Web Worker 共用，消除维护双份代码的风险
+     * @param {number} width
+     * @param {number} height
+     * @param {Uint8ClampedArray | Uint8Array} pixels - RGBA 像素数据
+     * @returns {Uint8Array} BMP 格式的二进制数据
      */
     function encodeBmpData(width, height, pixels) {
         const bytesPerPixel = 3;
@@ -120,7 +124,13 @@
         return result;
     }
 
-    /** canvas.toBlob 的 Promise 封装，消除重复的 new Promise 样板代码，null Blob 时 reject */
+    /**
+     * canvas.toBlob 的 Promise 封装，消除重复的 new Promise 样板代码，null Blob 时 reject
+     * @param {HTMLCanvasElement} canvas
+     * @param {string} mime
+     * @param {number} [quality]
+     * @returns {Promise<Blob>}
+     */
     function canvasToBlobPromise(canvas, mime, quality) {
         return new Promise((resolve, reject) => {
             canvas.toBlob((blob) => {
@@ -130,11 +140,16 @@
         });
     }
 
-    /** Canvas 绘制 bitmap 的标准三步操作：getContext + clearRect + drawImage */
+    /**
+     * Canvas 绘制 bitmap 的标准三步操作：getContext + clearRect + drawImage
+     * @param {HTMLCanvasElement} canvas
+     * @param {CanvasImageSource} bitmap
+     * @param {{ willReadFrequently?: boolean }} [opts]
+     */
     function drawBitmapToCanvas(canvas, bitmap, opts = {}) {
         const ctxOptions = { premultipliedAlpha: false };
         if (opts.willReadFrequently) ctxOptions.willReadFrequently = true;
-        const ctx = canvas.getContext('2d', ctxOptions);
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', ctxOptions));
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(bitmap, 0, 0);
         return ctx;
@@ -146,9 +161,10 @@
      * @returns {ArrayBuffer} BMP 格式的二进制数据
      */
     function canvasToBmp(canvas) {
-        const ctx = canvas.getContext('2d', { premultipliedAlpha: false });
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { premultipliedAlpha: false }));
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        return encodeBmpData(canvas.width, canvas.height, imageData.data).buffer;
+        const bmpData = encodeBmpData(canvas.width, canvas.height, imageData.data);
+        return /** @type {ArrayBuffer} */ (bmpData.buffer);
     }
 
     /**
@@ -171,6 +187,7 @@
             let blobUrl = null;
             let worker = null;
             let settled = false;
+            /** @param {Error} err */
             function finalize(err) {
                 if (settled) return;
                 settled = true;
@@ -211,7 +228,7 @@
                     finalize(new Error(t('error.workerMessageFailed')));
                 });
 
-                const ctx = canvas.getContext('2d', { premultipliedAlpha: false });
+                const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { premultipliedAlpha: false }));
                 const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
                 // 复制像素数据到独立 buffer，通过 Transferable 传输避免结构化克隆开销

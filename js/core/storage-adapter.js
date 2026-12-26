@@ -108,7 +108,8 @@
             if (this._reinitializing) {
                 try { await this._reinitializing; } catch (e) { /* 前次切换失败，继续尝试 */ }
             }
-            let _resolveReinitializing;
+            /** @type {(value?: unknown) => void} */
+            let _resolveReinitializing = () => {};
             this._reinitializing = new Promise(function(resolve) { _resolveReinitializing = resolve; });
 
             try {
@@ -142,7 +143,9 @@
                             Promise.all([
                                 new Promise(r => { const req = s.getAllKeys(); req.onsuccess = () => r(req.result); req.onerror = () => r([]); }),
                                 new Promise(r => { const req = s.getAll(); req.onsuccess = () => r(req.result); req.onerror = () => r([]); })
-                            ]).then(([keys, values]) => {
+                            ]).then((results) => {
+                                const keys = /** @type {IDBValidKey[]} */ (results[0]);
+                                const values = /** @type {any[]} */ (results[1]);
                                 keys.forEach((k, i) => { if (values[i] !== undefined) oldData.set(k, values[i]); });
                                 resolve();
                             }).catch(() => resolve());
@@ -227,8 +230,8 @@
                     this.db = request.result;
                     resolve();
                 };
-                request.onupgradeneeded = (event) => {
-                    const db = event.target.result;
+                request.onupgradeneeded = () => {
+                    const db = request.result;
                     if (!db.objectStoreNames.contains(this.storeName)) {
                         db.createObjectStore(this.storeName);
                     }
@@ -236,6 +239,10 @@
             });
         }
 
+        /**
+         * @param {string} key
+         * @param {Blob} blob
+         */
         async set(key, blob) {
             await this.ready;
             try {
@@ -250,18 +257,21 @@
             } catch (err) {
                 const name = (err && err.name) || '';
                 if (name === 'QuotaExceededError') {
-                    const quotaErr = new Error(t('error.quotaExceeded'));
+                    const quotaErr = /** @type {Error & {type?: string}} */ (new Error(t('error.quotaExceeded')));
                     quotaErr.type = 'quota';
                     throw quotaErr;
                 }
-                const storageErr = new Error(t('error.storageWriteFailed', { msg: err.message || err }));
+                const storageErr = /** @type {Error & {type?: string}} */ (new Error(t('error.storageWriteFailed', { msg: err.message || err })));
                 storageErr.type = 'storage';
                 storageErr.cause = err;
                 throw storageErr;
             }
         }
 
-        /** @returns {Promise<Blob|null>} */
+        /**
+         * @returns {Promise<Blob | null>}
+         * @param {string} key
+         */
         async get(key) {
             await this.ready;
             if (this.backend) {
@@ -273,6 +283,9 @@
             }
         }
 
+        /**
+         * @param {string} key
+         */
         async delete(key) {
             await this.ready;
             if (this.backend) {
@@ -309,7 +322,11 @@
             }
         }
 
-        /** IndexedDB 事务 Promise 封装，消除重复的事务样板代码 */
+        /**
+         * IndexedDB 事务 Promise 封装，消除重复的事务样板代码
+         * @param {IDBTransactionMode} mode
+         * @param {(store: IDBObjectStore) => any} operationFn
+         */
         _dbTransaction(mode, operationFn) {
             if (!this.db) {
                 throw new Error(t('error.indexedDbNotInit'));
@@ -324,7 +341,10 @@
             });
         }
 
-        /** 删除指定图片的所有关联数据（原始、当前、缩略图） */
+        /**
+         * 删除指定图片的所有关联数据（原始、当前、缩略图）
+         * @param {string} id
+         */
         async deleteImageData(id) {
             if (this.backend) {
                 // Cache API：三路并发删除安全

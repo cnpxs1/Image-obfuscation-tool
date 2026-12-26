@@ -18,7 +18,12 @@
         }
     }
 
-    /** 从 Blob 绘制缩略图到画布，封装 withImageBitmap + getThumbnailSize + drawThumbnail 标准流程 */
+    /**
+     * 从 Blob 绘制缩略图到画布，封装 withImageBitmap + getThumbnailSize + drawThumbnail 标准流程
+     * @param {HTMLCanvasElement} canvas
+     * @param {Blob} blob
+     * @param {HTMLElement} container
+     */
     async function drawThumbnailFromBlob(canvas, blob, container) {
         await withImageBitmap(blob, async (bitmap) => {
             const { width, height } = getThumbnailSize(container, bitmap.width, bitmap.height);
@@ -27,6 +32,10 @@
     }
 
     // 缩略图绘制：智能缓存 + WebP 0.8 优先 + JPEG 0.9 兼容
+    /**
+     * @param {HTMLElement} thumbnailContainer
+     * @param {AppImageData} imageData
+     */
     async function createAndDrawThumbnail(thumbnailContainer, imageData) {
         const canvas = document.createElement('canvas');
         canvas.className = 'thumbnail-canvas';
@@ -75,7 +84,11 @@
                 imageLazyLoader.pendingSet.size > 0);
     }
 
-    /** 空闲时间不足时不做重解码，留到下一次空闲再继续 */
+    /**
+     * 空闲时间不足时不做重解码，留到下一次空闲再继续
+     * @param {IdleDeadline} [deadline]
+     * @param {number} [minMs]
+     */
     function hasPrefetchBudget(deadline, minMs) {
         if (!deadline) return true;
         if (deadline.didTimeout) return false;
@@ -85,7 +98,7 @@
     /**
      * 后台预生成缩略图缓存（不创建 DOM Canvas，仅写缓存）
      * 上传时调用，确保滚动展示时直接命中缓存，避免解码原图造成卡顿
-     * @param {Object} imageData - 图片数据对象
+     * @param {AppImageData} imageData - 图片数据对象
      * @param {IdleDeadline} [deadline] 当前空闲回调的预算
      * @returns {Promise<boolean>} false 表示已让位或空闲不足，需要稍后重试
      */
@@ -110,7 +123,7 @@
             // 自适应：测量实际缩略图容器尺寸，而非硬编码固定值
             // 与 updateThumbnail 共用同一份缓存，避免两条路径各量一次
             const item = getImageItemEl(imageData.id);
-            const container = item?.querySelector('.thumbnail-container');
+            const container = /** @type {HTMLElement | null} */ (item?.querySelector('.thumbnail-container'));
             const metrics = getThumbnailMetrics(container);
             const maxWidth = metrics.width * metrics.dpr;
             const maxHeight = metrics.height * metrics.dpr;
@@ -132,10 +145,13 @@
     let prefetchRunning = false;
     let prefetchIdlePending = false;
 
+    /**
+     * @param {number} [delay]
+     */
     function schedulePrefetchIdle(delay) {
         if (prefetchIdlePending) return;
         prefetchIdlePending = true;
-        const run = (deadline) => {
+        const run = (/** @type {any} */ deadline) => {
             prefetchIdlePending = false;
             void runNextPrefetch(deadline);
         };
@@ -149,6 +165,9 @@
         else request();
     }
 
+    /**
+     * @param {IdleDeadline} deadline
+     */
     async function runNextPrefetch(deadline) {
         if (prefetchRunning || prefetchQueue.length === 0) return;
         if (isLazyLoaderBusy() || !hasPrefetchBudget(deadline)) {
@@ -175,7 +194,7 @@
 
     /**
      * 调度后台缩略图预缓存（使用 requestIdleCallback 避免阻塞主线程）
-     * @param {Object} imageData - 图片数据对象
+     * @param {AppImageData} imageData - 图片数据对象
      */
     function schedulePrefetch(imageData) {
         if (!imageData || !imageData.id || prefetchQueuedIds.has(imageData.id)) return;
@@ -190,7 +209,10 @@
     // 因此切换视图、浏览器缩放、跨屏拖动都会自动失效，不依赖调用方记得手动清理。
     let thumbnailMetrics = null;
 
-    /** 布局键：视图模式（以图片项自身的 class 为准）+ 当前 DPR */
+    /**
+     * 布局键：视图模式（以图片项自身的 class 为准）+ 当前 DPR
+     * @param {HTMLElement} container
+     */
     function thumbnailLayoutKey(container) {
         const item = container && typeof container.closest === 'function' ? container.closest('.image-item') : null;
         const mode = item
@@ -231,7 +253,12 @@
     /** 缩略图缓存对应的布局键（imageId → key），用于切换视图时判断是否需要重建 */
     const thumbLayoutKeys = new Map();
 
-    /** 写入缩略图缓存并记录其布局键 */
+    /**
+     * 写入缩略图缓存并记录其布局键
+     * @param {string} imageId
+     * @param {Blob} blob
+     * @param {string} layoutKey
+     */
     async function saveThumbCache(imageId, blob, layoutKey) {
         await storage.set(`thumb_${imageId}`, blob);
         thumbLayoutKeys.set(imageId, layoutKey);
@@ -241,7 +268,7 @@
      * 删除与网格布局不匹配的缩略图缓存
      * 列表模式下容器只有 60×60，按它生成的缓存切回网格后会被放大显示而发糊；
      * 这里直接删掉，交给懒加载按网格尺寸重建
-     * @param {Array} imageList - 图片数据数组
+     * @param {AppImageData[]} imageList - 图片数据数组
      * @returns {Promise<number>} 实际删除的数量
      */
     async function dropMismatchedThumbCaches(imageList) {
@@ -289,7 +316,7 @@
     function drawThumbnail(canvas, bitmap, drawWidth, drawHeight) {
         canvas.width = drawWidth;
         canvas.height = drawHeight;
-        const ctx = canvas.getContext('2d', { premultipliedAlpha: false });
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { premultipliedAlpha: false }));
         ctx.clearRect(0, 0, drawWidth, drawHeight);
         ctx.drawImage(bitmap, 0, 0, drawWidth, drawHeight);
     }
@@ -344,7 +371,7 @@
 
             // 1. 获取实际容器尺寸（响应式网格下宽度可变，高度固定 150px）
             const item = getImageItemEl(imageId);
-            const container = item?.querySelector('.thumbnail-container');
+            const container = /** @type {HTMLElement | null} */ (item?.querySelector('.thumbnail-container'));
             const metrics = getThumbnailMetrics(container);
             const maxWidth = metrics.width * metrics.dpr;
             const maxHeight = metrics.height * metrics.dpr;
@@ -355,7 +382,7 @@
 
             // 3. 非列表模式下，同步更新 DOM 中的 canvas 显示
             if (currentViewMode !== 'list' && container) {
-                const canvas = container.querySelector('.thumbnail-canvas');
+                const canvas = /** @type {HTMLCanvasElement | null} */ (container.querySelector('.thumbnail-canvas'));
                 if (canvas) {
                     const size = getThumbnailSize(container, bitmap.width, bitmap.height);
                     drawThumbnail(canvas, bitmap, size.width, size.height);
@@ -366,6 +393,6 @@
             logWarn(t('log.category.image'), t('log.msg.thumbUpdateFailed', { msg: e.message || e }));
         } finally {
             // 只关闭自己创建的 ImageBitmap
-            if (ownsBitmap) bitmap?.close();
+            if (ownsBitmap) (/** @type {ImageBitmap} */ (bitmap))?.close();
         }
     }

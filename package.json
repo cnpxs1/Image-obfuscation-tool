@@ -17,6 +17,7 @@
     "build:single": "node scripts/build-single.mjs",
     "zip": "node scripts/zip-static.mjs",
     "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json && node scripts/check-ts-suggestions.mjs",
     "check:duplicates": "jscpd js scripts sw.js vite.config.js css --config .jscpd.json",
     "preview": "vite preview --outDir dist/static --host 0.0.0.0"
   },
@@ -29,6 +30,7 @@
     "esbuild": "^0.28.2",
     "html-minifier-terser": "^7.2.0",
     "jscpd": "5.4.4",
+    "typescript": "6.0.3",
     "vite": "^8.4.5"
   }
 }

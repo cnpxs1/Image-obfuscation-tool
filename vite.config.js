@@ -41,7 +41,7 @@ function walkFiles(dir, ext, out = []) {
 
 /** 用 esbuild 压缩单个 JS/CSS 文件（保持全局经典脚本语义，剔除自有代码注释） */
 async function minifyFile(file, loader) {
-    const code = fs.readFileSync(file, 'utf8');
+    const code = String(fs.readFileSync(file, 'utf8'));
     const result = await transform(code, {
         loader,
         minify: true,
@@ -160,6 +160,7 @@ const DEV_SW_CLEANUP_SCRIPT = `<script>
 })();
 </script>`;
 
+//noinspection JSCheckFunctionSignatures -- WebStorm 对 Vite PluginOption 的条件类型推断有误，实际构建通过
 export default defineConfig({
     root: ROOT,
     base: './',

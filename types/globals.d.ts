@@ -1,0 +1,141 @@
+// 跨文件全局声明（仅供 tsc --checkJs 使用，不参与构建、不会改变运行时行为）
+// js/ 下的经典脚本共享全局作用域：一部分函数直接声明在顶层，另一部分由
+// i18n.js / cdn.js 等 IIFE 挂到 window（或 globalThis）上。这里把被其他文件
+// 引用的全局名称补成声明，tsc 才能在逐个文件之外理解跨文件调用。
+
+declare function t(key: string, params?: Record<string, unknown>): string;
+
+// 日志函数在 cdn.js 中是控制台存根，在 logger.js 中被重新赋值为接管后的实现。
+declare var logLog: (...args: unknown[]) => void;
+declare var logInfo: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
+declare var logWarn: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
+declare var logError: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
+
+declare function loadCDNFallback(resourceType: 'css' | 'js', failedCDN: string): void;
+
+interface I18nLanguage {
+    id: string;
+    name: string;
+    author: string;
+    lang?: string;
+    builtin: boolean;
+}
+
+interface I18nCustomLanguage {
+    id: string;
+    name: string;
+    author: string;
+    json: string;
+}
+
+interface I18nApi {
+    dict: Record<string, string>;
+    fallbackDict: Record<string, string>;
+    langId: string;
+    locale: string;
+    languages: I18nLanguage[];
+    customLangs: I18nCustomLanguage[];
+    _ready: Promise<unknown> | null;
+    _warnedKeys: Set<string>;
+
+    t: typeof t;
+    init: () => Promise<unknown> | null;
+    applyLanguage: () => void;
+    setLanguage: (id: string, persist?: boolean) => Promise<void>;
+    importLanguages: (files: File[]) => Promise<void>;
+    removeLanguage: (id: string) => Promise<void>;
+    getCurrentName: () => string;
+    getReferenceJson: () => Promise<string>;
+}
+
+declare var I18n: I18nApi;
+
+// 图片元数据对象：prepareImageData 创建，images 数组以及处理 / 展示函数共享。
+interface AppImageData {
+    id: string;
+    name: string;
+    originalName: string;
+    scrambleLevel: number;
+    size: number;
+    width: number;
+    height: number;
+    naturalWidth: number;
+    naturalHeight: number;
+    format: string;
+    processed: boolean;
+    blobUrl?: string;
+    url?: string;
+    domCache?: {
+        sizeRow: Element | null;
+        fileSize: Element | null;
+        statusBadge: Element | null;
+        actions: Element;
+        sizeRowHtml?: string;
+        fileSizeText?: string;
+        actionsLang?: string;
+    };
+}
+
+// 运行时由 cdn.js（或单文件构建的内联资源）注入的第三方库；项目只用到其中少量 API。
+declare const fflate: any;
+declare const Pickr: any;
+declare const Viewer: any;
+
+interface Window {
+    // 第三方资源加载状态（js/cdn.js、js/app.js 等共享）
+    viewerResources: any;
+    pickrResources: any;
+    fflateResources: any;
+    viewerLoadPromise: Promise<unknown> | null;
+    loadLocalViewerResource: (type: 'css' | 'js') => any;
+    loadCDNFallback: typeof loadCDNFallback;
+    createViewerFallback: (tag: 'script' | 'link', url: string, onLoad?: () => void, onError?: () => void) => HTMLElement | null;
+    Viewer: any;
+    Pickr: any;
+    I18n: I18nApi;
+
+    // 单文件构建注入的标记
+    __SINGLE_FILE__?: boolean;
+    __INLINE_ASSETS__?: Record<string, any>;
+
+    // 存储后端可用性检测结果（js/core/storage-adapter.js）
+    __cacheBackendAvail?: { cacheApi: boolean; indexedDb: boolean };
+
+    // 由 js/ui/*.js 挂到 window 上的 UI 入口
+    LogWindow: any;
+    UI: any;
+    hideLicenseView: any;
+    invalidateCardGridCache: any;
+    pauseImageListObserver: any;
+    resumeImageListObserver: any;
+
+    // 旧版浏览器（及部分 Chromium 版本）在 paste 事件之外的兼容回退
+    clipboardData?: { getData: (format: string) => string };
+}
+
+// 挂在 DOM 节点上的应用自定义字段（progress.js / dom.js）
+interface HTMLElement {
+    _touchDismissListener?: ((e: TouchEvent) => void) | null;
+    _progressEls?: { text: Text; fill: HTMLElement } | null;
+}
+
+// sw.js 运行在 Service Worker 全局作用域；这里只补出它实际用到的 API。
+interface ExtendableEvent extends Event {
+    waitUntil(promise: Promise<unknown>): void;
+}
+
+interface FetchEvent extends ExtendableEvent {
+    readonly request: Request;
+    respondWith(response: Response | Promise<Response>): void;
+}
+
+interface WindowEventMap {
+    install: ExtendableEvent;
+    activate: ExtendableEvent;
+    fetch: FetchEvent;
+}
+
+interface Window {
+    clients: { claim(): Promise<void> };
+    skipWaiting(): Promise<void>;
+}

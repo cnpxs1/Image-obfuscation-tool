@@ -3,7 +3,7 @@
     /** 获取当前过滤视图内可见的图片 ID；许可证视图下视为空 */
     function getVisibleImageIds() {
         if (document.querySelector('#mainScroll .content.license-mode')) return [];
-        return Array.from(document.querySelectorAll('#imageList .image-item:not([hidden])'))
+        return Array.from(/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#imageList .image-item:not([hidden])')))
             .map(item => item.dataset.id)
             .filter(Boolean);
     }
@@ -37,6 +37,8 @@
     /**
      * 在顶部显示临时 Toast（最多 1 条），并清空主区进度文本
      * 使用 textContent 而非 innerHTML，避免文件名/错误消息中的 HTML 被解析执行
+     * @param {string} message
+     * @param {number} [duration=2000]
      */
     function showTempStatus(message, duration = 2000) {
         if (batchStatusEl) batchStatusEl.textContent = '';
@@ -88,7 +90,14 @@
         }
     }
 
-    /** 首次创建进度 DOM 或复用已创建的节点，仅更新文本和宽度 */
+    /**
+     * 首次创建进度 DOM 或复用已创建的节点，仅更新文本和宽度
+     * @param {HTMLElement} statusEl
+     * @param {number} current
+     * @param {number} total
+     * @param {string} actionKey
+     * @param {number} [delay=0]
+     */
     function updateProgressStatus(statusEl, current, total, actionKey, delay = 0) {
         const pct = Math.round(current / total * 100);
         const barText = t('progress.barText', { action: t(actionKey), cur: current, total: total, pct: pct });

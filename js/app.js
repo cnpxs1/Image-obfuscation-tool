@@ -3,13 +3,13 @@
 // 全局变量声明
 // =============================================
 
-/** @type {Array} 存储所有图片数据的数组 */
+/** @type {AppImageData[]} 存储所有图片数据的数组 */
 let images = [];
 /** @type {number[]} 按 (w,h) 升序的处理顺序索引，导入/删除时由 updateProcessOrder 更新 */
 let processOrder = [];
 /** 批量导入计数器，确保高并发场景下 ID 唯一性 */
 let _batchIdCounter = 0;
-var isProcessing = false, processingTimer = null, timerEnabled = false;
+let isProcessing = false, processingTimer = null, timerEnabled = false;
 /** 操作显示名（翻译键），encrypt/decrypt/restore 对应 op 段下的键 */
 const OP = { encrypt: 'op.encrypt', decrypt: 'op.decrypt', restore: 'op.restore' };
 
@@ -17,6 +17,10 @@ const OP = { encrypt: 'op.encrypt', decrypt: 'op.decrypt', restore: 'op.restore'
 /** @type {HTMLElement|null} 批量操作状态栏，在 DOMContentLoaded 中初始化 */
 let batchStatusEl = null;
 
+/**
+ * @param {number} n
+ * @param {string} op
+ */
 function startProcessingTimer(n, op) { processingTimer = { s: performance.now(), n, op: OP[op] }; }
 
 /**
@@ -66,7 +70,7 @@ let localStorageEnabled = true;
 /** @type {boolean} 使用 Viewer.js 查看器 */
 let useViewerJs = true;
 /** @type {Function|null} 当前活跃基础查看器的关闭函数，用于新实例接管前彻底清理旧实例 */
-var activeBasicViewerClose = null;
+let activeBasicViewerClose = null;
 /** @type {boolean} 使用 Pickr 颜色选择器 */
 let usePickr = true;
 
@@ -75,11 +79,7 @@ const _origConsoleLog = console.log.bind(console);
 const _origConsoleWarn = console.warn.bind(console);
 
 // ==================== 视图模式管理 ====================
-// 在 app.js 用 var 正式声明（全局状态归属地），view-mode.js/events.js 直接赋值引用
-var currentViewMode = 'grid'; // 'grid' 或 'list'
-var isSwitchingViewMode = false;
-/** @type {ImageLazyLoader|null} 图片缩略图懒加载管理器 */
-var imageLazyLoader = null;
+// currentViewMode / isSwitchingViewMode / imageLazyLoader 在 view-mode.js 中声明（先于本文件加载）
 
 // 全局存储实例（在 storage-adapter.js 加载后创建）
 const storage = new StorageAdapter();
@@ -223,13 +223,17 @@ async function processBatch(operation) {
     }
 }
 
-/** 保存图片（根据 ZIP 开关选择打包/逐个下载） */
+/**
+ * 保存图片（根据 ZIP 开关选择打包/逐个下载）
+ * @param {string} format
+ */
 async function saveImages(format) {
     try {
-        if (document.getElementById('zip-download-toggle')?.checked) {
+        const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
+        if (zipToggle?.checked) {
             await saveImagesAsZip(format);
         } else {
-            await forEachTargetImage('action.save', 50, async (imageData) => {
+            await forEachTargetImage('action.save', 50, async (/** @type {any} */ imageData) => {
                 await saveImageInFormat(imageData, format);
             });
         }
@@ -241,6 +245,8 @@ async function saveImages(format) {
 
 /**
  * 保存图片到本地（公共函数）
+ * @param {AppImageData} imageData
+ * @param {string} format
  */
 async function saveImageInFormat(imageData, format) {
     const blob = await storage.get(`current_${imageData.id}`);
@@ -262,7 +268,11 @@ async function saveImageInFormat(imageData, format) {
 // 选择功能函数
 // =============================================
 
-/** 更新按钮文案节点；带图标按钮只改文字，避免清掉图标 */
+/**
+ * 更新按钮文案节点；带图标按钮只改文字，避免清掉图标
+ * @param {HTMLElement} btn
+ * @param {string} key
+ */
 function setButtonI18nLabel(btn, key) {
     const label = btn.querySelector('[data-i18n]');
     if (label) {
@@ -361,7 +371,10 @@ async function deleteSelectedImages() {
     logLog(t('log.msg.deletedSelected', { n: idsToDelete.length }));
 }
 
-/** 删除单张图片 */
+/**
+ * 删除单张图片
+ * @param {string} imageId
+ */
 async function deleteSingleImage(imageId) {
     if (guardProcessing()) return;
     const imageData = images.find(item => item.id === imageId);
@@ -380,7 +393,11 @@ async function deleteSingleImage(imageId) {
 // 单张图片处理函数
 // =============================================
 
-/** 处理单张图片（UI 入口，含保存） */
+/**
+ * 处理单张图片（UI 入口，含保存）
+ * @param {string} imageId
+ * @param {string} operation
+ */
 async function processSingle(imageId, operation) {
     if (isProcessing) return;
 
@@ -416,7 +433,10 @@ async function processSingle(imageId, operation) {
     }
 }
 
-/** 保存单张图片到本地 */
+/**
+ * 保存单张图片到本地
+ * @param {string} imageId
+ */
 async function saveSingleImage(imageId) {
     const imageData = images.find(item => item.id === imageId);
     if (!imageData) {
@@ -424,7 +444,8 @@ async function saveSingleImage(imageId) {
         return;
     }
 
-    const format = document.getElementById('save-format-select').value;
+    const formatSelect = /** @type {HTMLSelectElement} */ (document.getElementById('save-format-select'));
+    const format = formatSelect.value;
 
     batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.savingSingle', { name: escapeHtml(imageData.name) });
 
@@ -441,7 +462,10 @@ async function saveSingleImage(imageId) {
 // 辅助函数
 // =============================================
 
-/** 格式化字节数为易读格式 (B/KB/MB/GB/TB) */
+/**
+ * 格式化字节数为易读格式 (B/KB/MB/GB/TB)
+ * @param {number} bytes
+ */
 function formatFileSize(bytes) {
     if (!bytes || bytes < 0) return '0 B';
     const k = 1024;
@@ -497,7 +521,7 @@ function updateImageInfo(imageId) {
             save: t('common.save')
         };
         cache.actions.querySelectorAll('.action-btn').forEach(btn => {
-            const op = btn.dataset.operation;
+            const op = btn.getAttribute('data-operation');
             if (btnText[op]) btn.textContent = btnText[op];
         });
         // 全部更新完成后再记账，避免中途异常留下「已刷新」的假状态
@@ -510,7 +534,10 @@ function updateImageCounter() {
     document.getElementById('imageCounter').textContent = t(images.length === 1 ? 'counter.totalOne' : 'counter.total', { n: images.length });
 }
 
-/** 切换空状态提示的显示/隐藏 */
+/**
+ * 切换空状态提示的显示/隐藏
+ * @param {boolean} visible
+ */
 function toggleEmptyState(visible) {
     const emptyState = document.getElementById('emptyState');
     if (emptyState) {

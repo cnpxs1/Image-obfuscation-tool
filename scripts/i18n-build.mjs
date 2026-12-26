@@ -25,7 +25,7 @@ export function discoverBuiltinLanguages(root = ROOT) {
 
     return entries.map(({ id, file }) => {
         const fullPath = path.join(dir, file);
-        const text = fs.readFileSync(fullPath, 'utf8');
+        const text = String(fs.readFileSync(fullPath, 'utf8'));
         let data;
         try {
             data = JSON.parse(text);

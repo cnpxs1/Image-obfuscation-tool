@@ -10,6 +10,7 @@
     /**
      * 根据 Blob MIME 类型判断图片是否可能包含透明通道
      * JPEG/BMP 格式不支持 alpha 通道
+     * @param {string} type
      */
     function blobMayHaveTransparency(type) {
         return type === 'image/png' || type === 'image/webp' || type === 'image/gif';
@@ -96,6 +97,7 @@
 
     /**
      * 颜色变更处理器（具名函数，便于重建时移除旧监听器）
+     * @param {any} color
      */
     function handleColorChange(color) {
         if (colorPickerSyncing) return;
@@ -226,10 +228,10 @@
      * @param {boolean} [force] - 是否强制覆盖当前焦点输入框
      */
     function updateColorInputs(color, force) {
-        const hexInput = document.getElementById('hex-input');
-        const rgbRInput = document.getElementById('rgb-r-input');
-        const rgbGInput = document.getElementById('rgb-g-input');
-        const rgbBInput = document.getElementById('rgb-b-input');
+        const hexInput = /** @type {HTMLInputElement | null} */ (document.getElementById('hex-input'));
+        const rgbRInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-r-input'));
+        const rgbGInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-g-input'));
+        const rgbBInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-b-input'));
         const activeElement = document.activeElement;
 
         const info = color || getCurrentColorInfo();
@@ -240,13 +242,13 @@
             hexInput.value = hex;
         }
         if (r !== undefined && rgbRInput && (force || activeElement !== rgbRInput)) {
-            rgbRInput.value = r;
+            rgbRInput.value = String(r);
         }
         if (g !== undefined && rgbGInput && (force || activeElement !== rgbGInput)) {
-            rgbGInput.value = g;
+            rgbGInput.value = String(g);
         }
         if (b !== undefined && rgbBInput && (force || activeElement !== rgbBInput)) {
-            rgbBInput.value = b;
+            rgbBInput.value = String(b);
         }
     }
 
@@ -288,9 +290,9 @@
      * 从 RGB 输入框更新颜色
      */
     function updateColorFromRgb() {
-        const rgbRInput = document.getElementById('rgb-r-input');
-        const rgbGInput = document.getElementById('rgb-g-input');
-        const rgbBInput = document.getElementById('rgb-b-input');
+        const rgbRInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-r-input'));
+        const rgbGInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-g-input'));
+        const rgbBInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-b-input'));
 
         if (!rgbRInput || !rgbGInput || !rgbBInput) return;
 
@@ -332,7 +334,8 @@
         }
 
         content.classList.add('license-mode');
-        document.getElementById('app')?.classList.add('license-mode');
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.add('license-mode');
 
         const view = document.createElement('section');
         view.id = 'licenseView';
@@ -367,6 +370,10 @@
         const doc = document;
 
         /* 创建副标题 */
+        /**
+         * @param {string} title
+         * @param {string} link
+         */
         function createTitle(title, link) {
             const h2 = doc.createElement('h2');
             h2.className = 'section-title';
@@ -379,6 +386,9 @@
         }
 
         /* 创建描述文本 */
+        /**
+         * @param {string} text
+         */
         function createDesc(text) {
             const p = doc.createElement('p');
             p.className = 'description';
@@ -387,6 +397,9 @@
         }
 
         /* 创建许可证内容 */
+        /**
+         * @param {string} text
+         */
         function createLicense(text) {
             const div = doc.createElement('div');
             div.className = 'license-content';
@@ -395,6 +408,10 @@
         }
 
         /* 创建完整许可证链接 */
+        /**
+         * @param {string} url
+         * @param {string} text
+         */
         function createLicenseLink(url, text) {
             const p = doc.createElement('p');
             p.className = 'license-link';
@@ -404,65 +421,6 @@
             a.textContent = text || t('license.viewFull');
             p.appendChild(a);
             return p;
-        }
-
-        /* 创建可展开/收起的许可证内容 */
-        function createExpandableLicense(summaryText, licenseFetchUrl) {
-            const licenseContainer = doc.createElement('div');
-            licenseContainer.id = 'long-license';
-            licenseContainer.className = 'license-content';
-
-            const summaryDiv = doc.createElement('div');
-            summaryDiv.id = 'long-license-summary';
-            summaryDiv.textContent = summaryText;
-            licenseContainer.appendChild(summaryDiv);
-
-            const fullDiv = doc.createElement('div');
-            fullDiv.id = 'long-license-full';
-            licenseContainer.appendChild(fullDiv);
-
-            const toggleBtn = doc.createElement('button');
-            toggleBtn.id = 'toggle-long-license';
-            toggleBtn.className = 'license-toggle-btn';
-            toggleBtn.textContent = t('common.expand');
-            licenseContainer.appendChild(toggleBtn);
-
-            let isExpanded = false;
-            toggleBtn.addEventListener('click', async function() {
-                if (!isExpanded) {
-                    if (!fullDiv.textContent.trim()) {
-                        try {
-                            const response = await fetch(licenseFetchUrl);
-                            if (response.ok) {
-                                const licenseText = await response.text();
-                                const pre = doc.createElement('pre');
-                                pre.className = 'license-full-text';
-                                pre.textContent = licenseText;
-                                fullDiv.appendChild(pre);
-                            } else {
-                                logError(t('log.category.license'), t('log.msg.licenseLoadFailedHttp', { status: response.status }));
-                                fullDiv.textContent = t('license.loadFailed');
-                                fullDiv.style.color = 'red';
-                            }
-                        } catch (error) {
-                            logError(t('log.category.license'), t('log.msg.licenseLoadFailed', { msg: error.message || error }));
-                            fullDiv.textContent = t('license.loadFailed');
-                            fullDiv.style.color = 'red';
-                        }
-                    }
-                    summaryDiv.style.display = 'none';
-                    fullDiv.style.display = 'block';
-                    toggleBtn.textContent = t('common.collapse');
-                    isExpanded = true;
-                } else {
-                    summaryDiv.style.display = 'block';
-                    fullDiv.style.display = 'none';
-                    toggleBtn.textContent = t('common.expand');
-                    isExpanded = false;
-                }
-            });
-
-            return licenseContainer;
         }
 
         const container = doc.createElement('div');
@@ -492,7 +450,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`;
 
-        const createMitLicense = (copyright) => createLicense(
+        const createMitLicense = (/** @type {string} */ copyright) => createLicense(
             `MIT License\n\n${copyright}\n\n${MIT_LICENSE_BODY}`
         );
 
@@ -514,7 +472,7 @@ Under the following terms:
 This is a human-readable summary of (and not a substitute for) the license.
 Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
 
-        const createCcByNcSaLicense = (copyright) => createLicense(
+        const createCcByNcSaLicense = (/** @type {string} */ copyright) => createLicense(
             `CC BY-NC-SA 4.0\n\n${copyright}\n\n${CC_BY_NC_SA_BODY}`
         );
 
@@ -552,7 +510,8 @@ Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
         if (view) view.remove();
         const content = document.querySelector('#mainScroll .content');
         if (content) content.classList.remove('license-mode');
-        document.getElementById('app')?.classList.remove('license-mode');
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.remove('license-mode');
         const scroller = document.getElementById('mainScroll');
         if (scroller) scroller.scrollTop = 0;
     }
@@ -567,14 +526,15 @@ Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
      *   - 128 200 100        纯数字空格
      *   - #80C864 / 80C864   HEX 格式
      * 返回 {r,g,b} 或 null（无法解析时）
+     * @param {string} input
      */
     function parseColor(input) {
         if (!input || typeof input !== 'string') return null;
         const s = input.trim();
         if (!s) return null;
 
-        const clamp = (v) => Math.max(0, Math.min(255, v));
-        const toInteger = (value) => {
+        const clamp = (/** @type {number} */ v) => Math.max(0, Math.min(255, v));
+        const toInteger = (/** @type {string} */ value) => {
             if (value.endsWith('%')) return Math.round(parseFloat(value) * 2.55);
             return parseInt(value, 10);
         };
