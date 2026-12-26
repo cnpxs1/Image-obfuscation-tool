@@ -59,10 +59,7 @@ interface AppImageData {
     size: number;
     width: number;
     height: number;
-    naturalWidth: number;
-    naturalHeight: number;
     format: string;
-    processed: boolean;
     blobUrl?: string;
     url?: string;
     domCache?: {

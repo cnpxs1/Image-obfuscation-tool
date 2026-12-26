@@ -121,12 +121,7 @@
             if (!hasPrefetchBudget(deadline)) return false;
 
             // 自适应：测量实际缩略图容器尺寸，而非硬编码固定值
-            // 与 updateThumbnail 共用同一份缓存，避免两条路径各量一次
-            const item = getImageItemEl(imageData.id);
-            const container = /** @type {HTMLElement | null} */ (item?.querySelector('.thumbnail-container'));
-            const metrics = getThumbnailMetrics(container);
-            const maxWidth = metrics.width * metrics.dpr;
-            const maxHeight = metrics.height * metrics.dpr;
+            const { metrics, maxWidth, maxHeight } = getThumbnailTarget(imageData.id);
 
             const thumbBlob = await withImageBitmap(fullBlob, bitmap =>
                 generateThumbnailBlob(bitmap, maxWidth, maxHeight)
@@ -250,6 +245,23 @@
 
     window.addEventListener('resize', invalidateThumbnailMetrics);
 
+    /**
+     * 取得缩略图容器及目标缓存尺寸（CSS 尺寸 × DPR）
+     * @param {string} imageId
+     * @returns {{ container: HTMLElement | null, metrics: { key: string, width: number, height: number, dpr: number }, maxWidth: number, maxHeight: number }}
+     */
+    function getThumbnailTarget(imageId) {
+        const item = getImageItemEl(imageId);
+        const container = /** @type {HTMLElement | null} */ (item?.querySelector('.thumbnail-container'));
+        const metrics = getThumbnailMetrics(container);
+        return {
+            container: container,
+            metrics: metrics,
+            maxWidth: metrics.width * metrics.dpr,
+            maxHeight: metrics.height * metrics.dpr
+        };
+    }
+
     /** 缩略图缓存对应的布局键（imageId → key），用于切换视图时判断是否需要重建 */
     const thumbLayoutKeys = new Map();
 
@@ -370,11 +382,7 @@
             if (!bitmap) bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
 
             // 1. 获取实际容器尺寸（响应式网格下宽度可变，高度固定 150px）
-            const item = getImageItemEl(imageId);
-            const container = /** @type {HTMLElement | null} */ (item?.querySelector('.thumbnail-container'));
-            const metrics = getThumbnailMetrics(container);
-            const maxWidth = metrics.width * metrics.dpr;
-            const maxHeight = metrics.height * metrics.dpr;
+            const { container, metrics, maxWidth, maxHeight } = getThumbnailTarget(imageId);
 
             // 2. 基于实际容器尺寸生成缩略图缓存
             const thumbBlob = await generateThumbnailBlob(bitmap, maxWidth, maxHeight);

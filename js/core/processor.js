@@ -320,7 +320,6 @@
         await storage.set(`current_${imageData.id}`, originalBlob);
         imageData.scrambleLevel = 0;
         imageData.format = (originalBlob.type || 'image/png').replace('image/', '').toUpperCase();
-        imageData.processed = false;
         imageData.size = originalBlob.size;
         await updateThumbnail(imageData.id, originalBlob);
         updateImageInfo(imageData.id);
@@ -340,7 +339,6 @@
         // 仅在存储成功后更新元数据，避免写入失败时级别与实际 Blob 错位
         imageData.scrambleLevel = (imageData.scrambleLevel || 0) + (operation === 'encrypt' ? 1 : -1);
         imageData.format = 'PNG';
-        imageData.processed = true;
         imageData.size = newBlob.size;
 
         // 复用 canvas 生成缩略图，避免二次解码

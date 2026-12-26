@@ -223,6 +223,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const rgbGInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-g-input'));
     const rgbBInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-b-input'));
 
+    /**
+     * 从粘贴事件读取颜色，并兼容旧版 window.clipboardData
+     * @param {ClipboardEvent} e
+     * @returns {{r: number, g: number, b: number}|null}
+     */
+    function getPastedColor(e) {
+        const clipboardData = e.clipboardData || window.clipboardData;
+        if (!clipboardData) return null;
+        return parseColor(clipboardData.getData('text'));
+    }
+
     if (hexInput) {
         let isHexInputBusy = false;
         let lastValidValue = '#FFFFFF';
@@ -267,10 +278,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         hexInput.addEventListener('paste', (e) => {
-            const clipboardData = e.clipboardData || window.clipboardData;
-            if (!clipboardData) return;
-            const pasteText = clipboardData.getData('text');
-            const rgb = parseColor(pasteText);
+            const rgb = getPastedColor(e);
             if (rgb) {
                 e.preventDefault();
                 const hex = '#' + [rgb.r, rgb.g, rgb.b]
@@ -297,10 +305,7 @@ document.addEventListener('DOMContentLoaded', function() {
     [rgbRInput, rgbGInput, rgbBInput].forEach(input => {
         if (input) {
             input.addEventListener('paste', (e) => {
-                const clipboardData = e.clipboardData || window.clipboardData;
-                if (!clipboardData) return;
-                const pasteText = clipboardData.getData('text');
-                const rgb = parseColor(pasteText);
+                const rgb = getPastedColor(e);
 
                 if (rgb && rgbRInput && rgbGInput && rgbBInput) {
                     e.preventDefault();

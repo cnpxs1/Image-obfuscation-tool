@@ -636,37 +636,6 @@
     font-size: var(--fs-12);
 }
 
-.license-view .license-toggle-btn {
-    display: block;
-    padding: var(--sp-3) 0 0;
-    border: 0;
-    background: transparent;
-    color: var(--accent);
-    font-size: var(--fs-13);
-    cursor: pointer;
-}
-
-.license-view .license-toggle-btn:hover {
-    text-decoration: underline;
-}
-
-.license-view #long-license {
-    min-height: 100px;
-    padding-bottom: var(--sp-2);
-}
-
-.license-view #long-license-full {
-    display: none;
-    overflow-x: auto;
-    white-space: pre;
-}
-
-.license-view .license-full-text {
-    margin: 0;
-    font-family: var(--font-mono), monospace;
-    white-space: pre;
-}
-
 /* 内容工具栏：位于滚动区外的固定网格行，滚动时不参与滚动 */
 .content-head {
     grid-row: 1;

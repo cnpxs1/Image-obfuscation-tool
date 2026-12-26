@@ -455,6 +455,17 @@ function syncViewerLoadingCenter() {
 
         const PLACEHOLDER_SRC = getImageBrokenSrc();
 
+        /**
+         * 图片超时或加载失败时的统一收尾：释放 Blob URL 并切换占位图
+         * @param {HTMLImageElement} img
+         */
+        function markImageLoadFailed(img) {
+            releaseImgBlob(img);
+            img.onerror = null;
+            img.dataset.loadFailed = 'true';
+            img.src = PLACEHOLDER_SRC;
+        }
+
         // 预先创建所有图片元素，按顺序同步添加到 DOM，然后等待它们加载完成
         const imgElements = new Array(images.length); // 预分配数组
         logLog(t('log.msg.creatingImageElements', { n: images.length }));
@@ -490,11 +501,8 @@ function syncViewerLoadingCenter() {
                     const blobSizeMB = (blob?.size || 0) / (1024 * 1024);
                     const dynTimeout = Math.max(8000, Math.min(60000, blobSizeMB * 3000));
                     const timeoutId = setTimeout(() => {
-                        logError(imageData.name, t('log.msg.imageLoadTimeout', { n: (dynTimeout/1000).toFixed(0) }));
-                        releaseImgBlob(img);
-                        img.onerror = null;
-                        img.dataset.loadFailed = 'true';
-                        img.src = PLACEHOLDER_SRC;
+                        logError(imageData.name, t('log.msg.imageLoadTimeout', { n: (dynTimeout / 1000).toFixed(0) }));
+                        markImageLoadFailed(img);
                         resolve(img);
                     }, dynTimeout);
                     timeoutIds.push(timeoutId);
@@ -508,10 +516,7 @@ function syncViewerLoadingCenter() {
                     img.onerror = () => {
                         clearTimeout(timeoutId);
                         logError(imageData.name, t('log.msg.imageLoadFailed'));
-                        releaseImgBlob(img);
-                        img.onerror = null;
-                        img.dataset.loadFailed = 'true';
-                        img.src = PLACEHOLDER_SRC;
+                        markImageLoadFailed(img);
                         resolve(img);
                     };
                 }).catch((err) => {

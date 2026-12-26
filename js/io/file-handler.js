@@ -138,10 +138,7 @@
             size: blob.size,
             width: width,
             height: height,
-            naturalWidth: width,
-            naturalHeight: height,
-            format: originalFormat,
-            processed: false
+            format: originalFormat
         };
     }
 

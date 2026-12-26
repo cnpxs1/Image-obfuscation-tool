@@ -12,6 +12,43 @@ const canvasPoolBySize = new Map();
 const recentCanvasSizes = new Map(); // key: "WxH", value: 最近使用次数
 
 /**
+ * 取得指定尺寸的 Canvas 池，不存在时创建
+ * @param {string} key
+ * @returns {HTMLCanvasElement[]}
+ */
+function getCanvasPool(key) {
+    let pool = canvasPoolBySize.get(key);
+    if (!pool) {
+        pool = [];
+        canvasPoolBySize.set(key, pool);
+    }
+    return pool;
+}
+
+/**
+ * 创建指定尺寸的 Canvas，并提前初始化 2D 上下文
+ * @param {number} width
+ * @param {number} height
+ * @returns {HTMLCanvasElement}
+ */
+function createPooledCanvas(width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
+    return canvas;
+}
+
+/**
+ * 清零 Canvas 尺寸以释放其位图内存
+ * @param {HTMLCanvasElement} canvas
+ */
+function disposeCanvas(canvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+}
+
+/**
  * 从Canvas池获取指定尺寸的Canvas对象
  * @param {number} width - 所需Canvas宽度
  * @param {number} height - 所需Canvas高度
@@ -26,12 +63,7 @@ function getCanvasFromPool(width, height) {
     // 记录实际请求的尺寸，用于页面可见时的智能预创建
     recentCanvasSizes.set(key, (recentCanvasSizes.get(key) || 0) + 1);
 
-    let pool = canvasPoolBySize.get(key);
-
-    if (!pool) {
-        pool = [];
-        canvasPoolBySize.set(key, pool);
-    }
+    const pool = getCanvasPool(key);
 
     if (pool.length > 0) {
         const canvas = pool.pop();
@@ -43,11 +75,7 @@ function getCanvasFromPool(width, height) {
     }
 
     // 池为空时创建新Canvas并设置尺寸，初始化上下文避免后续getContext属性不匹配
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
-    return canvas;
+    return createPooledCanvas(width, height);
 }
 
 /**
@@ -61,12 +89,7 @@ function releaseCanvasToPool(canvas) {
     // 使用Canvas的实际尺寸作为键
     const key = `${canvas.width}x${canvas.height}`;
 
-    // 确保该尺寸组存在
-    if (!canvasPoolBySize.has(key)) {
-        canvasPoolBySize.set(key, []);
-    }
-
-    const pool = canvasPoolBySize.get(key);
+    const pool = getCanvasPool(key);
 
     // 限制每个尺寸组的最大容量为5个Canvas对象
     if (pool.length < 5) {
@@ -91,10 +114,7 @@ function smartClearCanvasPools() {
                 const canvasesToClear = pool.slice(RETAIN_COUNT_PER_SIZE);
 
                 // 清理多余的Canvas
-                canvasesToClear.forEach(canvas => {
-                    canvas.width = 0;
-                    canvas.height = 0;
-                });
+                canvasesToClear.forEach(disposeCanvas);
 
                 // 保留指定数量的Canvas
                 pool.length = 0;
@@ -103,10 +123,7 @@ function smartClearCanvasPools() {
             }
         } else {
             // 非常用尺寸完全清理
-            pool.forEach(canvas => {
-                canvas.width = 0;
-                canvas.height = 0;
-            });
+            pool.forEach(disposeCanvas);
             const cleanedCount = pool.length;
             pool.length = 0;
             logLog(t('log.msg.cleanedUnusedCanvas', { key: key, n: cleanedCount }));
@@ -138,20 +155,11 @@ function preCreateCommonCanvases() {
 
     topSizes.forEach(([key]) => {
         const [w, h] = key.split('x').map(Number);
-        let pool = canvasPoolBySize.get(key);
-
-        if (!pool) {
-            pool = [];
-            canvasPoolBySize.set(key, pool);
-        }
+        const pool = getCanvasPool(key);
 
         // 确保每个常用尺寸至少有2个Canvas
         while (pool.length < 2) {
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
-            pool.push(canvas);
+            pool.push(createPooledCanvas(w, h));
         }
     });
 
@@ -165,11 +173,7 @@ function preCreateCommonCanvases() {
  */
 function clearAllCanvasPools() {
     canvasPoolBySize.forEach((pool) => {
-        pool.forEach(canvas => {
-            // 重置尺寸以帮助垃圾回收
-            canvas.width = 0;
-            canvas.height = 0;
-        });
+        pool.forEach(disposeCanvas);
         pool.length = 0;
     });
     canvasPoolBySize.clear();

@@ -155,41 +155,6 @@ textarea {
     background-clip: padding-box;
 }
 
-/* ---- 通用 flex 工具类（保留兼容） ---- */
-.flex-center {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.flex-v-center {
-    display: flex;
-    align-items: center;
-}
-
-.flex-col {
-    display: flex;
-    flex-direction: column;
-}
-
-.flex-wrap {
-    display: flex;
-    flex-wrap: wrap;
-}
-
-/* 仅供屏幕阅读器 */
-.sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-}
-
 .skip-link {
     position: fixed;
     top: -100px;
