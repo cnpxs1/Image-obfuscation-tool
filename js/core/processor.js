@@ -10,9 +10,7 @@
 
     // ---- Worker 池并发处理 ----
 
-    // Worker 常驻曲线的整池内存预算：4K 曲线 33 MB × 7 个 Worker 会到 231 MB，
-    // 超出则改为逐张传递；1080p 约 8 MB，可以常驻。
-    const CURVE_CACHE_BUDGET_BYTES = 96 * 1024 * 1024;
+    // 每个 Worker 只常驻最近一条曲线；同一尺寸连续任务直接复用，不再重复克隆。
     // 复用缓冲的上限（只保留一块）：超过此值不再缓存，避免大图长期占住内存
     const MAX_SPARE_BYTES = 256 * 1024 * 1024;
 
@@ -154,6 +152,22 @@
         get failed() { return this._failed; }
 
         /**
+         * 选择空闲 Worker：优先复用已持有同尺寸曲线的 Worker，减少曲线发送与克隆。
+         * @param {string} key
+         * @returns {{ busy: boolean, worker: Worker, curveKey: string | null } | null}
+         */
+        _findIdleWorker(key) {
+            let fallback = null;
+            for (let i = 0; i < this.workers.length; i++) {
+                const entry = this.workers[i];
+                if (entry.busy) continue;
+                if (entry.curveKey === key) return entry;
+                if (!fallback) fallback = entry;
+            }
+            return fallback;
+        }
+
+        /**
          * 提交像素映射任务到空闲 Worker，无空闲时排队
          * @param {PixelTask} task - 曲线、偏移与方向由主线程传入
          * @returns {Promise<ArrayBuffer>} dstBuffer
@@ -161,10 +175,7 @@
         process(task) {
             const self = this;
             return new Promise(function(resolve, reject) {
-                let idle = null;
-                for (let i = 0; i < self.workers.length; i++) {
-                    if (!self.workers[i].busy) { idle = self.workers[i]; break; }
-                }
+                const idle = self._findIdleWorker(task.key);
                 if (idle) {
                     self._dispatch(idle, task, resolve, reject);
                 } else {
@@ -201,9 +212,8 @@
                 self._processQueue();
             };
 
-            // 曲线仅在尺寸变化时发送；超出内存预算的大图逐张发送
-            const cacheable = task.curve.byteLength * this.size <= CURVE_CACHE_BUDGET_BYTES;
-            const needCurve = !cacheable || entry.curveKey !== task.key;
+            // 曲线仅在尺寸变化时发送；Worker 内保留最近一条，同尺寸任务直接复用
+            const needCurve = entry.curveKey !== task.key;
             const message = {
                 srcBuffer: task.srcBuffer,
                 totalPixels: task.totalPixels,
@@ -255,13 +265,11 @@
                 }
                 return;
             }
-            let idle = null;
-            for (let i = 0; i < this.workers.length; i++) {
-                if (!this.workers[i].busy) { idle = this.workers[i]; break; }
-            }
+            const next = this.queue[0];
+            const idle = this._findIdleWorker(next.task.key);
             if (!idle) return;
 
-            const next = this.queue.shift();
+            this.queue.shift();
             this._dispatch(idle, next.task, next.resolve, next.reject);
         }
 
