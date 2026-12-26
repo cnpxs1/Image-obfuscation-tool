@@ -117,6 +117,7 @@
         try {
             const fullBlob = await storage.get(`current_${imageData.id}`);
             if (!fullBlob) return true;
+            if (currentViewMode === 'list') return true;
             if (isLazyLoaderBusy()) return false;
             if (!hasPrefetchBudget(deadline)) return false;
 
@@ -192,7 +193,7 @@
      * @param {AppImageData} imageData - 图片数据对象
      */
     function schedulePrefetch(imageData) {
-        if (!imageData || !imageData.id || prefetchQueuedIds.has(imageData.id)) return;
+        if (!imageData || !imageData.id || currentViewMode === 'list' || prefetchQueuedIds.has(imageData.id)) return;
         prefetchQueuedIds.add(imageData.id);
         prefetchQueue.push(imageData);
         schedulePrefetchIdle();
@@ -277,9 +278,18 @@
     }
 
     /**
+     * 标记指定图片的缩略图缓存失效；实际删除推迟到切回网格时统一处理，
+     * 避免列表模式下逐张等待存储删除。切回网格后会按当前网格尺寸重建。
+     * @param {string} imageId
+     */
+    function invalidateThumbCache(imageId) {
+        thumbLayoutKeys.set(imageId, 'stale');
+    }
+
+    /**
      * 删除与网格布局不匹配的缩略图缓存
-     * 列表模式下容器只有 60×60，按它生成的缓存切回网格后会被放大显示而发糊；
-     * 这里直接删掉，交给懒加载按网格尺寸重建
+     * 例如 DPR 变化产生的旧缓存，或列表模式内容更新后留下的失效标记；
+     * 这里直接删掉，交给懒加载按网格尺寸重建。
      * @param {AppImageData[]} imageList - 图片数据数组
      * @returns {Promise<number>} 实际删除的数量
      */
@@ -370,7 +380,8 @@
     }
 
     /**
-     * 更新缩略图显示
+     * 更新缩略图显示。列表模式不显示缩略图，只作废旧缓存并跳过生成；
+     * 切回网格后由懒加载器按当前网格尺寸重建。
      * @param {string} imageId - 图片 ID
      * @param {Blob} blob - 未提供 source 时用于解码
      * @param {ImageBitmap|HTMLCanvasElement} [source] - 可复用的已解码源
@@ -379,7 +390,16 @@
         let bitmap = source || null;
         const ownsBitmap = !source;
         try {
+            if (currentViewMode === 'list') {
+                invalidateThumbCache(imageId);
+                return;
+            }
+
             if (!bitmap) bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
+            if (currentViewMode === 'list') {
+                invalidateThumbCache(imageId);
+                return;
+            }
 
             // 1. 获取实际容器尺寸（响应式网格下宽度可变，高度固定 150px）
             const { container, metrics, maxWidth, maxHeight } = getThumbnailTarget(imageId);
