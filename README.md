@@ -62,14 +62,14 @@ pnpm preview
 | --- | --- |
 | `dist/static/` | 多文件静态站点，可直接部署到任意静态服务器 |
 | `dist/single/index.html` | 完全自包含的单文件 HTML，第三方库、样式与图标均已内联 |
-| `dist/image-obfuscation-tool-static.zip` | `dist/static` 的 ZIP 压缩包（兼容性优先） |
-| `dist/image-obfuscation-tool-static.7z` | `dist/static` 的 7z 压缩包（体积更小） |
+| `dist/image-obfuscation-tool-static.zip` | `dist/static` 的 ZIP 压缩包（包根目录附带 `server.py`，兼容性优先） |
+| `dist/image-obfuscation-tool-static.7z` | `dist/static` 的 7z 压缩包（包根目录附带 `server.py`，体积更小） |
 
-多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 的发布源为 `main` 分支的 `docs/` 目录，本地构建的 `dist/` 不入库。
+压缩包根目录包含站点文件和 `server.py`，但 `server.py` 不会复制到 `dist/static/`。多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 的发布源为 `main` 分支的 `docs/` 目录，本地构建的 `dist/` 不入库。
 
 ### 无 Node 环境预览
 
-发布包可直接使用。若获得的是源码副本，且已经包含由 `pnpm sync-assets` 生成的 `assets/`，可以使用：
+发布包（ZIP / 7z 解压后的目录）可直接使用：`server.py` 已放在与 `index.html` 同级的包根目录，在该目录执行：
 
 ```bash
 python server.py
@@ -255,7 +255,7 @@ Image-obfuscation-tool/
 | `pnpm build` | 生成多文件站点、单文件 HTML、ZIP 与 7z；可追加 `--langs` |
 | `pnpm build:static` | 只构建 `dist/static` |
 | `pnpm build:single` | 先构建静态站点，再生成 `dist/single/index.html` |
-| `pnpm zip` | 将 `dist/static` 打包为 ZIP / 7z |
+| `pnpm zip` | 将 `dist/static` 与 `server.py` 打包为 ZIP / 7z（`server.py` 只进压缩包，不写入 `dist/static`） |
 | `pnpm typecheck` | 使用 `tsc --checkJs` 与 suggestion diagnostics 检查 `js/` 与 `sw.js`（不产出文件） |
 | `pnpm check:duplicates` | 使用 jscpd 检查 JS / CSS 源码中的重复代码块 |
 | `pnpm preview` | 预览 `dist/static`（默认监听 `0.0.0.0:4173`） |
