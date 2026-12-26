@@ -93,14 +93,19 @@
      */
     function permutePixelsByCurve(srcU32, dstU32, curve, offset, encrypt) {
         const total = curve.length;
-        let i = 0;
+        let i = 0, j;
         if (encrypt) {
-            for (; i < offset; i++) dstU32[curve[i]] = srcU32[curve[i - offset + total]];
-            for (; i < total; i++) dstU32[curve[i]] = srcU32[curve[i - offset]];
+            // 两个下标同步递增，避免每轮重复计算 i±offset
+            j = total - offset;
+            for (; i < offset; i++, j++) dstU32[curve[i]] = srcU32[curve[j]];
+            j = 0;
+            for (; i < total; i++, j++) dstU32[curve[i]] = srcU32[curve[j]];
         } else {
             const tail = total - offset;
-            for (; i < tail; i++) dstU32[curve[i]] = srcU32[curve[i + offset]];
-            for (; i < total; i++) dstU32[curve[i]] = srcU32[curve[i + offset - total]];
+            j = offset;
+            for (; i < tail; i++, j++) dstU32[curve[i]] = srcU32[curve[j]];
+            j = 0;
+            for (; i < total; i++, j++) dstU32[curve[i]] = srcU32[curve[j]];
         }
     }
 

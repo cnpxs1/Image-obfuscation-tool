@@ -41,22 +41,26 @@
             var srcU32 = new Uint32Array(srcBuffer);
             var dstU32 = new Uint32Array(dstBuffer);
 
-            // 按曲线序推进；拆分循环只为去掉每轮的取模分支
-            var i;
+            // 按曲线序推进；拆分循环去掉取模，源索引 j 独立递增避免每轮重复计算 i±offset
+            var i, j;
             if (encrypt) {
-                for (i = 0; i < offset; i++) {
-                    dstU32[curve[i]] = srcU32[curve[i - offset + totalPixels]];
+                j = totalPixels - offset;
+                for (i = 0; i < offset; i++, j++) {
+                    dstU32[curve[i]] = srcU32[curve[j]];
                 }
-                for (; i < totalPixels; i++) {
-                    dstU32[curve[i]] = srcU32[curve[i - offset]];
+                j = 0;
+                for (; i < totalPixels; i++, j++) {
+                    dstU32[curve[i]] = srcU32[curve[j]];
                 }
             } else {
                 var tail = totalPixels - offset;
-                for (i = 0; i < tail; i++) {
-                    dstU32[curve[i]] = srcU32[curve[i + offset]];
+                j = offset;
+                for (i = 0; i < tail; i++, j++) {
+                    dstU32[curve[i]] = srcU32[curve[j]];
                 }
-                for (; i < totalPixels; i++) {
-                    dstU32[curve[i]] = srcU32[curve[i + offset - totalPixels]];
+                j = 0;
+                for (; i < totalPixels; i++, j++) {
+                    dstU32[curve[i]] = srcU32[curve[j]];
                 }
             }
 
