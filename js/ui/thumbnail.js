@@ -138,6 +138,7 @@
 
         try {
             // 串行刷新，避免大量并发导致内存压力
+            const progressThrottle = createProgressThrottleState();
             for (let i = 0; i < totalCount; i++) {
                 const imageData = snapshot[i];
                 if (!imageData) continue;
@@ -159,7 +160,7 @@
                 }
 
                 // 更新进度显示
-                await updateProgressStatus(batchStatusEl, i + 1, totalCount, 'action.refreshThumbs', 10);
+                await updateProgressStatusThrottled(batchStatusEl, i + 1, totalCount, 'action.refreshThumbs', progressThrottle);
             }
 
             showBatchStatus(successCount, failureCount, 'action.refresh');

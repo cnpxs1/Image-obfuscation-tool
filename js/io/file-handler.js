@@ -307,6 +307,7 @@
 
         // 图片分支：先并行准备所有图片数据，再批量渲染 DOM
         const regularImageDataBatch = [];
+        const progressThrottle = createProgressThrottleState();
         for (let i = 0; i < totalImages; i++) {
             try {
                 const imageData = await prepareImageData(validImages[i]);
@@ -316,12 +317,8 @@
                 logError(validImages[i].name, t('log.msg.addFailed', { msg: err.message || t('error.unknown') }));
                 errorCount++;
             }
-            // 每张图更新一次进度（短暂延迟让浏览器刷新 UI，同时避免 I/O 争用）
-            if (i < totalImages - 1) {
-                await updateProgressStatus(batchStatusEl, i + 1, totalImages, 'action.prepare', 16);
-            } else {
-                await updateProgressStatus(batchStatusEl, i + 1, totalImages, 'action.prepare');
-            }
+            // 按时间节流更新进度，不再每张图固定等待；必要时让出宏任务供浏览器绘制。
+            await updateProgressStatusThrottled(batchStatusEl, i + 1, totalImages, 'action.prepare', progressThrottle);
         }
         // 批量渲染所有普通图片的 DOM 容器（单次重排）
         commitImageBatch(regularImageDataBatch);

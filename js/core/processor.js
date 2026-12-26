@@ -520,6 +520,7 @@
         const semaphore = useSerial ? null : new Semaphore(Math.max(1, pool.size * 2));
         let successCount = 0, failureCount = 0;
         let completed = 0;
+        const progressThrottle = createProgressThrottleState();
 
         // 串行降级与 Worker 并发共用失败日志、卡片遮罩和进度记录
         const runTask = async function(/** @type {AppImageData} */ imageData) {
@@ -541,7 +542,7 @@
                 if (overlay) overlay.remove();
                 completed++;
                 try {
-                    await updateProgressStatus(batchStatusEl, completed, tasks.length, 'action.process');
+                    await updateProgressStatusThrottled(batchStatusEl, completed, tasks.length, 'action.process', progressThrottle);
                 } finally {
                     if (acquired) semaphore.release();
                 }

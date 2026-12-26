@@ -167,11 +167,10 @@ function guardEmptySelection() {
 /**
  * 批量遍历目标图片的通用循环骨架，消除 processBatch / saveImages 中的重复代码
  * @param {string} actionVerbKey - 动作动词的翻译键（action.process / action.save ...）
- * @param {number|undefined} delayMs - 进度更新的延时
  * @param {Function} processorFn - (imageData, imageId) => Promise<void>
  * @returns {Promise<{successCount: number, failureCount: number}|null>}
  */
-async function forEachTargetImage(actionVerbKey, delayMs, processorFn) {
+async function forEachTargetImage(actionVerbKey, processorFn) {
     const targetIds = guardEmptySelection();
     if (!targetIds) return null;
 
@@ -180,6 +179,7 @@ async function forEachTargetImage(actionVerbKey, delayMs, processorFn) {
 
     const imageMap = new Map(images.map(item => [item.id, item]));
     let successCount = 0, failureCount = 0;
+    const progressThrottle = createProgressThrottleState();
     for (let i = 0; i < targetIds.length; i++) {
         const imageId = targetIds[i];
         const imageData = imageMap.get(imageId);
@@ -195,7 +195,7 @@ async function forEachTargetImage(actionVerbKey, delayMs, processorFn) {
             failureCount++;
             logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
         }
-        await updateProgressStatus(batchStatusEl, i + 1, targetIds.length, actionVerbKey, delayMs);
+        await updateProgressStatusThrottled(batchStatusEl, i + 1, targetIds.length, actionVerbKey, progressThrottle);
     }
     showBatchStatus(successCount, failureCount, actionVerbKey);
     return { successCount, failureCount };
@@ -233,7 +233,7 @@ async function saveImages(format) {
         if (zipToggle?.checked) {
             await saveImagesAsZip(format);
         } else {
-            await forEachTargetImage('action.save', 50, async (/** @type {any} */ imageData) => {
+            await forEachTargetImage('action.save', async (/** @type {any} */ imageData) => {
                 await saveImageInFormat(imageData, format);
             });
         }

@@ -96,9 +96,8 @@
      * @param {number} current
      * @param {number} total
      * @param {string} actionKey
-     * @param {number} [delay=0]
      */
-    function updateProgressStatus(statusEl, current, total, actionKey, delay = 0) {
+    function updateProgressStatus(statusEl, current, total, actionKey) {
         const pct = Math.round(current / total * 100);
         const barText = t('progress.barText', { action: t(actionKey), cur: current, total: total, pct: pct });
         const cached = statusEl._progressEls;
@@ -120,8 +119,40 @@
             statusEl._progressEls = { text, fill };
         }
         scheduleProgressDockSync();
-        if (delay > 0) {
-            return new Promise(resolve => setTimeout(resolve, delay));
+    }
+
+    /** 进度条最短刷新间隔：进度只是反馈，不需要逐张重绘。 */
+    const PROGRESS_REFRESH_INTERVAL_MS = 50;
+
+    /**
+     * 一次批量任务的进度刷新节流状态。
+     * @typedef {{ lastUpdate: number }} ProgressThrottleState
+     */
+
+    /** @returns {ProgressThrottleState} */
+    function createProgressThrottleState() {
+        return { lastUpdate: -Infinity };
+    }
+
+    /**
+     * 按时间节流更新进度：默认每 50ms 最多刷新一次，最后一个进度强制刷新。
+     * 只有真正重绘且页面可见时才让出一个任务给浏览器绘制，不再让每张图片都固定等待。
+     * @param {HTMLElement} statusEl
+     * @param {number} current
+     * @param {number} total
+     * @param {string} actionKey
+     * @param {ProgressThrottleState} state
+     * @param {number} [interval=PROGRESS_REFRESH_INTERVAL_MS]
+     * @returns {Promise<void>}
+     */
+    async function updateProgressStatusThrottled(statusEl, current, total, actionKey, state, interval = PROGRESS_REFRESH_INTERVAL_MS) {
+        const now = performance.now();
+        if (current < total && now - state.lastUpdate < interval) return;
+
+        state.lastUpdate = now;
+        updateProgressStatus(statusEl, current, total, actionKey);
+        // 隐藏标签页无需绘制进度；同时避免 setTimeout 在后台被节流到秒级而拖慢批处理。
+        if (document.visibilityState !== 'hidden') {
+            await new Promise(resolve => setTimeout(resolve, 0));
         }
-        return Promise.resolve();
     }
