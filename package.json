@@ -7,7 +7,7 @@
   "description": "基于希尔伯特曲线的纯前端图像混淆/解混淆工具",
   "scripts": {
     "sync-assets": "node scripts/sync-assets.mjs",
-    "predev": "pnpm sync-assets",
+    "predev": "pnpm sync-assets && node scripts/gen-builtin-langs.mjs",
     "dev": "vite",
     "gen-langs": "node scripts/gen-builtin-langs.mjs",
     "prebuild": "pnpm sync-assets && node scripts/gen-builtin-langs.mjs",
@@ -17,6 +17,7 @@
     "build:single": "node scripts/build-single.mjs",
     "zip": "node scripts/zip-static.mjs",
     "build": "node scripts/build.mjs",
+    "pretypecheck": "node scripts/gen-builtin-langs.mjs",
     "typecheck": "tsc -p tsconfig.json && node scripts/check-ts-suggestions.mjs",
     "check:duplicates": "jscpd js scripts sw.js vite.config.js css --config .jscpd.json",
     "preview": "vite preview --outDir dist/static --host 0.0.0.0"

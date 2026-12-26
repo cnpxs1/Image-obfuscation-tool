@@ -75,7 +75,7 @@ pnpm preview
 python server.py
 ```
 
-或使用任意静态服务器托管站点。`server.py` 默认监听 `8080`，支持 gzip、ETag 与 no-cache。仅使用源码根目录部署时，第三方库的本地降级副本需要先通过 `pnpm sync-assets` 生成。
+或使用任意静态服务器托管站点。`server.py` 默认监听 `8080`，支持 gzip、ETag 与 no-cache。仅使用源码根目录部署时，第三方库的本地降级副本需要先通过 `pnpm sync-assets` 生成，内联语言快照需要先通过 `pnpm gen-langs` 生成。
 
 ## 使用说明
 
@@ -185,7 +185,7 @@ python server.py
 - `meta.name` 必填，用于在语言菜单中显示；`meta.id` 缺省时使用文件名。
 - 嵌套键会展开为「段.键」形式；缺失的键会回退到 `zh-CN`。
 - `{n}`、`{name}` 等占位符由程序替换，翻译时请保留占位符并调整语序。
-- 修改 `i18n/*.json` 后运行 `pnpm gen-langs`，或直接执行 `pnpm build`，会重新生成 `js/i18n/builtin-langs.js` 内联快照；单文件与 `file://` 场景会使用该快照。
+- `js/i18n/builtin-langs.js` 是由 `i18n/*.json` 生成的构建文件，不入库；`pnpm gen-langs`、`pnpm dev`、`pnpm typecheck` 与 `pnpm build` 会自动生成。单文件与 `file://` 场景会使用该快照。
 
 ## 📂 项目文件结构
 
@@ -240,7 +240,7 @@ Image-obfuscation-tool/
 └── .gitignore                     # Git 忽略规则
 ```
 
-`assets/`、`dist/` 与 `dev-docs/` 为生成或本地内容，不进入版本库；`docs/` 由 CI 自动提交。
+`assets/`、`js/i18n/builtin-langs.js`、`dist/` 与 `dev-docs/` 为生成或本地内容，不进入版本库；`docs/` 由 CI 自动提交。
 
 ## 开发与构建
 
@@ -281,7 +281,7 @@ pnpm build --langs=zh-CN,en-US
 - `i18n/template.json` 是语言导入模板，不属于内置语言，任何构建都会保留。
 - 不传 `--langs` 时，如设置了 `BUILD_LANGS` 环境变量则使用它，否则包含全部内置语言；命令行参数优先于环境变量。
 - `BUILD_LANGS` 也可配合 `pnpm build:static` / `pnpm build:single` 使用，以便在 CI 或自定义脚本中裁剪静态产物。
-- 只选择部分语言时，源码中的 `js/i18n/builtin-langs.js` 仍保持全部语言快照（供开发和 `pnpm gen-langs` 使用），只有构建产物会被裁剪。
+- 只选择部分语言时，源码中生成的 `js/i18n/builtin-langs.js` 仍保持全部语言快照（供开发和 `pnpm gen-langs` 使用），只有构建产物会被裁剪。
 - 如果构建未包含 `zh-CN`，运行时回退语言会自动选用第一个可用内置语言；例如仅构建 `en-US` 时会以英文正常启动。
 
 ### 构建说明
