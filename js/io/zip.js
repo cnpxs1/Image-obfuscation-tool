@@ -618,7 +618,7 @@
     }
 
     /**
-     * 打包下载选中的图片为 ZIP 文件（流式压缩，逐张处理避免内存堆积）
+     * 打包下载选中的图片为 ZIP 文件（流式写入；已压缩格式直接 stored，BMP 走 deflate）
      * @param {string} format - 保存格式：'png'|'jpg'|'bmp'|'webp'
      * @returns {Promise<void>}
      */
@@ -638,11 +638,22 @@
         const targetFormat = format.toLowerCase();
         const webpSupported = targetFormat === 'webp' ? await isWebPSupported() : false;
 
-        // 流式 ZIP：数据通过 ZipDeflate 逐张推入，不在内存中保留所有图片原始数据
+        // 流式 ZIP：数据经 ZipDeflate / ZipPassThrough 推入，不在内存中保留所有图片原始数据
         const zipChunks = [];
         let streamError = null;
+        /** @type {() => void} */
+        let notifyStreamError = function() {};
+        // 任一压缩流出错时 fflate 会终止其他 Worker，等待中的 Promise 可能永远不返回；
+        // 用该信号中断槽位等待和收尾等待，避免导出 Promise 悬挂。
+        const streamErrorSignal = new Promise(function(resolve) {
+            notifyStreamError = function() { resolve(); };
+        });
         const zip = new fflate.Zip((/** @type {any} */ err, /** @type {any} */ data) => {
-            if (err) { streamError = err; return; }
+            if (err) {
+                streamError = err;
+                notifyStreamError();
+                return;
+            }
             zipChunks.push(data);
         });
 
@@ -650,8 +661,68 @@
         let failureCount = 0;
 
         const usedNames = new Set();
+        const hardwareConcurrency = navigator.hardwareConcurrency || 2;
+        // PNG/JPG/WebP 本身已是压缩格式，ZIP 再 deflate 收益很小（实测约 0.2%）却耗时数倍，
+        // 因此直接 stored 写入；BMP 可大幅压缩，仍走 deflate，并限制并发控制内存。
+        const storeWithoutDeflate = targetFormat === 'png' || targetFormat === 'jpg' ||
+            targetFormat === 'jpeg' || targetFormat === 'webp';
+        const maxWorkers = targetFormat === 'bmp' ? 2 : 4;
+        const compressionConcurrency = Math.min(maxWorkers, Math.max(1, Math.floor(hardwareConcurrency / 2)));
+        let processedCount = 0;
 
+        /**
+         * 将条目推入 ZIP 流，并返回其压缩完成 Promise。
+         * 已是压缩格式的图片直接 ZipPassThrough（stored）；BMP 用 ZipDeflate，
+         * 大文件走独立 Worker。
+         * @param {string} fileName
+         * @param {Uint8Array} fileData
+         * @returns {Promise<void>}
+         */
+        const addZipEntry = function(fileName, fileData) {
+            if (storeWithoutDeflate) {
+                const entry = new fflate.ZipPassThrough(fileName);
+                zip.add(entry);
+                entry.push(fileData, true);
+                return Promise.resolve();
+            }
+            if (fileData.length >= 160000) {
+                return new Promise((resolve, reject) => {
+                    const entry = new fflate.AsyncZipDeflate(fileName, { level: 1 });
+                    zip.add(entry);
+                    const zipOndata = entry.ondata;
+                    entry.ondata = function(/** @type {any} */ err, /** @type {any} */ chunk, /** @type {any} */ final_) {
+                        if (!zipOndata) {
+                            reject(new Error(t('log.msg.fflateInternalError')));
+                            return;
+                        }
+                        zipOndata.call(this, err, chunk, final_);
+                        if (err) reject(err);
+                        else if (final_) resolve();
+                    };
+                    entry.push(fileData, true);
+                });
+            }
+            const entry = new fflate.ZipDeflate(fileName, { level: 1 });
+            zip.add(entry);
+            entry.push(fileData, true);
+            return Promise.resolve();
+        };
+
+        // 滚动窗口：任一压缩完成就释放槽位并继续准备下一张，避免整批等待最慢条目；
+        // Zip 自身会按添加顺序排队输出，因此并行压缩不会打乱条目顺序。
+        /** @type {Set<Promise<void>>} */
+        const activeCompressions = new Set();
         for (let i = 0; i < targetIds.length; i++) {
+            while (activeCompressions.size >= compressionConcurrency && !streamError) {
+                await Promise.race([Promise.race(activeCompressions), streamErrorSignal]);
+            }
+            if (streamError) break;
+
+            processedCount++;
+            // 每 5 张更新一次进度（准备下一张前即可反馈）
+            if (processedCount % 5 === 0 || processedCount === targetIds.length) {
+                updateProgressStatus(batchStatusEl, processedCount, targetIds.length, 'action.compress');
+            }
             const imageId = targetIds[i];
             const imageData = images.find(item => item.id === imageId);
             if (!imageData) {
@@ -690,44 +761,31 @@
 
                 const arrayBuffer = await outputBlob.arrayBuffer();
                 const fileData = new Uint8Array(arrayBuffer);
-
-                // 大文件用 AsyncZipDeflate（Web Worker，不阻塞主线程），小文件用 ZipDeflate
-                if (fileData.length >= 160000) {
-                    await new Promise((resolve, reject) => {
-                        const entry = new fflate.AsyncZipDeflate(fileName, { level: 1 });
-                        zip.add(entry);
-                        const zipOndata = entry.ondata;
-                        entry.ondata = function(/** @type {any} */ err, /** @type {any} */ chunk, /** @type {any} */ final_) {
-                            if (!zipOndata) {
-                                reject(new Error(t('log.msg.fflateInternalError')));
-                                return;
-                            }
-                            zipOndata.call(this, err, chunk, final_);
-                            if (err) reject(err);
-                            else if (final_) resolve();
-                        };
-                        entry.push(fileData, true);
-                    });
-                } else {
-                    const entry = new fflate.ZipDeflate(fileName, { level: 1 });
-                    zip.add(entry);
-                    entry.push(fileData, true);
-                }
-
-                successCount++;
-
-                // 每 5 张更新一次进度（压缩数据保留在 zipChunks 中）
-                if ((i + 1) % 5 === 0 || i === targetIds.length - 1) {
-                    updateProgressStatus(batchStatusEl, i + 1, targetIds.length, 'action.compress');
-                }
-
+                /** @type {Promise<void>} */
+                let tracked;
+                tracked = addZipEntry(fileName, fileData).then(
+                    function() { successCount++; },
+                    function(error) {
+                        failureCount++;
+                        logError(imageData.name, t('log.msg.zipPackFailed', { msg: (error && error.message) || t('error.unknown') }));
+                    }
+                ).finally(function() { activeCompressions.delete(tracked); });
+                activeCompressions.add(tracked);
             } catch (error) {
                 failureCount++;
                 logError(imageData.name, t('log.msg.zipPackFailed', { msg: error.message || t('error.unknown') }));
             }
 
-            // 流错误不可恢复，立即终止循环
-            if (streamError) break;
+        }
+
+        if (streamError) {
+            try { zip.terminate(); } catch (_) { /* 忽略清理失败 */ }
+        } else {
+            // 等待仍在压缩的条目全部完成后再写中央目录
+            await Promise.race([Promise.all(activeCompressions), streamErrorSignal]);
+            if (streamError) {
+                try { zip.terminate(); } catch (_) { /* 忽略清理失败 */ }
+            }
         }
 
         if (streamError) {
@@ -747,17 +805,9 @@
             // 结束 ZIP 流（写入中央目录）
             zip.end();
 
-            // 合并所有压缩块
-            const totalLength = zipChunks.reduce((sum, c) => sum + c.length, 0);
-            const zipData = new Uint8Array(totalLength);
-            let offset = 0;
-            for (const chunk of zipChunks) {
-                zipData.set(chunk, offset);
-                offset += chunk.length;
-            }
+            // 直接用压缩块构造 Blob，避免再分配并复制一整份 650MB 级缓冲
+            const zipBlob = new Blob(zipChunks, { type: 'application/zip' });
             zipChunks.length = 0;
-
-            const zipBlob = new Blob([zipData], { type: 'application/zip' });
             const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
             downloadBlob(zipBlob, t('zip.fileNamePrefix') + '_' + timestamp + '.zip');
 
