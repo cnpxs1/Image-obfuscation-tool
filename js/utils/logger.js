@@ -510,6 +510,54 @@ function copyFilteredLogs() {
     void navigator.clipboard.writeText(text).then(done, fail);
 }
 
+/**
+ * 手动复制完整日志条目时，将 flex 子项重新拼成一行一条的纯文本。
+ * 只处理完全覆盖所选日志条目的选区，局部复制仍使用浏览器默认行为。
+ * @param {ClipboardEvent} event
+ */
+function handleLogManualCopy(event) {
+    const list = logListEl();
+    const selection = window.getSelection();
+    if (!list || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+
+    const range = selection.getRangeAt(0);
+    if (!list.contains(range.startContainer) || !list.contains(range.endContainer)) return;
+
+    const selectedItems = [];
+    for (const item of list.querySelectorAll('.log-panel-item')) {
+        if (!range.intersectsNode(item)) continue;
+        const textWalker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        let firstText = null;
+        let lastText = null;
+        while (textWalker.nextNode()) {
+            const textNode = textWalker.currentNode;
+            if (!textNode.nodeValue || textNode.parentElement && window.getComputedStyle(textNode.parentElement).display === 'none') continue;
+            if (!firstText) firstText = textNode;
+            lastText = textNode;
+        }
+        if (!firstText || !lastText) continue;
+
+        const firstRange = document.createRange();
+        firstRange.selectNodeContents(firstText);
+        const lastRange = document.createRange();
+        lastRange.selectNodeContents(lastText);
+        const coversItem = range.compareBoundaryPoints(Range.START_TO_START, firstRange) <= 0 &&
+            range.compareBoundaryPoints(Range.END_TO_END, lastRange) >= 0;
+        if (!coversItem) return;
+        selectedItems.push(item);
+    }
+    if (selectedItems.length === 0 || !event.clipboardData) return;
+
+    const text = selectedItems.map(item => Array.from(item.children)
+        .filter(child => window.getComputedStyle(child).display !== 'none')
+        .map(child => child.textContent || '')
+        .filter(Boolean)
+        .join(' ')).join('\n');
+    if (!text) return;
+    event.clipboardData.setData('text/plain', text);
+    event.preventDefault();
+}
+
 // ==================== 事件绑定 ====================
 
 /** 在 DOMContentLoaded 后由 events.js 调用 */
@@ -537,6 +585,7 @@ function initLogUI() {
             updateJumpLatestVisibility();
         }, { passive: true });
     }
+    document.addEventListener('copy', handleLogManualCopy);
 
     // 日志面板的关闭 / 悬浮按钮在 events.js 中绑定，避免重复监听
     updateLogFab();
