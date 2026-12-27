@@ -123,6 +123,51 @@
     }
 
     /**
+     * 创建 ZIP Worker 任务的结算控制器。
+     * 单 Worker 与并行 Worker 共用同一套防重入、清理与 reject 行为。
+     * @param {() => void} cleanup
+     * @param {(reason?: any) => void} reject
+     * @returns {{ fail: (error: any, code: string) => void, isSettled: () => boolean, finish: () => boolean }}
+     */
+    function createZipWorkerTask(cleanup, reject) {
+        let settled = false;
+        const fail = function(/** @type {any} */ error, /** @type {string} */ code) {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            const err = /** @type {Error & { code?: string }} */ (
+                error instanceof Error ? error : new Error(String(error))
+            );
+            err.code = code;
+            reject(err);
+        };
+        return {
+            fail: fail,
+            isSettled: function() { return settled; },
+            finish: function() {
+                if (settled) return false;
+                settled = true;
+                cleanup();
+                return true;
+            }
+        };
+    }
+
+    /**
+     * 为 ZIP Worker 绑定统一的错误事件处理。
+     * @param {Worker} worker
+     * @param {(error: any, code: string) => void} fail
+     */
+    function attachZipWorkerErrorHandlers(worker, fail) {
+        worker.onerror = function(err) {
+            fail(new Error((err && err.message) || 'zip worker failed'), 'ZIP_WORKER_FAILED');
+        };
+        worker.onmessageerror = function() {
+            fail(new Error('zip worker message error'), 'ZIP_WORKER_FAILED');
+        };
+    }
+
+    /**
      * 在专用 Worker 中解压 ZIP。
      * 主线程只传 File/Blob 句柄（结构化克隆成本很低），由 Worker 自己读取字节。
      * @param {Blob} zipFile
@@ -157,7 +202,6 @@
                 return;
             }
 
-            let settled = false;
             const cleanup = function() {
                 if (worker) {
                     worker.terminate();
@@ -168,48 +212,33 @@
                     url = '';
                 }
             };
-            const fail = function(/** @type {any} */ error, /** @type {string} */ code) {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                const err = /** @type {Error & { code?: string }} */ (
-                    error instanceof Error ? error : new Error(String(error))
-                );
-                err.code = code;
-                reject(err);
-            };
+            const task = createZipWorkerTask(cleanup, reject);
 
             worker.onmessage = function(e) {
-                if (settled) return;
+                if (task.isSettled()) return;
                 const message = e.data || {};
                 if (message.error) {
-                    fail(new Error(message.error), message.code || 'ZIP_WORKER_FAILED');
+                    task.fail(new Error(message.error), message.code || 'ZIP_WORKER_FAILED');
                     return;
                 }
                 if (!Array.isArray(message.entries)) {
-                    fail(new Error('invalid zip worker result'), 'ZIP_WORKER_FAILED');
+                    task.fail(new Error('invalid zip worker result'), 'ZIP_WORKER_FAILED');
                     return;
                 }
-                settled = true;
-                cleanup();
+                if (!task.finish()) return;
                 BrowserSupport.markAvailable('zip');
                 resolve({
                     entries: message.entries,
                     invalidNames: Array.isArray(message.invalidNames) ? message.invalidNames : []
                 });
             };
-            worker.onerror = function(err) {
-                fail(new Error((err && err.message) || 'zip worker failed'), 'ZIP_WORKER_FAILED');
-            };
-            worker.onmessageerror = function() {
-                fail(new Error('zip worker message error'), 'ZIP_WORKER_FAILED');
-            };
+            attachZipWorkerErrorHandlers(worker, task.fail);
             try {
                 worker.postMessage(
                     { file: zipFile, validExtensions: VALID_EXTENSIONS, mimeMap: MIME_MAP }
                 );
             } catch (error) {
-                fail(error, 'ZIP_WORKER_FAILED');
+                task.fail(error, 'ZIP_WORKER_FAILED');
             }
         });
     }
@@ -341,7 +370,6 @@
 
             let url = '';
             const workers = [];
-            let settled = false;
             const cleanup = function() {
                 for (let i = 0; i < workers.length; i++) {
                     try { workers[i].terminate(); } catch (_) { /* 忽略清理失败 */ }
@@ -351,16 +379,7 @@
                     url = '';
                 }
             };
-            const fail = function(/** @type {any} */ error, /** @type {string} */ code) {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                const err = /** @type {Error & { code?: string }} */ (
-                    error instanceof Error ? error : new Error(String(error))
-                );
-                err.code = code;
-                reject(err);
-            };
+            const task = createZipWorkerTask(cleanup, reject);
             try {
                 url = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
                 for (let i = 0; i < workerCount; i++) workers.push(new Worker(url));
@@ -376,20 +395,20 @@
             const invalid = new Array(entries.length).fill(null);
             let remaining = workerCount;
             const handleMessage = function(/** @type {MessageEvent} */ e) {
-                if (settled) return;
-                const message = e.data || {};
+                if (task.isSettled()) return;
+                const message = /** @type {Record<string, any>} */ (e.data || {});
                 if (message.error) {
-                    fail(new Error(message.error), message.code || 'ZIP_WORKER_DECOMPRESS');
+                    task.fail(new Error(message.error), message.code || 'ZIP_WORKER_DECOMPRESS');
                     return;
                 }
                 if (!Array.isArray(message.entries) || !Array.isArray(message.invalid)) {
-                    fail(new Error('invalid zip worker result'), 'ZIP_WORKER_FAILED');
+                    task.fail(new Error('invalid zip worker result'), 'ZIP_WORKER_FAILED');
                     return;
                 }
                 for (let i = 0; i < message.entries.length; i++) {
                     const item = message.entries[i];
                     if (!item || typeof item.index !== 'number' || item.index < 0 || item.index >= entries.length) {
-                        fail(new Error('invalid zip worker entry'), 'ZIP_WORKER_FAILED');
+                        task.fail(new Error('invalid zip worker entry'), 'ZIP_WORKER_FAILED');
                         return;
                     }
                     valid[item.index] = item;
@@ -397,15 +416,14 @@
                 for (let i = 0; i < message.invalid.length; i++) {
                     const item = message.invalid[i];
                     if (!item || typeof item.index !== 'number' || item.index < 0 || item.index >= entries.length) {
-                        fail(new Error('invalid zip worker result'), 'ZIP_WORKER_FAILED');
+                        task.fail(new Error('invalid zip worker result'), 'ZIP_WORKER_FAILED');
                         return;
                     }
                     invalid[item.index] = item.baseName;
                 }
                 remaining--;
                 if (remaining > 0) return;
-                settled = true;
-                cleanup();
+                if (!task.finish()) return;
                 const mergedEntries = [];
                 const invalidNames = [];
                 for (let i = 0; i < entries.length; i++) {
@@ -423,16 +441,11 @@
             for (let i = 0; i < workerCount; i++) {
                 const worker = workers[i];
                 worker.onmessage = handleMessage;
-                worker.onerror = function(err) {
-                    fail(new Error((err && err.message) || 'zip worker failed'), 'ZIP_WORKER_FAILED');
-                };
-                worker.onmessageerror = function() {
-                    fail(new Error('zip worker message error'), 'ZIP_WORKER_FAILED');
-                };
+                attachZipWorkerErrorHandlers(worker, task.fail);
                 try {
                     worker.postMessage({ file: zipFile, entries: groups[i] });
                 } catch (error) {
-                    fail(error, 'ZIP_WORKER_FAILED');
+                    task.fail(error, 'ZIP_WORKER_FAILED');
                     return;
                 }
             }
