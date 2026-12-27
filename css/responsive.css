@@ -533,8 +533,10 @@
     }
 }
 
-/* 移动端与非精确输入设备不显示数字步进按钮，直接输入数值 */
-@media (max-width: 767px), (pointer: coarse), (hover: none), (any-pointer: coarse), (any-hover: none) {
+/* 移动端与主指针为非精确输入的设备不显示数字步进按钮，直接输入数值。
+ * 不按 any-pointer / any-hover 判断：混合触控设备或 DevTools 从移动模拟切回桌面后，
+ * 次指针仍可能命中 coarse，导致鼠标环境下按钮无法恢复。 */
+@media (max-width: 767px), (pointer: coarse), (hover: none) {
     .num-stepper-actions {
         display: none;
     }
