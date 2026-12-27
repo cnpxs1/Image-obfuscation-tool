@@ -282,6 +282,11 @@
     width: 100%;
 }
 
+/* 原生 select 的文字基线在 Windows Chromium 下略偏低，底部留 1px 做视觉垂直居中 */
+.setting-select {
+    padding-bottom: 1px;
+}
+
 .setting-num-input,
 .setting-rgb-input {
     height: 30px;
