@@ -114,6 +114,10 @@
 
             if (data.mode === 'releaseImageResources') {
                 releaseImageResources();
+                if (data.releaseCurve) {
+                    curve = null;
+                    offset = 0;
+                }
                 return;
             }
 
@@ -384,7 +388,8 @@
         }
 
         /**
-         * 队列暂时空闲后延迟释放空闲 Worker 的 OffscreenCanvas / ImageData 复用缓存；
+         * 队列暂时空闲后延迟释放空闲 Worker 的 OffscreenCanvas / ImageData 复用缓存，
+         * 同时清除展开后的曲线，避免批量结束后大曲线长期常驻。
          * 延迟窗口内到达的同尺寸任务仍可复用，批量结束后不会长期占住大缓冲。
          */
         _scheduleImageResourceRelease() {
@@ -400,10 +405,11 @@
         _releaseIdleImageResources() {
             for (let i = 0; i < this.workers.length; i++) {
                 const entry = this.workers[i];
-                if (entry.busy || !entry.imageCache) continue;
+                if (entry.busy || (!entry.imageCache && entry.curveKey === null)) continue;
                 try {
-                    entry.worker.postMessage({ mode: 'releaseImageResources' });
+                    entry.worker.postMessage({ mode: 'releaseImageResources', releaseCurve: true });
                     entry.imageCache = false;
+                    entry.curveKey = null;
                 } catch (_) {
                     // Worker 已不可用时忽略释放消息失败
                 }
