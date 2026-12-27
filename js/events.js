@@ -480,7 +480,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const percent = Math.max(1, Math.min(100, parseInt(value) || 1));
         imageQuality = percent / 100;
         if (source !== 'slider' && qualitySlider) qualitySlider.value = String(percent);
-        if (source !== 'input' && qualityInput) qualityInput.value = String(percent);
+        if (source !== 'input' && qualityInput) {
+            qualityInput.value = String(percent);
+            // 同步自定义步进器按钮的禁用状态（change 不触发 input 的重复校验）
+            qualityInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         if (localStorageEnabled) saveSetting('imageQuality', String(percent));
     }
 
@@ -497,7 +501,6 @@ document.addEventListener('DOMContentLoaded', function() {
             validateQualityInput(qualityInput);
             syncQuality('input', qualityInput.value);
         });
-        initNumberStepper(qualityInput);
     }
 
     // 初始化文字气泡（可能同时存在多个，如 WebP 无损提示与处理线程数提示）
@@ -596,6 +599,8 @@ document.addEventListener('DOMContentLoaded', function() {
             if (qualityInput) qualityInput.value = String(percent);
         }
     })();
+    // 质量值恢复完成后再初始化步进器，确保初始按钮禁用状态正确
+    if (qualityInput) initNumberStepper(qualityInput);
 
     // 初始化图片懒加载器（IntersectionObserver）
     // 主区是独立滚动容器，必须把 root 指向它，否则滚动到底不会触发加载

@@ -534,7 +534,7 @@
 }
 
 /* 移动端与非精确输入设备不显示数字步进按钮，直接输入数值 */
-@media (max-width: 767px), (pointer: coarse), (hover: none) {
+@media (max-width: 767px), (pointer: coarse), (hover: none), (any-pointer: coarse), (any-hover: none) {
     .num-stepper-actions {
         display: none;
     }
