@@ -58,7 +58,8 @@ const PRECACHE_URLS = [
 
 // ---- Install: 预缓存所有静态资源 ----
 self.addEventListener('install', event => {
-    event.waitUntil(
+    const installEvent = /** @type {ExtendableEvent} */ (event);
+    installEvent.waitUntil(
         caches.open(PRECACHE_NAME)
             .then(cache => cache.addAll(PRECACHE_URLS))
             .then(() => self.skipWaiting())
@@ -67,7 +68,8 @@ self.addEventListener('install', event => {
 
 // ---- Activate: 清理旧版本缓存 ----
 self.addEventListener('activate', event => {
-    event.waitUntil(
+    const activateEvent = /** @type {ExtendableEvent} */ (event);
+    activateEvent.waitUntil(
         caches.keys().then(names => Promise.all(
             names.filter(n =>
                 n.startsWith('image-tool-') &&
@@ -80,7 +82,8 @@ self.addEventListener('activate', event => {
 
 // ---- Fetch: 按资源类型路由到不同缓存策略 ----
 self.addEventListener('fetch', event => {
-    const { request } = event;
+    const fetchEvent = /** @type {FetchEvent} */ (event);
+    const { request } = fetchEvent;
     const url = new URL(request.url);
 
     // 仅拦截 GET 请求
@@ -91,7 +94,7 @@ self.addEventListener('fetch', event => {
 
     // 同源导航请求 → Network-first（3 秒超时回退缓存）
     if (request.mode === 'navigate') {
-        event.respondWith(networkFirstWithTimeout(request, 3000));
+        fetchEvent.respondWith(networkFirstWithTimeout(request, 3000));
         return;
     }
 
@@ -100,17 +103,22 @@ self.addEventListener('fetch', event => {
     if (url.pathname.indexOf('/js/') !== -1 ||
         url.pathname.indexOf('/css/') !== -1 ||
         url.pathname.indexOf('/i18n/') !== -1) {
-        event.respondWith(networkFirstForAsset(request, 3000));
+        fetchEvent.respondWith(networkFirstForAsset(request, 3000));
         return;
     }
 
     // 同源静态资源 → Cache-first
-    event.respondWith(cacheFirst(request));
+    fetchEvent.respondWith(cacheFirst(request));
 });
 
 // ---- 缓存策略实现 ----
 
 // Network-first + 超时回退缓存；网络失败时优先返回请求自身的缓存
+/**
+ * @param {Request} request
+ * @param {number} timeoutMs
+ * @param {() => Response | Promise<Response>} fallback
+ */
 async function networkFirst(request, timeoutMs, fallback) {
     try {
         const networkResponse = await timeoutFetch(request, timeoutMs);
@@ -127,6 +135,10 @@ async function networkFirst(request, timeoutMs, fallback) {
 }
 
 // 语言文件等资源不做 index.html 兜底，避免把 HTML 当作 JSON 返回
+/**
+ * @param {Request} request
+ * @param {number} timeoutMs
+ */
 function networkFirstForAsset(request, timeoutMs) {
     return networkFirst(request, timeoutMs, function () {
         return new Response('', { status: 503, headers: { 'Content-Type': 'application/json' } });
@@ -134,6 +146,10 @@ function networkFirstForAsset(request, timeoutMs) {
 }
 
 // Network-first + 超时回退缓存（用于 index.html）
+/**
+ * @param {Request} request
+ * @param {number} timeoutMs
+ */
 function networkFirstWithTimeout(request, timeoutMs) {
     return networkFirst(request, timeoutMs, async function () {
         // 回退到预缓存的 index.html（App Shell 模式）
@@ -147,6 +163,10 @@ function networkFirstWithTimeout(request, timeoutMs) {
     });
 }
 
+/**
+ * @param {Request} request
+ * @param {number} ms
+ */
 function timeoutFetch(request, ms) {
     return new Promise((resolve, reject) => {
         const controller = new AbortController();
@@ -166,6 +186,9 @@ function timeoutFetch(request, ms) {
 }
 
 // Cache-first（用于同源静态资源）
+/**
+ * @param {Request} request
+ */
 async function cacheFirst(request) {
     const cached = await caches.match(request);
     if (cached) return cached;
