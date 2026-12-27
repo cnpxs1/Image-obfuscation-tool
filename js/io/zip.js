@@ -1,6 +1,158 @@
 // 图片混淆工具 — ZIP 导入导出（依赖 fflate）
 // ==================== ZIP 文件处理功能 ====================
 
+    // 专用 ZIP 解压 Worker 不可用或异常后，本次会话直接回退主线程 fflate.unzip
+    let zipWorkerUnavailable = false;
+
+    /**
+     * ZIP Worker 的运行时消息处理代码；fflate 源码由前导脚本提供（内联或 importScripts）。
+     */
+    const ZIP_WORKER_RUNTIME = `
+        self.onmessage = function(e) {
+            var data = e.data;
+            try {
+                var files = fflate.unzipSync(new Uint8Array(data.buffer), {
+                    filter: function(info) {
+                        var name = info.name;
+                        if (name.slice(-1) === '/') return false;
+                        var baseName = name.split('/').pop();
+                        if (!baseName) return false;
+                        var ext = name.split('.').pop().toLowerCase();
+                        return data.validExtensions.indexOf(ext) !== -1;
+                    }
+                });
+                var entries = [];
+                var transfer = [];
+                var seenBuffers = new Set();
+                for (var name in files) {
+                    if (!Object.prototype.hasOwnProperty.call(files, name)) continue;
+                    var fileData = files[name];
+                    var buffer = fileData.buffer;
+                    if (fileData.byteOffset !== 0 || fileData.byteLength !== buffer.byteLength) {
+                        fileData = fileData.slice();
+                        buffer = fileData.buffer;
+                    }
+                    entries.push({ name: name, data: fileData });
+                    if (!seenBuffers.has(buffer)) {
+                        seenBuffers.add(buffer);
+                        transfer.push(buffer);
+                    }
+                }
+                self.postMessage({ entries: entries }, transfer);
+            } catch (err) {
+                self.postMessage({ error: String((err && err.message) || err), code: 'ZIP_WORKER_DECOMPRESS' });
+            }
+        };
+    `;
+
+    /**
+     * 构造 ZIP Worker 源码：单文件构建使用内联 fflate；多文件使用实际加载成功的 fflate URL。
+     * @returns {string} 无法构造时返回空字符串
+     */
+    function buildZipWorkerSource() {
+        const inlineScript = /** @type {HTMLScriptElement | null} */ (document.getElementById('fflate-inline'));
+        if (inlineScript && inlineScript.textContent) {
+            return inlineScript.textContent + '\n' + ZIP_WORKER_RUNTIME;
+        }
+        const loadedUrl = window.fflateResources && window.fflateResources.loadedUrl;
+        if (!loadedUrl || loadedUrl === 'inline') return '';
+        try {
+            const absoluteUrl = new URL(loadedUrl, location.href).href;
+            return 'importScripts(' + JSON.stringify(absoluteUrl) + ');\n' + ZIP_WORKER_RUNTIME;
+        } catch (_) {
+            return '';
+        }
+    }
+
+    /**
+     * 在专用 Worker 中解压 ZIP。
+     * 注意：zipData 的 buffer 会被 Transferable 移交给 Worker，成功后主线程不能再读取它。
+     * @param {Uint8Array} zipData
+     * @returns {Promise<Array<{name: string, data: Uint8Array}>>}
+     */
+    function unzipWithWorker(zipData) {
+        return new Promise(function(resolve, reject) {
+            if (zipWorkerUnavailable) {
+                const unavailable = /** @type {Error & { code?: string }} */ (new Error('zip worker unavailable'));
+                unavailable.code = 'ZIP_WORKER_UNAVAILABLE';
+                reject(unavailable);
+                return;
+            }
+            const source = buildZipWorkerSource();
+            if (!source) {
+                const unavailable = /** @type {Error & { code?: string }} */ (new Error('zip worker source unavailable'));
+                unavailable.code = 'ZIP_WORKER_UNAVAILABLE';
+                reject(unavailable);
+                return;
+            }
+
+            let url = '';
+            let worker;
+            try {
+                url = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
+                worker = new Worker(url);
+            } catch (error) {
+                if (url) URL.revokeObjectURL(url);
+                const unavailable = /** @type {Error & { code?: string }} */ (new Error('zip worker creation failed'));
+                unavailable.code = 'ZIP_WORKER_UNAVAILABLE';
+                reject(unavailable);
+                return;
+            }
+
+            let settled = false;
+            const cleanup = function() {
+                if (worker) {
+                    worker.terminate();
+                    worker = null;
+                }
+                if (url) {
+                    URL.revokeObjectURL(url);
+                    url = '';
+                }
+            };
+            const fail = function(/** @type {any} */ error, /** @type {string} */ code) {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                const err = /** @type {Error & { code?: string }} */ (
+                    error instanceof Error ? error : new Error(String(error))
+                );
+                err.code = code;
+                reject(err);
+            };
+
+            worker.onmessage = function(e) {
+                if (settled) return;
+                const message = e.data || {};
+                if (message.error) {
+                    fail(new Error(message.error), message.code || 'ZIP_WORKER_FAILED');
+                    return;
+                }
+                if (!Array.isArray(message.entries)) {
+                    fail(new Error('invalid zip worker result'), 'ZIP_WORKER_FAILED');
+                    return;
+                }
+                settled = true;
+                cleanup();
+                resolve(message.entries);
+            };
+            worker.onerror = function(err) {
+                fail(new Error((err && err.message) || 'zip worker failed'), 'ZIP_WORKER_FAILED');
+            };
+            worker.onmessageerror = function() {
+                fail(new Error('zip worker message error'), 'ZIP_WORKER_FAILED');
+            };
+            try {
+                worker.postMessage(
+                    { buffer: zipData.buffer, validExtensions: VALID_EXTENSIONS },
+                    [zipData.buffer]
+                );
+            } catch (error) {
+                fail(error, 'ZIP_WORKER_FAILED');
+            }
+        });
+    }
+
     /**
      * 解压 ZIP 文件并添加其中的图片
      * @param {File} zipFile - ZIP 文件对象
@@ -23,16 +175,33 @@
         batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.parsingZip');
 
         try {
-            const zipData = new Uint8Array(await zipFile.arrayBuffer());
-            /** @type {Record<string, Uint8Array>} */
-            const unzipped = await new Promise((resolve, reject) =>
-                fflate.unzip(zipData, (/** @type {any} */ err, /** @type {Record<string, Uint8Array<ArrayBufferLike>> | PromiseLike<Record<string, Uint8Array<ArrayBufferLike>>>} */ data) => err ? reject(err) : resolve(data))
-            );
+            let zipData = new Uint8Array(await zipFile.arrayBuffer());
+            /** @type {Array<{name: string, data: Uint8Array}> | null} */
+            let extracted = null;
+            if (!zipWorkerUnavailable) {
+                try {
+                    extracted = await unzipWithWorker(zipData);
+                } catch (workerError) {
+                    if (workerError.code === 'ZIP_WORKER_UNAVAILABLE' || workerError.code === 'ZIP_WORKER_FAILED') {
+                        zipWorkerUnavailable = true;
+                    }
+                    // Worker 可能已接管原 buffer，回退前重新从原 File 读取
+                    zipData = new Uint8Array(await zipFile.arrayBuffer());
+                }
+            }
+            if (!extracted) {
+                const unzipped = await new Promise((resolve, reject) =>
+                    fflate.unzip(zipData, (/** @type {any} */ err, /** @type {Record<string, Uint8Array<ArrayBufferLike>> | PromiseLike<Record<string, Uint8Array<ArrayBufferLike>>>} */ data) => err ? reject(err) : resolve(data))
+                );
+                extracted = Object.entries(unzipped).map(function(entry) {
+                    return { name: entry[0], data: entry[1] };
+                });
+            }
 
             // 第一趟：校验并收集有效图片条目
             const entries = [];
             const errors = [];
-            for (const [filename, fileData] of Object.entries(unzipped)) {
+            for (const { name: filename, data: fileData } of extracted) {
                 if (filename.endsWith('/')) continue;
                 const ext = filename.split('.').pop()?.toLowerCase();
                 if (!VALID_EXTENSIONS.includes(ext)) continue;

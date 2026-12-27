@@ -56,6 +56,7 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
         if (INLINE_ASSETS[globalName] && window[globalName] !== undefined && cdnUrl.indexOf('./assets/') === 0) {
             stateObj.loaded = true;
             stateObj.loading = false;
+            stateObj.loadedUrl = 'inline';
             if (typeof stateObj._resolve === 'function') { stateObj._resolve(); }
             console.log(globalName + ' 使用内联降级资源');
             return;
@@ -69,6 +70,7 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
             if (window[globalName] !== undefined) {
                 stateObj.loaded = true;
                 stateObj.loading = false;
+                stateObj.loadedUrl = cdnUrl;
                 if (typeof stateObj._resolve === 'function') { stateObj._resolve(); }
                 console.log(globalName + ' 加载成功:', cdnUrl);
             } else {
