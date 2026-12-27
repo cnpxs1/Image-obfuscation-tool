@@ -279,6 +279,18 @@
         }
 
         /**
+         * 读取图片当前版本。未处理过的图片只保存了 original_ 备份，
+         * 此时回退到 original_，避免导入时重复写入一份完全相同的数据。
+         * @param {string} imageId
+         * @returns {Promise<Blob | null>}
+         */
+        async getCurrent(imageId) {
+            const current = await this.get(`current_${imageId}`);
+            if (current) return current;
+            return this.get(`original_${imageId}`);
+        }
+
+        /**
          * @param {string} key
          */
         async delete(key) {

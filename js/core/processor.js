@@ -534,7 +534,8 @@
     async function restoreImageData(imageData) {
         const originalBlob = await storage.get(`original_${imageData.id}`);
         if (!originalBlob) throw new Error(t('error.originalMissing'));
-        await storage.set(`current_${imageData.id}`, originalBlob);
+        // 懒写 current_：直接删除当前版本，读取时会回退 original_，省去一次整图写入
+        await storage.delete(`current_${imageData.id}`);
         imageData.scrambleLevel = 0;
         imageData.format = (originalBlob.type || 'image/png').replace('image/', '').toUpperCase();
         imageData.size = originalBlob.size;
@@ -576,7 +577,7 @@
 
         let sourceBlob;
         try {
-            sourceBlob = await storage.get(`current_${imageData.id}`);
+            sourceBlob = await storage.getCurrent(imageData.id);
         } catch (_) {
             return false;
         }
@@ -617,7 +618,7 @@
      * @returns {Promise<{bitmap: ImageBitmap, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, imgData: ImageData}>}
      */
     async function prepareImageForPixelOperation(imageData) {
-        const sourceBlob = await storage.get(`current_${imageData.id}`);
+        const sourceBlob = await storage.getCurrent(imageData.id);
         if (!sourceBlob) throw new Error(t('error.dataMissing'));
 
         const bitmap = await createImageBitmap(sourceBlob, { premultiplyAlpha: 'none' });

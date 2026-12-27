@@ -731,7 +731,7 @@
             }
 
             try {
-                let blob = await storage.get(`current_${imageData.id}`);
+                let blob = await storage.getCurrent(imageData.id);
                 if (!blob) {
                     failureCount++;
                     logError(imageData.name, t('error.dataMissing'));

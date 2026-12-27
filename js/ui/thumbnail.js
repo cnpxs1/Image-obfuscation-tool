@@ -144,7 +144,7 @@
                 if (!imageData) continue;
 
                 try {
-                    const blob = await storage.get(`current_${imageData.id}`);
+                    const blob = await storage.getCurrent(imageData.id);
                     if (blob) {
                         // 清除旧缩略图缓存，确保进入视口时重新生成
                         await storage.delete(`thumb_${imageData.id}`);

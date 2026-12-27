@@ -249,7 +249,7 @@ async function saveImages(format) {
  * @param {string} format
  */
 async function saveImageInFormat(imageData, format) {
-    const blob = await storage.get(`current_${imageData.id}`);
+    const blob = await storage.getCurrent(imageData.id);
     if (!blob) throw new Error(t('error.dataMissing'));
 
     const targetFormat = format.toLowerCase();

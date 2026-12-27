@@ -37,6 +37,168 @@
         return false;
     }
 
+    // JPEG 的 SOF/EXIF 可能位于较大的 APP 段之后，读取前 512KB 足够覆盖常见文件；
+    // 仍未找到尺寸时回退 createImageBitmap 完整解码。
+    const IMAGE_HEADER_SCAN_BYTES = 512 * 1024;
+
+    /**
+     * 仅从已读取的文件头字节解析图片尺寸。
+     * 支持 PNG / JPEG / GIF / BMP / WebP；SVG、未知格式或结构不完整时返回 null。
+     * JPEG 会解析 EXIF Orientation，并对旋转 90° 的类型交换宽高，与浏览器解码尺寸保持一致。
+     * @param {Uint8Array} bytes
+     * @returns {{width: number, height: number} | null}
+     */
+    function parseImageDimensionsFromHeader(bytes) {
+        const len = bytes.length;
+        if (len < 10) return null;
+        const u16le = (/** @type {number} */ off) => bytes[off] | (bytes[off + 1] << 8);
+        const i32le = (/** @type {number} */ off) =>
+            (bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] << 24));
+        const u32le = (/** @type {number} */ off) => i32le(off) >>> 0;
+        const u32be = (/** @type {number} */ off) =>
+            ((bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]) >>> 0;
+
+        // PNG：IHDR 必须位于第一个数据块
+        if (len >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
+            bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A &&
+            bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52) {
+            const width = u32be(16), height = u32be(20);
+            return width > 0 && height > 0 ? { width, height } : null;
+        }
+
+        // GIF87a / GIF89a
+        if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+            const width = u16le(6), height = u16le(8);
+            return width > 0 && height > 0 ? { width, height } : null;
+        }
+
+        // BMP：BITMAPCOREHEADER(12) 用 16 位宽高，其余 DIB 头用 32 位宽高（高度可为负）
+        if (bytes[0] === 0x42 && bytes[1] === 0x4D && len >= 26) {
+            const dibSize = u32le(14);
+            let width, height;
+            if (dibSize === 12) {
+                width = u16le(18);
+                height = u16le(20);
+            } else if (dibSize >= 40) {
+                width = i32le(18);
+                height = Math.abs(i32le(22));
+            } else {
+                return null;
+            }
+            return width > 0 && height > 0 ? { width, height } : null;
+        }
+
+        // WebP：扩展格式 VP8X 与单帧 VP8 / VP8L 分别解析
+        if (len >= 30 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+            bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+            if (bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38 && bytes[15] === 0x58) {
+                const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+                const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+                return width > 0 && height > 0 ? { width, height } : null;
+            }
+            if (bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38 && bytes[15] === 0x20 &&
+                bytes[23] === 0x9D && bytes[24] === 0x01 && bytes[25] === 0x2A) {
+                const width = (bytes[26] | (bytes[27] << 8)) & 0x3FFF;
+                const height = (bytes[28] | (bytes[29] << 8)) & 0x3FFF;
+                return width > 0 && height > 0 ? { width, height } : null;
+            }
+            if (bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38 && bytes[15] === 0x4C &&
+                bytes[20] === 0x2F) {
+                const width = 1 + (((bytes[21] | (bytes[22] << 8)) & 0x3FFF));
+                const height = 1 + (((bytes[22] >> 6) | (bytes[23] << 2) | (bytes[24] << 10)) & 0x3FFF);
+                return width > 0 && height > 0 ? { width, height } : null;
+            }
+            return null;
+        }
+
+        // JPEG：按段扫描，读取 SOF 尺寸与 APP1 中的 EXIF Orientation
+        if (bytes[0] === 0xFF && bytes[1] === 0xD8) {
+            const readU16 = (/** @type {number} */ off, /** @type {boolean} */ little) => little
+                ? (bytes[off] | (bytes[off + 1] << 8))
+                : ((bytes[off] << 8) | bytes[off + 1]);
+            const readU32 = (/** @type {number} */ off, /** @type {boolean} */ little) => little
+                ? ((bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] << 24)) >>> 0)
+                : (((bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]) >>> 0);
+            const parseExifOrientation = (/** @type {number} */ start, /** @type {number} */ end) => {
+                if (end - start < 14) return 0;
+                if (bytes[start] !== 0x45 || bytes[start + 1] !== 0x78 || bytes[start + 2] !== 0x69 ||
+                    bytes[start + 3] !== 0x66 || bytes[start + 4] !== 0 || bytes[start + 5] !== 0) return 0;
+                const tiff = start + 6;
+                const little = bytes[tiff] === 0x49 && bytes[tiff + 1] === 0x49;
+                const big = bytes[tiff] === 0x4D && bytes[tiff + 1] === 0x4D;
+                if ((!little && !big) || tiff + 8 > end) return 0;
+                if (readU16(tiff + 2, little) !== 42) return 0;
+                const ifd = tiff + readU32(tiff + 4, little);
+                if (ifd < tiff || ifd + 2 > end) return 0;
+                const count = readU16(ifd, little);
+                for (let i = 0; i < count; i++) {
+                    const entry = ifd + 2 + i * 12;
+                    if (entry + 12 > end) break;
+                    if (readU16(entry, little) === 0x0112 &&
+                        readU16(entry + 2, little) === 3 && readU32(entry + 4, little) >= 1) {
+                        const value = readU16(entry + 8, little);
+                        if (value >= 1 && value <= 8) return value;
+                    }
+                }
+                return 0;
+            };
+
+            let offset = 2;
+            let width = 0, height = 0, orientation = 1;
+            while (offset < len) {
+                if (bytes[offset] !== 0xFF) { offset++; continue; }
+                while (offset < len && bytes[offset] === 0xFF) offset++;
+                if (offset >= len) break;
+                const marker = bytes[offset++];
+                if (marker === 0x00) continue;
+                if (marker === 0xD8 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+                if (marker === 0xD9 || marker === 0xDA) break;
+                if (offset + 2 > len) return null;
+                const segmentLength = (bytes[offset] << 8) | bytes[offset + 1];
+                if (segmentLength < 2) return null;
+                const segmentStart = offset + 2;
+                const segmentEnd = offset + segmentLength;
+                if (segmentEnd > len) return null;
+                if (marker === 0xE1) {
+                    const value = parseExifOrientation(segmentStart, segmentEnd);
+                    if (value) orientation = value;
+                } else if (marker >= 0xC0 && marker <= 0xCF &&
+                    marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+                    if (segmentLength < 7) return null;
+                    height = (bytes[offset + 3] << 8) | bytes[offset + 4];
+                    width = (bytes[offset + 5] << 8) | bytes[offset + 6];
+                }
+                offset = segmentEnd;
+            }
+            if (width > 0 && height > 0) {
+                const rotated = orientation >= 5 && orientation <= 8;
+                const displayWidth = rotated ? height : width;
+                const displayHeight = rotated ? width : height;
+                return { width: displayWidth, height: displayHeight };
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * 尝试只读文件头获取图片尺寸；失败或格式不支持时返回 null，由调用方回退 ImageBitmap。
+     * @param {Blob} blob
+     * @returns {Promise<{width: number, height: number} | null>}
+     */
+    async function readImageDimensionsFromBlobHeader(blob) {
+        if (!(blob instanceof Blob) || blob.size < 10) return null;
+        try {
+            let bytes = new Uint8Array(await blob.slice(0, Math.min(blob.size, 32)).arrayBuffer());
+            if (bytes[0] === 0xFF && bytes[1] === 0xD8) {
+                bytes = new Uint8Array(await blob.slice(0, Math.min(blob.size, IMAGE_HEADER_SCAN_BYTES)).arrayBuffer());
+            }
+            return parseImageDimensionsFromHeader(bytes);
+        } catch (_) {
+            return null;
+        }
+    }
+
     // =============================================
     // 图片管理函数
     // =============================================
@@ -54,7 +216,7 @@
     }
 
     /**
-     * 【Phase 1】准备图片数据：读取文件、存储到 IndexedDB、获取尺寸
+     * 【Phase 1】准备图片数据：读取文件、获取尺寸、存储原始备份
      * 纯异步工作，不涉及任何 DOM 操作，为批量渲染做准备
      * @param {File} file - 图片文件对象
      * @returns {Promise<AppImageData>} imageData 对象（含 id、尺寸、格式等）
@@ -108,27 +270,26 @@
             }
         }
 
-        // 存储原始图片（带存储空间检查）
+        // 获取图片尺寸：优先只读文件头，避免导入大图时完整解码；未知格式/解析失败再回退
+        let width, height;
+        const headerDimensions = await readImageDimensionsFromBlobHeader(blob);
+        if (headerDimensions) {
+            width = headerDimensions.width;
+            height = headerDimensions.height;
+        } else {
+            const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
+            width = bitmap.width;
+            height = bitmap.height;
+            bitmap.close();
+        }
+
+        // 仅存储原始备份；current_ 采用懒写入，未处理过的图片读取时会回退 original_
         try {
             await storage.set(`original_${id}`, blob);
         } catch (storageErr) {
             handleStorageError(storageErr);
             throw storageErr;
         }
-        try {
-            await storage.set(`current_${id}`, blob); // 当前图片初始为原始
-        } catch (storageErr) {
-            // 回滚已存的 original 数据
-            await storage.delete(`original_${id}`).catch(() => {});
-            handleStorageError(storageErr);
-            throw storageErr;
-        }
-
-        // 获取图片尺寸
-        const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
-        const width = bitmap.width;
-        const height = bitmap.height;
-        bitmap.close();
 
         return {
             id,
@@ -310,20 +471,36 @@
         // ========== 第二趟：批量导入 ==========
         let addedCount = 0;
 
-        // 图片分支：先并行准备所有图片数据，再批量渲染 DOM
+        // 图片分支：有界并发准备所有图片数据，再批量渲染 DOM
         const regularImageDataBatch = [];
+        const regularSlots = new Array(totalImages);
         const progressThrottle = createProgressThrottleState();
-        for (let i = 0; i < totalImages; i++) {
-            try {
-                const imageData = await prepareImageData(validImages[i]);
-                regularImageDataBatch.push(imageData);
-                addedCount++;
-            } catch (err) {
-                logError(validImages[i].name, t('log.msg.addFailed', { msg: err.message || t('error.unknown') }));
-                errorCount++;
+        let regularNext = 0;
+        let regularCompleted = 0;
+        const prepareRegular = async function() {
+            while (true) {
+                const index = regularNext++;
+                if (index >= totalImages) return;
+                try {
+                    regularSlots[index] = await prepareImageData(validImages[index]);
+                } catch (err) {
+                    logError(validImages[index].name, t('log.msg.addFailed', { msg: err.message || t('error.unknown') }));
+                    errorCount++;
+                }
+                regularCompleted++;
+                // 按时间节流更新进度，必要时让出宏任务供浏览器绘制。
+                await updateProgressStatusThrottled(batchStatusEl, regularCompleted, totalImages, 'action.prepare', progressThrottle);
             }
-            // 按时间节流更新进度，不再每张图固定等待；必要时让出宏任务供浏览器绘制。
-            await updateProgressStatusThrottled(batchStatusEl, i + 1, totalImages, 'action.prepare', progressThrottle);
+        };
+        const prepareWorkers = [];
+        const prepareConcurrency = Math.min(4, totalImages);
+        for (let i = 0; i < prepareConcurrency; i++) prepareWorkers.push(prepareRegular());
+        await Promise.all(prepareWorkers);
+        for (const data of regularSlots) {
+            if (data) {
+                regularImageDataBatch.push(data);
+                addedCount++;
+            }
         }
         // 批量渲染所有普通图片的 DOM 容器（单次重排）
         commitImageBatch(regularImageDataBatch);

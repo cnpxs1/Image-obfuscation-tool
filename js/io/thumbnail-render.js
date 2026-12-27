@@ -49,7 +49,7 @@
 
             if (!thumbBlob) {
                 // 2. 缓存未命中：从原图生成缩略图
-                const fullBlob = await storage.get(`current_${imageData.id}`);
+                const fullBlob = await storage.getCurrent(imageData.id);
                 if (!fullBlob) return canvas;
 
                 thumbBlob = await withImageBitmap(fullBlob, async (bitmap) => {
@@ -115,7 +115,7 @@
         if (!hasPrefetchBudget(deadline)) return false;
 
         try {
-            const fullBlob = await storage.get(`current_${imageData.id}`);
+            const fullBlob = await storage.getCurrent(imageData.id);
             if (!fullBlob) return true;
             if (currentViewMode === 'list') return true;
             if (isLazyLoaderBusy()) return false;

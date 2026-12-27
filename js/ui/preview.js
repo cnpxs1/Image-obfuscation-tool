@@ -49,7 +49,7 @@ async function refreshActivePreviewAfterChange() {
 
     let blob;
     try {
-        blob = await storage.get(`current_${previewId}`);
+        blob = await storage.getCurrent(previewId);
     } catch (error) {
         logWarn(t('log.category.viewer'), (error && error.message) || String(error));
         return;
@@ -315,7 +315,7 @@ function syncViewerLoadingCenter() {
         if (isPreviewStale(token)) return;
         logLog(t('log.msg.enableBasicViewer'));
         try {
-            const blob = await storage.get(`current_${imageData.id}`);
+            const blob = await storage.getCurrent(imageData.id);
             if (blob && !isPreviewStale(token)) {
                 const url = URL.createObjectURL(blob);
                 showBasicViewer({ id: imageData.id, blobUrl: url, originalName: imageData.name });
@@ -473,7 +473,7 @@ function syncViewerLoadingCenter() {
         const loadPromises = images.map((imageData, index) => {
             return new Promise((resolve) => {
                 // 对 storage.get 添加超时，防止存储层永久 pending
-                const storagePromise = storage.get(`current_${imageData.id}`);
+                const storagePromise = storage.getCurrent(imageData.id);
                 let storageTimerId;
                 const timeoutPromise = new Promise((_, reject) => {
                     storageTimerId = setTimeout(() => reject(new Error(t('log.msg.storageReadTimeout'))), 8000);
