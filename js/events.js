@@ -525,9 +525,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // 缓存方案下拉菜单
     bindSelect('cache-backend-select', 'cacheBackend', async (v) => {
         if (images.length > 0) {
-            const avail = window.__cacheBackendAvail || { cacheApi: false, indexedDb: false };
             const effective = v === 'auto'
-                ? (avail.cacheApi ? 'cache-api' : (avail.indexedDb ? 'indexeddb' : ''))
+                ? (BrowserSupport.isAvailable('cacheApi') ? 'cache-api' : (BrowserSupport.isAvailable('indexedDb') ? 'indexeddb' : ''))
                 : v;
             const label = v === 'auto'
                 ? t('storage.auto') + '（' + (effective === 'cache-api' ? t('storage.cacheApi') : effective === 'indexeddb' ? t('storage.indexeddb') : t('storage.unavailable')) + '）'

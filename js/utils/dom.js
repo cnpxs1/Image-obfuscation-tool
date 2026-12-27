@@ -81,7 +81,10 @@ function updateCacheSelectOptions() {
     const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('cache-backend-select'));
     if (!select) return;
 
-    const avail = window.__cacheBackendAvail || { cacheApi: true, indexedDb: true };
+    const avail = {
+        cacheApi: BrowserSupport.canTry('cacheApi'),
+        indexedDb: BrowserSupport.canTry('indexedDb')
+    };
 
     // 更新 Cache API 选项
     const cacheApiOption = /** @type {HTMLOptionElement | null} */ (select.querySelector('option[value="cache-api"]'));

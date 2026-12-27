@@ -28,19 +28,14 @@
             try { saved = localStorage.getItem('cacheBackend'); } catch (e) { /* 忽略 */ }
             this.preference = (saved === 'cache-api' || saved === 'indexeddb') ? saved : 'auto';
 
-            // 预检测各后端可用性
-            const cacheApiSupported = typeof window.caches !== 'undefined' && location.protocol !== 'file:';
-            const indexedDbSupported = typeof window.indexedDB !== 'undefined';
+            // 由统一兼容层检测存储 API 基础可用性；实际 open 成功与否仍由下面确认
+            const storageApis = BrowserSupport.detectStorageApis();
+            const cacheApiSupported = storageApis.cacheApi;
+            const indexedDbSupported = storageApis.indexedDb;
 
             // 根据偏好与可用性决定使用哪个后端
             let tryCacheApi = (this.preference === 'cache-api' || this.preference === 'auto') && cacheApiSupported;
             let tryIndexedDb = (this.preference === 'indexeddb' || this.preference === 'auto') && indexedDbSupported;
-
-            // 记录后端实际可用性（用于下拉菜单灰显）
-            window.__cacheBackendAvail = {
-                cacheApi: cacheApiSupported,
-                indexedDb: indexedDbSupported
-            };
 
             // 如果首选不可用，强制走另一方
             if (this.preference === 'cache-api' && !cacheApiSupported) {
@@ -69,7 +64,7 @@
                     return;
                 } catch (e) {
                     logInfo(t('log.category.storage'), t('log.msg.cacheApiDegraded', { msg: e.message || e }));
-                    window.__cacheBackendAvail.cacheApi = false;
+                    BrowserSupport.setAvailability('cacheApi', false);
                 }
             }
 
@@ -88,7 +83,7 @@
                     return;
                 } catch (e) {
                     logWarn(t('log.category.storage'), t('log.msg.indexedDbFailed', { msg: e.message || e }));
-                    window.__cacheBackendAvail.indexedDb = false;
+                    BrowserSupport.setAvailability('indexedDb', false);
                 }
             }
 
@@ -120,7 +115,7 @@
 
                 // 解析 auto → 实际后端，同一后端无需迁移
                 const effective = newPreference === 'auto'
-                    ? (window.__cacheBackendAvail?.cacheApi ? 'cache-api' : (window.__cacheBackendAvail?.indexedDb ? 'indexeddb' : ''))
+                    ? (BrowserSupport.isAvailable('cacheApi') ? 'cache-api' : (BrowserSupport.isAvailable('indexedDb') ? 'indexeddb' : ''))
                     : newPreference;
                 if (effective && effective === this.activeBackend) return;
 

@@ -22,7 +22,6 @@
     let accessCounter = 0, cacheHits = 0, cacheMisses = 0, cacheEvictions = 0;
     let curveWorker = null;
     let curveWorkerUrl = null;
-    let curveWorkerFailed = false;
     let curveWorkerNextId = 0;
     /** @type {Map<number, { resolve: (curve: Uint32Array) => void, reject: (reason?: any) => void }>} */
     const curveWorkerPending = new Map();
@@ -104,39 +103,42 @@
     }
 
     /**
+     * 曲线 Worker 的源码；主线程预检与实际任务共用。
+     * @returns {string}
+     */
+    function buildCurveWorkerSource() {
+        return [
+            'const hilbert2D = ' + hilbert2D.toString() + ';',
+            'self.onmessage = function(e) {',
+            '    const d = e.data;',
+            '    try {',
+            '        const curve = hilbert2D(d.width, d.height);',
+            '        self.postMessage({ id: d.id, curve: curve }, [curve.buffer]);',
+            '    } catch (err) {',
+            "        self.postMessage({ id: d.id, error: String((err && err.message) || err) });",
+            '    }',
+            '};'
+        ].join('\n');
+    }
+
+    /**
      * 创建并复用曲线生成 Worker；不可用或创建失败时返回 null，由调用方回退主线程。
      * Worker 内使用 hilbert2D.toString()，与主线程共用同一份算法源码。
      * @returns {Worker|null}
      */
     function ensureCurveWorker() {
         if (curveWorker) return curveWorker;
-        if (curveWorkerFailed) return null;
-        if (typeof Worker !== 'function' || typeof Blob !== 'function' ||
-            typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-            curveWorkerFailed = true;
-            return null;
-        }
+        if (!BrowserSupport.canTry('curve')) return null;
 
         let url = '';
         let worker;
         try {
-            const source = [
-                'const hilbert2D = ' + hilbert2D.toString() + ';',
-                'self.onmessage = function(e) {',
-                '    const d = e.data;',
-                '    try {',
-                '        const curve = hilbert2D(d.width, d.height);',
-                '        self.postMessage({ id: d.id, curve: curve }, [curve.buffer]);',
-                '    } catch (err) {',
-                "        self.postMessage({ id: d.id, error: String((err && err.message) || err) });",
-                '    }',
-                '};'
-            ].join('\n');
+            const source = buildCurveWorkerSource();
             url = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
             worker = new Worker(url);
         } catch (e) {
             if (url) URL.revokeObjectURL(url);
-            curveWorkerFailed = true;
+            BrowserSupport.disable('curve');
             return null;
         }
 
@@ -149,7 +151,10 @@
             if (!pending) return;
             curveWorkerPending.delete(data.id);
             if (data.error) pending.reject(new Error(data.error));
-            else pending.resolve(data.curve);
+            else {
+                pending.resolve(data.curve);
+                BrowserSupport.markAvailable('curve');
+            }
         };
         worker.onerror = function(err) { failCurveWorker(err); };
         worker.onmessageerror = function() { failCurveWorker(new Error('curve worker message error')); };
@@ -161,7 +166,7 @@
      * @param {any} reason
      */
     function failCurveWorker(reason) {
-        curveWorkerFailed = true;
+        BrowserSupport.disable('curve');
         const worker = curveWorker;
         curveWorker = null;
         if (curveWorkerUrl) {
@@ -250,6 +255,26 @@
         curveWorkerPending.clear();
         curveAsyncPending.clear();
     }
+
+    /**
+     * 预检：用正式曲线 Worker 源码生成一条 2×2 曲线并校验结果。
+     * @returns {Promise<boolean>}
+     */
+    async function probeCurveWorker() {
+        if (!BrowserSupport.canTry('curve')) return false;
+        const reply = await BrowserSupport.probeWorker(
+            buildCurveWorkerSource(),
+            { id: -1, width: 2, height: 2 }
+        );
+        if (!reply || !reply.curve) return false;
+        const expected = hilbert2D(2, 2);
+        if (reply.curve.length !== expected.length) return false;
+        for (let i = 0; i < expected.length; i++) {
+            if (reply.curve[i] !== expected[i]) return false;
+        }
+        return true;
+    }
+    BrowserSupport.registerProbe('curve', probeCurveWorker);
 
     /**
      * 按曲线序置换像素（串行路径使用，Worker 内有等价内联实现）

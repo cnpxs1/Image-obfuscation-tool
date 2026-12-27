@@ -166,18 +166,30 @@
 
         _init() {
             this._failed = false;
-            const blob = new Blob([PIXEL_WORKER_CODE], { type: 'application/javascript' });
-            this._blobUrl = URL.createObjectURL(blob);
-            for (let i = 0; i < this.size; i++) {
-                try {
-                    const worker = new Worker(this._blobUrl);
-                    this.workers.push({ worker: worker, busy: false, curveKey: null });
-                } catch (e) {
-                    // file:// 下 Chrome 拒绝 Worker，标记失败并清理
-                    this._failed = true;
-                    this.terminate();
-                    return;
+            if (!BrowserSupport.canTry('base')) {
+                this._failed = true;
+                return;
+            }
+            try {
+                const blob = new Blob([PIXEL_WORKER_CODE], { type: 'application/javascript' });
+                this._blobUrl = URL.createObjectURL(blob);
+                for (let i = 0; i < this.size; i++) {
+                    try {
+                        const worker = new Worker(this._blobUrl);
+                        this.workers.push({ worker: worker, busy: false, curveKey: null });
+                    } catch (e) {
+                        // file:// 下 Chrome 拒绝 Worker，标记失败并清理
+                        BrowserSupport.disable('base');
+                        this._failed = true;
+                        this.terminate();
+                        return;
+                    }
                 }
+                if (this.workers.length > 0) BrowserSupport.markAvailable('base');
+            } catch (e) {
+                BrowserSupport.disable('base');
+                this._failed = true;
+                this.terminate();
             }
         }
 
@@ -351,7 +363,7 @@
          * - 创建失败时静默放弃（不标记 _failed，避免影响现有健康 Worker）
          */
         _tryRecreateWorker() {
-            if (this._failed || !this._blobUrl) return;
+            if (this._failed || !this._blobUrl || !BrowserSupport.canTry('base')) return;
             try {
                 const worker = new Worker(this._blobUrl);
                 this.workers.push({ worker: worker, busy: false, curveKey: null });
@@ -377,8 +389,6 @@
 
     /** Worker 池全局单例（懒初始化） */
     let _workerPool = null;
-    /** OffscreenCanvas 管线一旦在 Worker 内不受支持或异常，会话内回退主线程路径 */
-    let offscreenPipelineUnavailable = false;
 
     /**
      * 获取 Worker 池单例
@@ -393,18 +403,45 @@
     }
 
     /**
-     * 主线程是否具备尝试 OffscreenCanvas 完整管线的基础能力。
-     * Worker 内实际支持情况由任务失败后的回退兜底。
+     * 是否允许尝试 OffscreenCanvas 完整管线；统一由 BrowserSupport 记录预检/运行期失败。
      * @returns {boolean}
      */
     function canUseOffscreenPipeline() {
-        return !offscreenPipelineUnavailable &&
-            typeof Worker === 'function' &&
-            typeof OffscreenCanvas === 'function' &&
-            typeof ImageData === 'function' &&
-            typeof createImageBitmap === 'function' &&
-            typeof OffscreenCanvas.prototype.convertToBlob === 'function';
+        return BrowserSupport.canTry('offscreen');
     }
+
+    /**
+     * 预检：用正式 Worker 源码处理一张 2×2 测试图，实际走一遍 convertToBlob 管线。
+     * @returns {Promise<boolean>}
+     */
+    async function probeOffscreenPipeline() {
+        if (!BrowserSupport.canTry('offscreen')) return false;
+        try {
+            const testCanvas = new OffscreenCanvas(2, 2);
+            const testCtx = testCanvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
+            if (!testCtx) return false;
+            testCtx.fillStyle = '#000';
+            testCtx.fillRect(0, 0, 2, 2);
+            const testBlob = await testCanvas.convertToBlob({ type: 'image/png' });
+            const reply = await BrowserSupport.probeWorker(
+                PIXEL_WORKER_CODE,
+                {
+                    mode: 'image',
+                    blob: testBlob,
+                    width: 2,
+                    height: 2,
+                    curve: new Uint32Array([0, 1, 2, 3]),
+                    offset: 0,
+                    encrypt: false,
+                    key: '2x2'
+                }
+            );
+            return !!(reply && reply.blob instanceof Blob && reply.blob.size > 0);
+        } catch (_) {
+            return false;
+        }
+    }
+    BrowserSupport.registerProbe('offscreen', probeOffscreenPipeline);
 
     // =============================================
     // 图片处理核心函数
@@ -480,13 +517,14 @@
             });
         } catch (error) {
             // 尺寸不一致只影响当前图片；其他异常（能力不支持、Worker 崩溃等）后续直接回退
-            if (!error || error.code !== 'SIZE_MISMATCH') offscreenPipelineUnavailable = true;
+            if (!error || error.code !== 'SIZE_MISMATCH') BrowserSupport.disable('offscreen');
             return false;
         }
         if (!(newBlob instanceof Blob)) {
-            offscreenPipelineUnavailable = true;
+            BrowserSupport.disable('offscreen');
             return false;
         }
+        BrowserSupport.markAvailable('offscreen');
 
         await commitProcessedResult(imageData, null, newBlob, operation);
         return true;

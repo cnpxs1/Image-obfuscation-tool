@@ -53,6 +53,26 @@ interface I18nApi {
 
 declare var I18n: I18nApi;
 
+type BrowserCapabilityName = 'base' | 'curve' | 'offscreen' | 'zip' | 'webp' | 'cacheApi' | 'indexedDb';
+type BrowserCapabilityState = 'unknown' | 'ok' | 'unavailable';
+
+interface BrowserSupportApi {
+    canTry(name: BrowserCapabilityName): boolean;
+    isAvailable(name: BrowserCapabilityName): boolean;
+    markAvailable(name: BrowserCapabilityName): void;
+    setAvailability(name: BrowserCapabilityName, available: boolean): void;
+    disable(name: BrowserCapabilityName): void;
+    registerProbe(name: BrowserCapabilityName, probe: () => Promise<boolean>): void;
+    startPreflight(): Promise<void>;
+    getState(name: BrowserCapabilityName): BrowserCapabilityState;
+    detectStorageApis(): { cacheApi: boolean; indexedDb: boolean };
+    checkWebP(): Promise<boolean>;
+    probeWorker(source: string, message: unknown, timeoutMs?: number): Promise<any>;
+}
+
+// js/utils/browser-support.js 统一记录浏览器能力预检与运行期回退状态。
+declare var BrowserSupport: BrowserSupportApi;
+
 // 图片元数据对象：prepareImageData 创建，images 数组以及处理 / 展示函数共享。
 interface AppImageData {
     id: string;
@@ -97,9 +117,6 @@ interface Window {
     // 单文件构建注入的标记
     __SINGLE_FILE__?: boolean;
     __INLINE_ASSETS__?: Record<string, any>;
-
-    // 存储后端可用性检测结果（js/core/storage-adapter.js）
-    __cacheBackendAvail?: { cacheApi: boolean; indexedDb: boolean };
 
     // 由 js/ui/*.js 挂到 window 上的 UI 入口
     LogWindow: any;

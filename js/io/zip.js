@@ -1,9 +1,6 @@
 // 图片混淆工具 — ZIP 导入导出（依赖 fflate）
 // ==================== ZIP 文件处理功能 ====================
 
-    // 专用 ZIP 解压 Worker 不可用或异常后，本次会话直接回退主线程 fflate.unzip
-    let zipWorkerUnavailable = false;
-
     /**
      * ZIP Worker 的运行时消息处理代码；fflate 源码由前导脚本提供（内联或 importScripts）。
      */
@@ -72,7 +69,7 @@
      */
     function unzipWithWorker(zipData) {
         return new Promise(function(resolve, reject) {
-            if (zipWorkerUnavailable) {
+            if (!BrowserSupport.canTry('zip')) {
                 const unavailable = /** @type {Error & { code?: string }} */ (new Error('zip worker unavailable'));
                 unavailable.code = 'ZIP_WORKER_UNAVAILABLE';
                 reject(unavailable);
@@ -134,6 +131,7 @@
                 }
                 settled = true;
                 cleanup();
+                BrowserSupport.markAvailable('zip');
                 resolve(message.entries);
             };
             worker.onerror = function(err) {
@@ -152,6 +150,34 @@
             }
         });
     }
+
+    /**
+     * 预检 ZIP Worker：等 fflate 加载后，用极小的 stored ZIP 走一遍真实解压流程。
+     * @returns {Promise<boolean>}
+     */
+    async function probeZipWorker() {
+        if (typeof fflate === 'undefined') {
+            try {
+                await Promise.race([
+                    window.fflateResources.promise,
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('fflate timeout')), 12000))
+                ]);
+            } catch (_) {
+                return false;
+            }
+        }
+        if (typeof fflate === 'undefined' || !BrowserSupport.canTry('zip')) return false;
+        try {
+            const probeBytes = new Uint8Array([137, 80, 78, 71]);
+            const zip = fflate.zipSync({ 'worker-probe.png': [probeBytes, { level: 0 }] });
+            const entries = await unzipWithWorker(zip);
+            return entries.length === 1 && entries[0].name === 'worker-probe.png' &&
+                entries[0].data.length === probeBytes.length;
+        } catch (_) {
+            return false;
+        }
+    }
+    BrowserSupport.registerProbe('zip', probeZipWorker);
 
     /**
      * 解压 ZIP 文件并添加其中的图片
@@ -178,12 +204,12 @@
             let zipData = new Uint8Array(await zipFile.arrayBuffer());
             /** @type {Array<{name: string, data: Uint8Array}> | null} */
             let extracted = null;
-            if (!zipWorkerUnavailable) {
+            if (BrowserSupport.canTry('zip')) {
                 try {
                     extracted = await unzipWithWorker(zipData);
                 } catch (workerError) {
                     if (workerError.code === 'ZIP_WORKER_UNAVAILABLE' || workerError.code === 'ZIP_WORKER_FAILED') {
-                        zipWorkerUnavailable = true;
+                        BrowserSupport.disable('zip');
                     }
                     // Worker 可能已接管原 buffer，回退前重新从原 File 读取
                     zipData = new Uint8Array(await zipFile.arrayBuffer());

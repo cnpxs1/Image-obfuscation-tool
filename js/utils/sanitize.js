@@ -1,4 +1,4 @@
-// 图片混淆工具 — 安全函数与浏览器能力检测
+// 图片混淆工具 — 安全函数
 // =============================================
 // 安全函数
 // =============================================
@@ -19,41 +19,11 @@ function escapeHtml(str) {
 }
 
 /**
- * WebP支持检测结果缓存
- * @type {Promise<boolean>|null}
- */
-let webpSupportCache = null;
-
-/**
- * 检测浏览器是否支持WebP格式（带缓存优化）
+ * 检测浏览器是否支持 WebP 编码；实现与缓存统一由 BrowserSupport 管理。
  * @returns {Promise<boolean>} 是否支持WebP
- *
- * 优化：首次检测后缓存结果，避免重复创建Canvas检测
  */
 function isWebPSupported() {
-    // 如果已有缓存结果，直接返回
-    if (webpSupportCache !== null) {
-        return webpSupportCache;
-    }
-
-    // 首次检测并缓存结果
-    webpSupportCache = new Promise((resolve) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 1;
-        canvas.height = 1;
-        try {
-            canvas.toBlob((blob) => {
-                const supported = blob !== null;
-                logLog(t('log.msg.webpSupported', { result: supported ? t('log.msg.yes') : t('log.msg.no') }));
-                resolve(supported);
-            }, 'image/webp');
-        } catch (e) {
-            logWarn(t('log.category.browser'), t('log.msg.webpCheckFailed', { msg: e.message || e }));
-            resolve(false);
-        }
-    });
-
-    return webpSupportCache;
+    return BrowserSupport.checkWebP();
 }
 
 /**
