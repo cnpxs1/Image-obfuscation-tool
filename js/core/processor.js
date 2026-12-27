@@ -30,6 +30,40 @@
             typeof createImageBitmap !== 'function' ||
             typeof ImageData !== 'function' ||
             typeof OffscreenCanvas.prototype.convertToBlob !== 'function';
+        var imageCanvas = null;
+        var imageCtx = null;
+        var imageOutData = null;
+        var imageDstU32 = null;
+        var imageWidth = 0;
+        var imageHeight = 0;
+
+        function releaseImageResources() {
+            imageCanvas = null;
+            imageCtx = null;
+            imageOutData = null;
+            imageDstU32 = null;
+            imageWidth = 0;
+            imageHeight = 0;
+        }
+
+        function getImageResources(width, height) {
+            if (imageCanvas && imageCtx && imageOutData && imageDstU32 &&
+                imageWidth === width && imageHeight === height) {
+                return { canvas: imageCanvas, ctx: imageCtx, outData: imageOutData, dstU32: imageDstU32 };
+            }
+            releaseImageResources();
+            var canvas = new OffscreenCanvas(width, height);
+            var ctx = canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
+            if (!ctx) throw new Error('OffscreenCanvas 2d context unavailable');
+            var outData = new ImageData(width, height);
+            imageCanvas = canvas;
+            imageCtx = ctx;
+            imageOutData = outData;
+            imageDstU32 = new Uint32Array(outData.data.buffer);
+            imageWidth = width;
+            imageHeight = height;
+            return { canvas: canvas, ctx: ctx, outData: outData, dstU32: imageDstU32 };
+        }
 
         async function processImageMessage(data, curveForTask, offsetForTask) {
             if (offscreenUnsupported) {
@@ -46,9 +80,9 @@
                 }
                 var width = data.width;
                 var height = data.height;
-                var canvas = new OffscreenCanvas(width, height);
-                var ctx = canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
-                if (!ctx) throw new Error('OffscreenCanvas 2d context unavailable');
+                var resources = getImageResources(width, height);
+                var canvas = resources.canvas;
+                var ctx = resources.ctx;
                 ctx.clearRect(0, 0, width, height);
                 ctx.drawImage(bitmap, 0, 0);
                 bitmap.close();
@@ -56,13 +90,14 @@
 
                 var imgData = ctx.getImageData(0, 0, width, height);
                 var srcU32 = new Uint32Array(imgData.data.buffer, imgData.data.byteOffset, width * height);
-                var outImageData = new ImageData(width, height);
-                var dstU32 = new Uint32Array(outImageData.data.buffer);
+                var outImageData = resources.outData;
+                var dstU32 = resources.dstU32;
                 permutePixelsByCurve(srcU32, dstU32, curveForTask, offsetForTask, data.encrypt);
                 ctx.putImageData(outImageData, 0, 0);
                 var blob = await canvas.convertToBlob({ type: 'image/png' });
                 self.postMessage({ blob: blob });
             } catch (err) {
+                releaseImageResources();
                 self.postMessage({ error: String((err && err.message) || err), code: (err && err.code) || '' });
             } finally {
                 if (bitmap) bitmap.close();
@@ -74,6 +109,11 @@
             if (data.curve) {
                 curve = data.curve;
                 offset = data.offset;
+            }
+
+            if (data.mode === 'releaseImageResources') {
+                releaseImageResources();
+                return;
             }
 
             if (data.mode === 'image') {
@@ -135,9 +175,10 @@
         constructor(size) {
             this.size = size;
             this._blobUrl = null;  // 所有 Worker 共享的 Blob URL
-            this.workers = [];     // { worker, busy, curveKey }
+            this.workers = [];     // { worker, busy, curveKey, imageCache }
             this.queue = [];       // { task, resolve, reject }
             this._spare = null;    // 上一轮归还的输出缓冲（{ bytes, buffer }），仅保留一块
+            this._imageReleaseTimer = null;
             this._init();
         }
 
@@ -176,7 +217,7 @@
                 for (let i = 0; i < this.size; i++) {
                     try {
                         const worker = new Worker(this._blobUrl);
-                        this.workers.push({ worker: worker, busy: false, curveKey: null });
+                        this.workers.push({ worker: worker, busy: false, curveKey: null, imageCache: false });
                     } catch (e) {
                         // file:// 下 Chrome 拒绝 Worker，标记失败并清理
                         BrowserSupport.disable('base');
@@ -199,7 +240,7 @@
         /**
          * 选择空闲 Worker：优先复用已持有同尺寸曲线的 Worker，减少曲线发送与克隆。
          * @param {string} key
-         * @returns {{ busy: boolean, worker: Worker, curveKey: string | null } | null}
+         * @returns {{ busy: boolean, worker: Worker, curveKey: string | null, imageCache: boolean } | null}
          */
         _findIdleWorker(key) {
             let fallback = null;
@@ -248,7 +289,7 @@
         }
 
         /**
-         * @param {{ busy: boolean, worker: Worker, curveKey: string | null }} entry
+         * @param {{ busy: boolean, worker: Worker, curveKey: string | null, imageCache: boolean }} entry
          * @param {PixelTask | ImageTask} task
          * @param {(value: any) => void} resolve
          * @param {(reason?: any) => void} reject
@@ -263,13 +304,20 @@
                 if (message && message.error) {
                     const error = /** @type {Error & { code?: string }} */ (new Error(message.error));
                     error.code = message.code || '';
+                    if (task.mode === 'image') entry.imageCache = false;
                     reject(error);
                 } else if (task.mode === 'image') {
+                    entry.imageCache = true;
                     resolve(message.blob);
                 } else {
                     resolve(message.dstBuffer);
                 }
                 self._processQueue();
+                if (!entry.busy) {
+                    entry.worker.onmessage = null;
+                    entry.worker.onerror = null;
+                }
+                if (self.queue.length === 0) self._scheduleImageResourceRelease();
             };
 
             entry.worker.onerror = function(err) {
@@ -334,6 +382,33 @@
             }
         }
 
+        /**
+         * 队列暂时空闲后延迟释放空闲 Worker 的 OffscreenCanvas / ImageData 复用缓存；
+         * 延迟窗口内到达的同尺寸任务仍可复用，批量结束后不会长期占住大缓冲。
+         */
+        _scheduleImageResourceRelease() {
+            if (this._imageReleaseTimer) return;
+            const self = this;
+            this._imageReleaseTimer = setTimeout(function() {
+                self._imageReleaseTimer = null;
+                if (self.queue.length > 0) return;
+                self._releaseIdleImageResources();
+            }, 250);
+        }
+
+        _releaseIdleImageResources() {
+            for (let i = 0; i < this.workers.length; i++) {
+                const entry = this.workers[i];
+                if (entry.busy || !entry.imageCache) continue;
+                try {
+                    entry.worker.postMessage({ mode: 'releaseImageResources' });
+                    entry.imageCache = false;
+                } catch (_) {
+                    // Worker 已不可用时忽略释放消息失败
+                }
+            }
+        }
+
         _processQueue() {
             if (this.queue.length === 0) return;
             // 所有 Worker 均崩溃时，排空队列并 reject 全部等待任务，防止 Promise 永久 pending
@@ -366,7 +441,7 @@
             if (this._failed || !this._blobUrl || !BrowserSupport.canTry('base')) return;
             try {
                 const worker = new Worker(this._blobUrl);
-                this.workers.push({ worker: worker, busy: false, curveKey: null });
+                this.workers.push({ worker: worker, busy: false, curveKey: null, imageCache: false });
             } catch (_) {
                 // 重建失败（如 file:// 限制），不改变池状态
             }
@@ -374,6 +449,10 @@
 
         /** 终止所有 Worker 并释放 Blob URL */
         terminate() {
+            if (this._imageReleaseTimer) {
+                clearTimeout(this._imageReleaseTimer);
+                this._imageReleaseTimer = null;
+            }
             for (let i = 0; i < this.workers.length; i++) {
                 this.workers[i].worker.terminate();
             }

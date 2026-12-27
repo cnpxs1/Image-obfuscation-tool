@@ -19,23 +19,24 @@
                     }
                 });
                 var entries = [];
-                var transfer = [];
-                var seenBuffers = new Set();
+                var invalidNames = [];
                 for (var name in files) {
                     if (!Object.prototype.hasOwnProperty.call(files, name)) continue;
                     var fileData = files[name];
-                    var buffer = fileData.buffer;
-                    if (fileData.byteOffset !== 0 || fileData.byteLength !== buffer.byteLength) {
-                        fileData = fileData.slice();
-                        buffer = fileData.buffer;
+                    var baseName = name.split('/').pop();
+                    var ext = name.split('.').pop().toLowerCase();
+                    if (!isValidImageBytes(fileData)) {
+                        invalidNames.push(baseName);
+                        continue;
                     }
-                    entries.push({ name: name, data: fileData });
-                    if (!seenBuffers.has(buffer)) {
-                        seenBuffers.add(buffer);
-                        transfer.push(buffer);
-                    }
+                    var mime = data.mimeMap[ext] || 'application/octet-stream';
+                    entries.push({
+                        name: name,
+                        baseName: baseName,
+                        blob: new Blob([fileData], { type: mime })
+                    });
                 }
-                self.postMessage({ entries: entries }, transfer);
+                self.postMessage({ entries: entries, invalidNames: invalidNames });
             } catch (err) {
                 self.postMessage({ error: String((err && err.message) || err), code: 'ZIP_WORKER_DECOMPRESS' });
             }
@@ -47,15 +48,17 @@
      * @returns {string} 无法构造时返回空字符串
      */
     function buildZipWorkerSource() {
+        if (typeof isValidImageBytes !== 'function') return '';
+        const runtime = 'const isValidImageBytes = ' + isValidImageBytes.toString() + ';\n' + ZIP_WORKER_RUNTIME;
         const inlineScript = /** @type {HTMLScriptElement | null} */ (document.getElementById('fflate-inline'));
         if (inlineScript && inlineScript.textContent) {
-            return inlineScript.textContent + '\n' + ZIP_WORKER_RUNTIME;
+            return inlineScript.textContent + '\n' + runtime;
         }
         const loadedUrl = window.fflateResources && window.fflateResources.loadedUrl;
         if (!loadedUrl || loadedUrl === 'inline') return '';
         try {
             const absoluteUrl = new URL(loadedUrl, location.href).href;
-            return 'importScripts(' + JSON.stringify(absoluteUrl) + ');\n' + ZIP_WORKER_RUNTIME;
+            return 'importScripts(' + JSON.stringify(absoluteUrl) + ');\n' + runtime;
         } catch (_) {
             return '';
         }
@@ -65,7 +68,7 @@
      * 在专用 Worker 中解压 ZIP。
      * 注意：zipData 的 buffer 会被 Transferable 移交给 Worker，成功后主线程不能再读取它。
      * @param {Uint8Array} zipData
-     * @returns {Promise<Array<{name: string, data: Uint8Array}>>}
+     * @returns {Promise<{entries: Array<{name: string, baseName: string, blob: Blob}>, invalidNames: string[]}>}
      */
     function unzipWithWorker(zipData) {
         return new Promise(function(resolve, reject) {
@@ -132,7 +135,10 @@
                 settled = true;
                 cleanup();
                 BrowserSupport.markAvailable('zip');
-                resolve(message.entries);
+                resolve({
+                    entries: message.entries,
+                    invalidNames: Array.isArray(message.invalidNames) ? message.invalidNames : []
+                });
             };
             worker.onerror = function(err) {
                 fail(new Error((err && err.message) || 'zip worker failed'), 'ZIP_WORKER_FAILED');
@@ -142,7 +148,7 @@
             };
             try {
                 worker.postMessage(
-                    { buffer: zipData.buffer, validExtensions: VALID_EXTENSIONS },
+                    { buffer: zipData.buffer, validExtensions: VALID_EXTENSIONS, mimeMap: MIME_MAP },
                     [zipData.buffer]
                 );
             } catch (error) {
@@ -170,9 +176,11 @@
         try {
             const probeBytes = new Uint8Array([137, 80, 78, 71]);
             const zip = fflate.zipSync({ 'worker-probe.png': [probeBytes, { level: 0 }] });
-            const entries = await unzipWithWorker(zip);
-            return entries.length === 1 && entries[0].name === 'worker-probe.png' &&
-                entries[0].data.length === probeBytes.length;
+            const result = await unzipWithWorker(zip);
+            return result.entries.length === 1 &&
+                result.entries[0].baseName === 'worker-probe.png' &&
+                result.entries[0].blob instanceof Blob &&
+                result.entries[0].blob.size === probeBytes.length;
         } catch (_) {
             return false;
         }
@@ -202,11 +210,11 @@
 
         try {
             let zipData = new Uint8Array(await zipFile.arrayBuffer());
-            /** @type {Array<{name: string, data: Uint8Array}> | null} */
-            let extracted = null;
+            /** @type {{entries: Array<{name: string, baseName: string, blob: Blob}>, invalidNames: string[]} | null} */
+            let workerResult = null;
             if (BrowserSupport.canTry('zip')) {
                 try {
-                    extracted = await unzipWithWorker(zipData);
+                    workerResult = await unzipWithWorker(zipData);
                 } catch (workerError) {
                     if (workerError.code === 'ZIP_WORKER_UNAVAILABLE' || workerError.code === 'ZIP_WORKER_FAILED') {
                         BrowserSupport.disable('zip');
@@ -215,31 +223,45 @@
                     zipData = new Uint8Array(await zipFile.arrayBuffer());
                 }
             }
-            if (!extracted) {
+
+            // 第一趟：校验并收集有效图片条目；Worker 路径已完成解压、校验和 Blob 构造
+            /** @type {Array<{file: File, baseName: string}>} */
+            const entries = [];
+            const errors = [];
+            if (workerResult) {
+                for (const baseName of workerResult.invalidNames) {
+                    errors.push({ name: baseName, error: t('log.msg.invalidImageContent') });
+                    logWarn(baseName, t('log.msg.extMismatch'));
+                }
+                for (const item of workerResult.entries) {
+                    entries.push({
+                        file: new File([item.blob], item.baseName, { type: item.blob.type }),
+                        baseName: item.baseName
+                    });
+                }
+                workerResult = null;
+            } else {
                 const unzipped = await new Promise((resolve, reject) =>
                     fflate.unzip(zipData, (/** @type {any} */ err, /** @type {Record<string, Uint8Array<ArrayBufferLike>> | PromiseLike<Record<string, Uint8Array<ArrayBufferLike>>>} */ data) => err ? reject(err) : resolve(data))
                 );
-                extracted = Object.entries(unzipped).map(function(entry) {
-                    return { name: entry[0], data: entry[1] };
-                });
-            }
+                for (const [filename, fileData] of Object.entries(unzipped)) {
+                    if (filename.endsWith('/')) continue;
+                    const ext = filename.split('.').pop()?.toLowerCase();
+                    if (!VALID_EXTENSIONS.includes(ext)) continue;
+                    const baseName = filename.split('/').pop();
+                    if (!baseName) continue;
 
-            // 第一趟：校验并收集有效图片条目
-            const entries = [];
-            const errors = [];
-            for (const { name: filename, data: fileData } of extracted) {
-                if (filename.endsWith('/')) continue;
-                const ext = filename.split('.').pop()?.toLowerCase();
-                if (!VALID_EXTENSIONS.includes(ext)) continue;
-                const baseName = filename.split('/').pop();
-                if (!baseName) continue;
-
-                if (!isValidImageBytes(fileData)) {
-                    errors.push({ name: baseName, error: t('log.msg.invalidImageContent') });
-                    logWarn(baseName, t('log.msg.extMismatch'));
-                    continue;
+                    if (!isValidImageBytes(fileData)) {
+                        errors.push({ name: baseName, error: t('log.msg.invalidImageContent') });
+                        logWarn(baseName, t('log.msg.extMismatch'));
+                        continue;
+                    }
+                    const mime = MIME_MAP[ext] || 'application/octet-stream';
+                    entries.push({
+                        file: new File([/** @type {BlobPart} */ (fileData)], baseName, { type: mime }),
+                        baseName: baseName
+                    });
                 }
-                entries.push({ fileData, baseName, ext });
             }
 
             if (entries.length === 0) {
@@ -247,21 +269,33 @@
                 return { added: 0, errors };
             }
 
-            // 第二趟：逐张准备数据，再批量渲染 DOM
+            // 第二趟：有界并发准备数据，再批量渲染 DOM
             batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.addingZip', { n: entries.length });
-            const batch = [];
-            for (let i = 0; i < entries.length; i++) {
-                const { fileData, baseName, ext } = entries[i];
-                try {
-                    const mime = MIME_MAP[ext] || 'application/octet-stream';
-                    const file = new File([/** @type {BlobPart} */ (fileData)], baseName, { type: mime });
-                    batch.push(await prepareImageData(file));
-                } catch (e) {
-                    errors.push({ name: baseName, error: e.message });
-                    logError(baseName, t('log.msg.zipAddFailed', { msg: e.message }));
+            /** @type {Array<AppImageData | undefined>} */
+            const batchSlots = new Array(entries.length);
+            let nextEntry = 0;
+            let completed = 0;
+            const runPrepare = async function() {
+                while (true) {
+                    const index = nextEntry++;
+                    if (index >= entries.length) return;
+                    const entry = entries[index];
+                    try {
+                        batchSlots[index] = await prepareImageData(entry.file);
+                    } catch (e) {
+                        errors.push({ name: entry.baseName, error: e.message });
+                        logError(entry.baseName, t('log.msg.zipAddFailed', { msg: e.message }));
+                    }
+                    entry.file = /** @type {any} */ (null);
+                    completed++;
+                    updateProgressStatus(batchStatusEl, completed, entries.length, 'action.add');
                 }
-                updateProgressStatus(batchStatusEl, i + 1, entries.length, 'action.add');
-            }
+            };
+            const prepareWorkers = [];
+            const prepareConcurrency = Math.min(4, entries.length);
+            for (let i = 0; i < prepareConcurrency; i++) prepareWorkers.push(runPrepare());
+            await Promise.all(prepareWorkers);
+            const batch = /** @type {AppImageData[]} */ (batchSlots.filter(Boolean));
             commitImageBatch(batch);
 
             showTempStatus(t('zip.added', { n: batch.length, extra: errors.length ? t('zip.addedFailedPart', { n: errors.length }) : '' }), 3000);

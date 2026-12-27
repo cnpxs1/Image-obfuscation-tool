@@ -57,7 +57,7 @@
      * 【Phase 1】准备图片数据：读取文件、存储到 IndexedDB、获取尺寸
      * 纯异步工作，不涉及任何 DOM 操作，为批量渲染做准备
      * @param {File} file - 图片文件对象
-     * @returns {Promise<Object>} imageData 对象（含 id、尺寸、格式等）
+     * @returns {Promise<AppImageData>} imageData 对象（含 id、尺寸、格式等）
      */
     async function prepareImageData(file) {
         const id = Date.now().toString(36) + (_batchIdCounter++).toString(36) + Math.random().toString(36).substring(2);
