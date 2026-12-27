@@ -14,8 +14,10 @@
     // 复用缓冲的上限（只保留一块）：超过此值不再缓存，避免大图长期占住内存
     const MAX_SPARE_BYTES = 256 * 1024 * 1024;
 
-    /** 像素置换 Worker 内联代码（Blob URL 方式创建，沿用 canvasToBmpAsync 的模式） */
+    /** 像素置换 Worker 内联代码（复用 permutePixelsByCurve 的同一份源码，Blob URL 方式创建） */
     const PIXEL_WORKER_CODE = `
+        const permutePixelsByCurve = ${permutePixelsByCurve.toString()};
+
         // 曲线按尺寸缓存，同一尺寸只克隆一次
         var curve = null;
         var offset = 0;
@@ -39,28 +41,7 @@
             var srcU32 = new Uint32Array(srcBuffer);
             var dstU32 = new Uint32Array(dstBuffer);
 
-            // 按曲线序推进；拆分循环去掉取模，源索引 j 独立递增避免每轮重复计算 i±offset
-            var i, j;
-            if (encrypt) {
-                j = totalPixels - offset;
-                for (i = 0; i < offset; i++, j++) {
-                    dstU32[curve[i]] = srcU32[curve[j]];
-                }
-                j = 0;
-                for (; i < totalPixels; i++, j++) {
-                    dstU32[curve[i]] = srcU32[curve[j]];
-                }
-            } else {
-                var tail = totalPixels - offset;
-                j = offset;
-                for (i = 0; i < tail; i++, j++) {
-                    dstU32[curve[i]] = srcU32[curve[j]];
-                }
-                j = 0;
-                for (; i < totalPixels; i++, j++) {
-                    dstU32[curve[i]] = srcU32[curve[j]];
-                }
-            }
+            permutePixelsByCurve(srcU32, dstU32, curve, offset, encrypt);
 
             // Transferable 回传 dstBuffer，零拷贝
             self.postMessage({ dstBuffer: dstBuffer }, [dstBuffer]);
