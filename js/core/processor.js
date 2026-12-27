@@ -393,10 +393,16 @@
     async function processSingleImage(imageData, operation) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
 
+        // 曲线生成与图片解码并行；尺寸异常时再用解码后的真实尺寸重新取曲线。
+        const metaWidth = imageData.width, metaHeight = imageData.height;
+        const curvePromise = getCachedCurveAsync(metaWidth, metaHeight);
+        void curvePromise.catch(() => {});
         const { bitmap, canvas, ctx, imgData } = await prepareImageForPixelOperation(imageData);
         try {
             const totalPixels = canvas.width * canvas.height;
-            const { curve, offset } = getCachedCurve(canvas.width, canvas.height);
+            const { curve, offset } = (canvas.width === metaWidth && canvas.height === metaHeight)
+                ? await curvePromise
+                : await getCachedCurveAsync(canvas.width, canvas.height);
 
             const srcU32 = new Uint32Array(imgData.data.buffer, imgData.data.byteOffset, totalPixels);
             const newImageData = new ImageData(canvas.width, canvas.height);
@@ -428,6 +434,10 @@
     async function processOneImageConcurrent(imageData, operation, pool) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
 
+        // 曲线生成与图片解码并行；尺寸异常时再用解码后的真实尺寸重新取曲线。
+        const metaWidth = imageData.width, metaHeight = imageData.height;
+        const curvePromise = getCachedCurveAsync(metaWidth, metaHeight);
+        void curvePromise.catch(() => {});
         // --- 阶段 1：I/O 读取 + 解码（主线程）---
         const { bitmap, canvas, ctx, imgData } = await prepareImageForPixelOperation(imageData);
         try {
@@ -444,7 +454,9 @@
 
             // --- 阶段 2：像素置换（Worker 池）---
             // 曲线按尺寸复用，偏移与方向随任务传入
-            const { curve, offset } = getCachedCurve(canvas.width, canvas.height);
+            const { curve, offset } = (canvas.width === metaWidth && canvas.height === metaHeight)
+                ? await curvePromise
+                : await getCachedCurveAsync(canvas.width, canvas.height);
             const dstBuffer = await pool.process({
                 srcBuffer: srcBuffer,
                 curve: curve,

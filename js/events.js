@@ -347,6 +347,7 @@ document.addEventListener('DOMContentLoaded', function() {
             _workerPool.terminate();
             _workerPool = null;
         }
+        if (typeof terminateCurveWorker === 'function') terminateCurveWorker();
 
         clearAllCanvasPools();
 

@@ -13,6 +13,9 @@ declare var logError: (fileName: unknown, reason: unknown, metadata?: unknown) =
 
 declare function loadCDNFallback(resourceType: 'css' | 'js', failedCDN: string): void;
 
+// 曲线异步获取（js/core/hilbert.js）：同尺寸请求复用，Worker 失败时同步回退。
+declare function getCachedCurveAsync(width: number, height: number): Promise<{ curve: Uint32Array; offset: number }>;
+
 interface I18nLanguage {
     id: string;
     name: string;
