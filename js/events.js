@@ -112,6 +112,26 @@ document.addEventListener('DOMContentLoaded', function() {
     // 加载视图模式偏好
     loadViewModePreference();
 
+    // ---- 处理线程数设置（包含主线程，最小为 1） ----
+    const threadCountInput = /** @type {HTMLInputElement | null} */ (document.getElementById('thread-count-input'));
+    (function initThreadCount() {
+        const maxThreads = getDefaultThreadCount();
+        const savedThreads = loadSetting('threadCount');
+        const currentThreads = setThreadCount(savedThreads === null ? maxThreads : savedThreads);
+        if (!threadCountInput) return;
+        threadCountInput.max = String(maxThreads);
+        threadCountInput.value = String(currentThreads);
+        const applyThreadCount = function() {
+            const normalized = setThreadCount(threadCountInput.value);
+            threadCountInput.value = String(normalized);
+            if (localStorageEnabled) saveSetting('threadCount', String(normalized));
+            if (!isProcessing) refreshWorkerPoolForThreadCount();
+        };
+        threadCountInput.addEventListener('change', applyThreadCount);
+        threadCountInput.addEventListener('blur', applyThreadCount);
+        initNumberStepper(threadCountInput);
+    })();
+
     // 初始化保存按钮文字与图片计数器
     updateSaveButtonText();
     updateImageCounter();
@@ -477,11 +497,13 @@ document.addEventListener('DOMContentLoaded', function() {
             validateQualityInput(qualityInput);
             syncQuality('input', qualityInput.value);
         });
+        initNumberStepper(qualityInput);
     }
 
-    // 初始化文字气泡
-    const webpTooltip = /** @type {HTMLElement | null} */ (document.querySelector('.text-tooltip'));
-    if (webpTooltip) initTextTooltip(webpTooltip);
+    // 初始化文字气泡（可能同时存在多个，如 WebP 无损提示与处理线程数提示）
+    document.querySelectorAll('.text-tooltip').forEach(function(node) {
+        initTextTooltip(/** @type {HTMLElement} */ (node));
+    });
 
     // ---- 本地存储开关 UI 绑定 ----
     const lsToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('localstorage-toggle'));

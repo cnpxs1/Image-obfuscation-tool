@@ -146,10 +146,7 @@ function initTextTooltip(el) {
 
     // 移动端点击行为
     if (window.innerWidth > 768) return;
-    // 清理之前可能残留的移动端 Closer，防止监听器泄漏
-    if (mobileTooltipCloser) { mobileTooltipCloser.unbind(); mobileTooltipCloser = null; }
     const closer = createClickOutsideCloser(el, ['tooltip-active', 'edge-left', 'edge-right']);
-    mobileTooltipCloser = closer;
 
     el.addEventListener('click', function(e) {
         e.stopPropagation();
@@ -161,14 +158,83 @@ function initTextTooltip(el) {
 
         if (el.classList.contains('tooltip-active')) {
             checkTooltipEdge(el);
+            if (mobileTooltipCloser && mobileTooltipCloser !== closer) mobileTooltipCloser.unbind();
+            mobileTooltipCloser = closer;
             closer.bind();
         } else {
             el.classList.remove('edge-left', 'edge-right');
             closer.unbind();
+            if (mobileTooltipCloser === closer) mobileTooltipCloser = null;
         }
     });
 
     addTouchScrollDismiss(el);
+}
+
+/**
+ * 绑定自定义数字步进按钮（− / +），通过 input/change 事件与现有校验、
+ * 持久化逻辑联动，并同步按钮的禁用状态。
+ * @param {HTMLInputElement} input
+ */
+function initNumberStepper(input) {
+    const stepper = input.closest('.num-stepper');
+    if (!stepper) return;
+    const decBtn = /** @type {HTMLButtonElement | null} */ (stepper.querySelector('[data-stepper-action="dec"]'));
+    const incBtn = /** @type {HTMLButtonElement | null} */ (stepper.querySelector('[data-stepper-action="inc"]'));
+
+    /** @param {'min'|'max'} attr */
+    const readLimit = function(attr) {
+        const raw = input.getAttribute(attr);
+        if (raw === null || raw === '') return NaN;
+        const value = Number(raw);
+        return Number.isFinite(value) ? value : NaN;
+    };
+
+    const syncButtons = function() {
+        const value = Number(input.value);
+        const hasValue = input.value.trim() !== '' && Number.isFinite(value);
+        const min = readLimit('min');
+        const max = readLimit('max');
+        if (decBtn) decBtn.disabled = hasValue && Number.isFinite(min) && value <= min;
+        if (incBtn) incBtn.disabled = hasValue && Number.isFinite(max) && value >= max;
+    };
+
+    /** @param {number} direction */
+    const changeBy = function(direction) {
+        const step = Number(input.step) || 1;
+        const min = readLimit('min');
+        const max = readLimit('max');
+        let value = Number(input.value);
+        if (input.value.trim() === '' || !Number.isFinite(value)) {
+            value = Number.isFinite(min) ? min : 0;
+        } else {
+            value += direction * step;
+        }
+        if (Number.isFinite(min)) value = Math.max(min, value);
+        if (Number.isFinite(max)) value = Math.min(max, value);
+        const nextValue = String(value);
+        if (input.value !== nextValue) {
+            input.value = nextValue;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        syncButtons();
+    };
+
+    if (decBtn) decBtn.addEventListener('click', function() { changeBy(-1); });
+    if (incBtn) incBtn.addEventListener('click', function() { changeBy(1); });
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            changeBy(e.key === 'ArrowUp' ? 1 : -1);
+        }
+    });
+    input.addEventListener('input', syncButtons);
+    input.addEventListener('change', syncButtons);
+    // 滑块等外部逻辑可能直接修改 input.value，进入步进器时刷新禁用状态
+    stepper.addEventListener('pointerenter', syncButtons);
+    stepper.addEventListener('focusin', syncButtons);
+    syncButtons();
 }
 
 /**

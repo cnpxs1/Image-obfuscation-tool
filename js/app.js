@@ -402,6 +402,7 @@ async function processSingle(imageId, operation) {
     if (isProcessing) return;
 
     isProcessing = true;
+    refreshWorkerPoolForThreadCount();
     if (operation !== 'save') startProcessingTimer(1, operation);
 
     const imageData = images.find(item => item.id === imageId);

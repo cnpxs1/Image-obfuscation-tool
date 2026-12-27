@@ -28,6 +28,16 @@ declare function getCachedCurveAsync(width: number, height: number): Promise<{ c
 declare function getCachedCurve(width: number, height: number): { curve: Uint32Array; offset: number };
 declare function prewarmCurvesForImages(imageList: Array<{ width: number; height: number }>): void;
 
+// 处理线程数设置（js/core/processor.js）：数值包含主线程，Worker 数 = 值 - 1。
+declare function getDefaultThreadCount(): number;
+declare function normalizeThreadCount(value: number | string | null | undefined): number;
+declare function setThreadCount(value: number | string | null | undefined): number;
+declare function getWorkerThreadCount(): number;
+declare function refreshWorkerPoolForThreadCount(): void;
+
+// 自定义数字步进按钮（js/utils/dom.js）。
+declare function initNumberStepper(input: HTMLInputElement): void;
+
 interface I18nLanguage {
     id: string;
     name: string;

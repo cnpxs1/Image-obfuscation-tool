@@ -189,6 +189,30 @@
                 </section>
 
                 <section class="side-block">
+                    <h2 class="side-title" data-i18n="shell.performanceTitle">性能</h2>
+                    <div class="side-row">
+                        <span class="side-label">
+                            <span class="text-tooltip"
+                                  data-tooltip="含主线程"
+                                  data-i18n="common.threadCount"
+                                  data-i18n-tooltip="common.threadCountTooltip"
+                                  data-i18n-title="common.threadCountTooltip"
+                                  title="含主线程">处理线程数</span>
+                        </span>
+                        <div class="num-stepper">
+                            <input type="number" id="thread-count-input" class="setting-num-input" min="1"
+                                   inputmode="numeric" value="1" data-i18n-aria="common.threadCount" aria-label="处理线程数">
+                            <div class="num-stepper-actions">
+                                <button type="button" class="num-stepper-btn" data-stepper-action="inc"
+                                        data-i18n-aria="common.increase" aria-label="增加"></button>
+                                <button type="button" class="num-stepper-btn" data-stepper-action="dec"
+                                        data-i18n-aria="common.decrease" aria-label="减少"></button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="side-block">
                     <h2 class="side-title" data-i18n="shell.storageTitle">存储</h2>
                     <div class="storage-meter" aria-hidden="true"><span id="storage-bar"></span></div>
                     <p class="side-hint" id="storageUsage">—</p>
@@ -412,8 +436,17 @@
                         <div id="quality-row" class="quality-row">
                             <label for="quality-slider" class="setting-label" data-i18n="settings.qualityLabel">质量</label>
                             <input type="range" id="quality-slider" min="1" max="100" value="100">
-                            <input type="number" id="quality-input" min="1" max="100" value="100"
-                                   class="setting-num-input" data-i18n-aria="settings.qualityLabel" aria-label="质量">
+                            <div class="num-stepper">
+                                <input type="number" id="quality-input" min="1" max="100" value="100"
+                                       class="setting-num-input" inputmode="numeric"
+                                       data-i18n-aria="settings.qualityLabel" aria-label="质量">
+                                <div class="num-stepper-actions">
+                                    <button type="button" class="num-stepper-btn" data-stepper-action="inc"
+                                            data-i18n-aria="common.increase" aria-label="增加"></button>
+                                    <button type="button" class="num-stepper-btn" data-stepper-action="dec"
+                                            data-i18n-aria="common.decrease" aria-label="减少"></button>
+                                </div>
+                            </div>
                             <span class="quality-unit">%</span>
                         </div>
                         <div class="setting-row">

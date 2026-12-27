@@ -985,7 +985,7 @@
 
 .quality-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 64px auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: var(--sp-2);
 }

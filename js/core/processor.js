@@ -166,25 +166,72 @@
     }
 
     // =============================================
+    // 处理线程数设置（包含主线程）
+    // =============================================
+
+    /**
+     * 默认处理线程数：按浏览器报告的 CPU 核心数，最小为 1。
+     * @returns {number}
+     */
+    function getDefaultThreadCount() {
+        return Math.max(1, navigator.hardwareConcurrency || 4);
+    }
+
+    // 当前处理线程数（主线程 + 图片处理 Worker），由设置界面更新
+    let threadCount = getDefaultThreadCount();
+
+    /**
+     * 规范化处理线程数：范围 1..默认核心数，非法值回退到默认核心数。
+     * @param {number | string | null | undefined} value
+     * @returns {number}
+     */
+    function normalizeThreadCount(value) {
+        const max = getDefaultThreadCount();
+        const parsed = typeof value === 'number' ? value : parseInt(String(value == null ? '' : value), 10);
+        if (!Number.isFinite(parsed)) return max;
+        return Math.min(max, Math.max(1, Math.trunc(parsed)));
+    }
+
+    /**
+     * 更新处理线程数并返回规范化后的值。
+     * @param {number | string | null | undefined} value
+     * @returns {number}
+     */
+    function setThreadCount(value) {
+        threadCount = normalizeThreadCount(value);
+        return threadCount;
+    }
+
+    /**
+     * 当前图片处理 Worker 数量（主线程之外）；总线程数包含主线程。
+     * @returns {number}
+     */
+    function getWorkerThreadCount() {
+        return Math.max(0, normalizeThreadCount(threadCount) - 1);
+    }
+
+    // =============================================
     // Worker 池管理器
     // =============================================
 
     /**
      * Web Worker 池：管理像素映射 Worker 的创建、调度、销毁
-     * 大小 = navigator.hardwareConcurrency - 1（最小 1），全局单例
+     * 大小 = 处理线程数 - 1（包含主线程），全局单例；为 0 时标记 failed 走串行路径
      */
     class WorkerPool {
         /**
          * @param {number} size
          */
         constructor(size) {
-            this.size = size;
+            this.size = Math.max(0, size);
             this._blobUrl = null;  // 所有 Worker 共享的 Blob URL
             this.workers = [];     // { worker, busy, curveKey, imageCache }
             this.queue = [];       // { task, resolve, reject }
             this._spare = null;    // 上一轮归还的输出缓冲（{ bytes, buffer }），仅保留一块
             this._imageReleaseTimer = null;
-            this._init();
+            this._failed = false;
+            if (this.size > 0) this._init();
+            else this._failed = true;
         }
 
         /**
@@ -482,10 +529,25 @@
      */
     function getWorkerPool() {
         if (!_workerPool) {
-            const count = Math.max(1, (navigator.hardwareConcurrency || 4) - 1);
+            const count = getWorkerThreadCount();
             _workerPool = new WorkerPool(count);
         }
         return _workerPool;
+    }
+
+    /**
+     * 处理线程数变化后：仅在 Worker 池空闲且大小不匹配时销毁，
+     * 下一次批处理/单张处理会按新线程数重建。
+     */
+    function refreshWorkerPoolForThreadCount() {
+        if (!_workerPool) return;
+        if (_workerPool.size === getWorkerThreadCount()) return;
+        for (const entry of _workerPool.workers) {
+            if (entry.busy) return;
+        }
+        if (_workerPool.queue.length > 0) return;
+        _workerPool.terminate();
+        _workerPool = null;
     }
 
     /**
@@ -800,11 +862,14 @@
 
         startProcessingTimer(tasks.length, operation);
 
+        refreshWorkerPoolForThreadCount();
         const pool = getWorkerPool();
 
         // Worker 池不可用（如 file:// 协议下 Chrome 拒绝 Worker），降级到串行处理
         const useSerial = pool.failed;
-        if (useSerial) logWarn(t('log.category.worker'), t('log.msg.workerUnavailableSerial'));
+        if (useSerial && getWorkerThreadCount() > 0) {
+            logWarn(t('log.category.worker'), t('log.msg.workerUnavailableSerial'));
+        }
 
         // 并发限制：Worker 数量的 2 倍（Worker 跑像素时，主线程可预读/编码下一张）
         const semaphore = useSerial ? null : new Semaphore(Math.max(1, pool.size * 2));

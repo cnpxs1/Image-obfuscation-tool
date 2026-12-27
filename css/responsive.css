@@ -257,10 +257,6 @@
         padding: 0 var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom));
     }
 
-    .quality-row {
-        grid-template-columns: auto minmax(0, 1fr) 56px auto;
-    }
-
     /* 日志：内容区内的底部抽屉（占据主区网格行，不再覆盖内容） */
     .log-panel,
     .log-panel.docked {
@@ -534,6 +530,21 @@
     .topbar .icon-btn {
         width: 40px;
         height: 40px;
+    }
+}
+
+/* 移动端与非精确输入设备不显示数字步进按钮，直接输入数值 */
+@media (max-width: 767px), (pointer: coarse), (hover: none) {
+    .num-stepper-actions {
+        display: none;
+    }
+
+    .num-stepper {
+        width: 64px;
+    }
+
+    .num-stepper .setting-num-input {
+        padding: 0 var(--sp-1);
     }
 }
 
