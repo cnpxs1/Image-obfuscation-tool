@@ -291,7 +291,7 @@ function renderStats(statsEl, levels) {
     statsEl.innerHTML = LEVEL_ORDER.map(lv => {
         const active = levels.has(lv) ? ' active' : '';
         return `<button type="button" class="log-stat-btn${active}" data-level="${lv}" aria-pressed="${levels.has(lv) ? 'true' : 'false'}">
-            <span class="icon icon-${lv}" aria-hidden="true"></span> <span>${counts[lv]}</span>
+            ${getIconHtml(lv)} <span>${counts[lv]}</span>
         </button>`;
     }).join('');
 }
@@ -373,7 +373,7 @@ function updateLogFab() {
         const count = counts[lv];
         if (count === 0) return '';
         return `<div class="log-fab-level" data-level="${lv}">
-            <span class="icon icon-${lv}" aria-hidden="true"></span>
+            ${getIconHtml(lv)}
             <span class="log-fab-count">${count > 99 ? '99+' : count}</span>
         </div>`;
     }).join('');

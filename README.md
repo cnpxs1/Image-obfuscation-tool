@@ -38,7 +38,7 @@ Image-obfuscation-tool 是一个完全在浏览器本地运行的图像工具。
 
 ### 本地运行
 
-需要 Node.js（`>= 20.19` 或 `>= 22.12`）和 pnpm。项目在 `package.json` 中声明的 pnpm 版本为 `pnpm@12.15.0`。
+需要 Node.js（`>= 22.12.0`）和 pnpm。项目在 `package.json` 中声明的 pnpm 版本为 `pnpm@12.31.0`。
 
 ```bash
 git clone https://github.com/cnpxs1/Image-obfuscation-tool.git
@@ -61,7 +61,7 @@ pnpm preview
 | 路径 | 说明 |
 | --- | --- |
 | `dist/static/` | 多文件静态站点，可直接部署到任意静态服务器 |
-| `dist/single/index.html` | 完全自包含的单文件 HTML，第三方库、样式与图标均已内联 |
+| `dist/single/index.html` | 完全自包含的单文件 HTML，第三方库、样式与图标均已内联（项目图标为内联 SVG） |
 | `dist/image-obfuscation-tool-static.zip` | `dist/static` 的 ZIP 压缩包（包根目录附带 `server.py`，兼容性优先） |
 | `dist/image-obfuscation-tool-static.7z` | `dist/static` 的 7z 压缩包（包根目录附带 `server.py`，体积更小） |
 
@@ -287,7 +287,7 @@ pnpm build --langs=zh-CN,en-US
 ### 构建说明
 
 - 多文件静态站点保留原目录结构，`js/`、`css/` 由 esbuild 压缩，`index.html` 由 html-minifier-terser 处理；第三方库的版权注释会保留。
-- 单文件构建会把样式、脚本、图标与第三方库内联到一个 HTML 文件，并移除 PWA 注册、manifest 与 apple-touch-icon。
+- 单文件构建会把样式、脚本、图标与第三方库内联到一个 HTML 文件，并移除 PWA 注册、manifest 与 apple-touch-icon。项目自身的图标、空状态插画和失败占位使用内联 SVG；favicon 与第三方 Pickr/Viewer 样式自带的图标仍以 data URI 内嵌。
 - 静态站点打包依赖本机 7-Zip；脚本会探测常见安装位置，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe`。
 - `assets/` 是生成目录，不要手工修改；`pnpm dev` 与 `pnpm build` 会自动执行同步。
 - 项目使用经典脚本而非 ES Module，`index.html` 底部的脚本加载顺序不可随意调整。

@@ -350,9 +350,7 @@
         backBtn.setAttribute('title', t('license.backToGallery'));
         backBtn.setAttribute('data-i18n-aria', 'license.backToGallery');
         backBtn.setAttribute('data-i18n-title', 'license.backToGallery');
-        const backIcon = document.createElement('span');
-        backIcon.className = 'icon icon-back';
-        backIcon.setAttribute('aria-hidden', 'true');
+        const backIcon = createIconElement('back');
         backBtn.appendChild(backIcon);
         backBtn.addEventListener('click', hideLicenseView);
         head.appendChild(backBtn);

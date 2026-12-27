@@ -11,10 +11,25 @@
  * @typedef {{ id: string, blobUrl?: string, originalName: string, url?: string }} BasicViewerImage
  */
 
-/** 获取图片加载失败时的占位图资源（单文件构建会内联为 Data URI） */
+/**
+ * 获取图片加载失败时的占位图资源。
+ * 单文件构建会把隐藏资源节点改为内联 SVG，这里按需生成 img 可用的 data URI。
+ */
 function getImageBrokenSrc() {
-    const asset = /** @type {HTMLImageElement | null} */ (document.getElementById('image-broken-asset'));
-    return (asset && asset.src) || 'img/icons/image-broken.svg';
+    const asset = document.getElementById('image-broken-asset');
+    if (asset instanceof HTMLImageElement) {
+        return asset.src || 'img/icons/image-broken.svg';
+    }
+    if (asset instanceof SVGSVGElement) {
+        const clone = /** @type {SVGSVGElement} */ (asset.cloneNode(true));
+        clone.removeAttribute('hidden');
+        clone.removeAttribute('aria-hidden');
+        clone.removeAttribute('focusable');
+        clone.removeAttribute('id');
+        return 'data:image/svg+xml;charset=utf-8,'
+            + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    }
+    return 'img/icons/image-broken.svg';
 }
 
 /** 是否为移动端内容区预览布局（与底栏显示条件一致） */
@@ -169,9 +184,7 @@ function syncViewerLoadingCenter() {
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'basic-viewer-close';
-        const closeIcon = document.createElement('span');
-        closeIcon.className = 'icon icon-close';
-        closeIcon.setAttribute('aria-hidden', 'true');
+        const closeIcon = createIconElement('close');
         closeBtn.appendChild(closeIcon);
         closeBtn.tabIndex = 0;
         closeBtn.setAttribute('aria-label', t('common.close'));

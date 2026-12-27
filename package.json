@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.15.0",
+  "packageManager": "pnpm@12.31.0",
   "description": "基于希尔伯特曲线的纯前端图像混淆/解混淆工具",
   "scripts": {
     "sync-assets": "node scripts/sync-assets.mjs",
@@ -29,9 +29,9 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "html-minifier-terser": "^7.2.0",
+    "html-minifier-terser": "^8.0.0",
     "jscpd": "5.4.4",
     "typescript": "6.0.3",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }

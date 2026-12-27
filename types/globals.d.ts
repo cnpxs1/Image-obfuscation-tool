@@ -38,6 +38,10 @@ declare function refreshWorkerPoolForThreadCount(): void;
 // 自定义数字步进按钮（js/utils/dom.js）。
 declare function initNumberStepper(input: HTMLInputElement): void;
 
+// 图标标记/元素（js/utils/dom.js）：单文件构建下为内联 SVG，其余沿用 CSS mask 图标。
+declare function getIconHtml(name: string): string;
+declare function createIconElement(name: string): Element;
+
 interface I18nLanguage {
     id: string;
     name: string;
