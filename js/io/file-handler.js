@@ -24,17 +24,9 @@
         if (b[0] === 0x42 && b[1] === 0x4D) return true;
 
         // WebP: 52 49 46 46 ... 57 45 42 50 (RIFF....WEBP)
-        if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46
+        return b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46
             && data.length >= 12
-            && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return true;
-
-        // SVG: 文本格式，尝试解码前几个字节检查是否以 <svg 或 <?xml 开头
-        try {
-            const head = new TextDecoder().decode(data.slice(0, 256)).trimStart();
-            if (/^\s*<(svg|SVG)\b/.test(head) || /^\s*<\?(xml|XML)\b/.test(head)) return true;
-        } catch (e) { /* 解码失败则不是 SVG */ }
-
-        return false;
+            && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
     }
 
     // JPEG 的 SOF/EXIF 可能位于较大的 APP 段之后，读取前 512KB 足够覆盖常见文件；
@@ -43,7 +35,7 @@
 
     /**
      * 仅从已读取的文件头字节解析图片尺寸。
-     * 支持 PNG / JPEG / GIF / BMP / WebP；SVG、未知格式或结构不完整时返回 null。
+     * 支持 PNG / JPEG / GIF / BMP / WebP；未知格式或结构不完整时返回 null。
      * JPEG 会解析 EXIF Orientation，并对旋转 90° 的类型交换宽高，与浏览器解码尺寸保持一致。
      * @param {Uint8Array} bytes
      * @returns {{width: number, height: number} | null}

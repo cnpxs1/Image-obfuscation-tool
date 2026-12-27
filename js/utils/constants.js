@@ -14,8 +14,7 @@ const LOG_LEVEL_HIERARCHY = ['off', 'error', 'warn', 'info', 'log'];
 /** 扩展名 → MIME 类型映射 */
 const MIME_MAP = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
-    gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
-    svg: 'image/svg+xml'
+    gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp'
 };
 /** 有效图片扩展名列表 */
 const VALID_EXTENSIONS = Object.keys(MIME_MAP);
