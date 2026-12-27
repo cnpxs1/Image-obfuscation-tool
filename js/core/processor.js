@@ -5,7 +5,12 @@
 
 /**
  * 发送给像素 Worker 的任务对象
- * @typedef {{srcBuffer: ArrayBuffer, curve: Uint32Array, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
+ * @typedef {{mode?: 'pixel', srcBuffer: ArrayBuffer, curve: Uint32Array, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
+ */
+
+/**
+ * 发送给 Worker 的 OffscreenCanvas 完整图像处理任务
+ * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: Uint32Array, offset: number, key: string, encrypt: boolean}} ImageTask
  */
 
     // ---- Worker 池并发处理 ----
@@ -14,19 +19,66 @@
     // 复用缓冲的上限（只保留一块）：超过此值不再缓存，避免大图长期占住内存
     const MAX_SPARE_BYTES = 256 * 1024 * 1024;
 
-    /** 像素置换 Worker 内联代码（复用 permutePixelsByCurve 的同一份源码，Blob URL 方式创建） */
+    /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用 permutePixelsByCurve 的同一份源码） */
     const PIXEL_WORKER_CODE = `
         const permutePixelsByCurve = ${permutePixelsByCurve.toString()};
 
         // 曲线按尺寸缓存，同一尺寸只克隆一次
         var curve = null;
         var offset = 0;
+        var offscreenUnsupported = typeof OffscreenCanvas !== 'function' ||
+            typeof createImageBitmap !== 'function' ||
+            typeof ImageData !== 'function' ||
+            typeof OffscreenCanvas.prototype.convertToBlob !== 'function';
+
+        async function processImageMessage(data, curveForTask, offsetForTask) {
+            if (offscreenUnsupported) {
+                self.postMessage({ error: 'OffscreenCanvas pipeline unavailable', code: 'OFFSCREEN_UNSUPPORTED' });
+                return;
+            }
+            var bitmap = null;
+            try {
+                bitmap = await createImageBitmap(data.blob, { premultiplyAlpha: 'none' });
+                if (bitmap.width !== data.width || bitmap.height !== data.height) {
+                    var sizeError = new Error('image size mismatch');
+                    sizeError.code = 'SIZE_MISMATCH';
+                    throw sizeError;
+                }
+                var width = data.width;
+                var height = data.height;
+                var canvas = new OffscreenCanvas(width, height);
+                var ctx = canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
+                if (!ctx) throw new Error('OffscreenCanvas 2d context unavailable');
+                ctx.clearRect(0, 0, width, height);
+                ctx.drawImage(bitmap, 0, 0);
+                bitmap.close();
+                bitmap = null;
+
+                var imgData = ctx.getImageData(0, 0, width, height);
+                var srcU32 = new Uint32Array(imgData.data.buffer, imgData.data.byteOffset, width * height);
+                var outImageData = new ImageData(width, height);
+                var dstU32 = new Uint32Array(outImageData.data.buffer);
+                permutePixelsByCurve(srcU32, dstU32, curveForTask, offsetForTask, data.encrypt);
+                ctx.putImageData(outImageData, 0, 0);
+                var blob = await canvas.convertToBlob({ type: 'image/png' });
+                self.postMessage({ blob: blob });
+            } catch (err) {
+                self.postMessage({ error: String((err && err.message) || err), code: (err && err.code) || '' });
+            } finally {
+                if (bitmap) bitmap.close();
+            }
+        }
 
         self.onmessage = function(e) {
             var data = e.data;
             if (data.curve) {
                 curve = data.curve;
                 offset = data.offset;
+            }
+
+            if (data.mode === 'image') {
+                processImageMessage(data, curve, offset);
+                return;
             }
 
             var srcBuffer = data.srcBuffer;
@@ -166,9 +218,27 @@
         }
 
         /**
+         * 提交 OffscreenCanvas 完整图像处理任务到空闲 Worker，无空闲时排队。
+         * @param {{blob: Blob, width: number, height: number, curve: Uint32Array, offset: number, key: string, encrypt: boolean}} task
+         * @returns {Promise<Blob>}
+         */
+        processImage(task) {
+            const self = this;
+            const imageTask = /** @type {ImageTask} */ (Object.assign({}, task, { mode: 'image' }));
+            return new Promise(function(resolve, reject) {
+                const idle = self._findIdleWorker(imageTask.key);
+                if (idle) {
+                    self._dispatch(idle, imageTask, resolve, reject);
+                } else {
+                    self.queue.push({ task: imageTask, resolve: resolve, reject: reject });
+                }
+            });
+        }
+
+        /**
          * @param {{ busy: boolean, worker: Worker, curveKey: string | null }} entry
-         * @param {PixelTask} task
-         * @param {(value: ArrayBuffer | PromiseLike<ArrayBuffer>) => void} resolve
+         * @param {PixelTask | ImageTask} task
+         * @param {(value: any) => void} resolve
          * @param {(reason?: any) => void} reject
          */
         _dispatch(entry, task, resolve, reject) {
@@ -177,8 +247,16 @@
 
             entry.worker.onmessage = function(/** @type {MessageEvent} */ e) {
                 entry.busy = false;
-                const message = /** @type {{ dstBuffer: ArrayBuffer }} */ (e.data);
-                resolve(message.dstBuffer);
+                const message = /** @type {{ dstBuffer?: ArrayBuffer, blob?: Blob, error?: string, code?: string }} */ (e.data);
+                if (message && message.error) {
+                    const error = /** @type {Error & { code?: string }} */ (new Error(message.error));
+                    error.code = message.code || '';
+                    reject(error);
+                } else if (task.mode === 'image') {
+                    resolve(message.blob);
+                } else {
+                    resolve(message.dstBuffer);
+                }
                 self._processQueue();
             };
 
@@ -195,26 +273,39 @@
 
             // 曲线仅在尺寸变化时发送；Worker 内保留最近一条，同尺寸任务直接复用
             const needCurve = entry.curveKey !== task.key;
-            const message = {
-                srcBuffer: task.srcBuffer,
-                totalPixels: task.totalPixels,
-                encrypt: task.encrypt,
-                key: task.key
-            };
+            const isImage = task.mode === 'image';
+            /** @type {any} */
+            const message = isImage
+                ? {
+                    mode: 'image',
+                    blob: task.blob,
+                    width: task.width,
+                    height: task.height,
+                    encrypt: task.encrypt,
+                    key: task.key
+                }
+                : {
+                    srcBuffer: task.srcBuffer,
+                    totalPixels: task.totalPixels,
+                    encrypt: task.encrypt,
+                    key: task.key
+                };
             if (needCurve) {
                 message.curve = task.curve;
                 message.offset = task.offset;
             }
 
-            // 复用上一轮归还的输出缓冲；一并 transfer 给 Worker
-            const transfer = [task.srcBuffer];
-            const recycle = this._takeSpare(task.totalPixels * 4);
-            if (recycle) {
-                message.recycleBuffer = recycle;
-                transfer.push(recycle);
+            // 像素任务用 Transferable 传入 srcBuffer 并复用输出缓冲；完整图像任务不占用主线程缓冲池
+            /** @type {Transferable[]} */
+            const transfer = isImage ? [] : [task.srcBuffer];
+            if (!isImage) {
+                const recycle = this._takeSpare(task.totalPixels * 4);
+                if (recycle) {
+                    message.recycleBuffer = recycle;
+                    transfer.push(recycle);
+                }
             }
 
-            // srcBuffer 用 Transferable 传递，Worker 获取所有权
             // 包裹 try/catch：若 Worker 在排队期间被意外终止，postMessage 可能同步抛异常
             try {
                 entry.worker.postMessage(message, transfer);
@@ -286,6 +377,8 @@
 
     /** Worker 池全局单例（懒初始化） */
     let _workerPool = null;
+    /** OffscreenCanvas 管线一旦在 Worker 内不受支持或异常，会话内回退主线程路径 */
+    let offscreenPipelineUnavailable = false;
 
     /**
      * 获取 Worker 池单例
@@ -297,6 +390,20 @@
             _workerPool = new WorkerPool(count);
         }
         return _workerPool;
+    }
+
+    /**
+     * 主线程是否具备尝试 OffscreenCanvas 完整管线的基础能力。
+     * Worker 内实际支持情况由任务失败后的回退兜底。
+     * @returns {boolean}
+     */
+    function canUseOffscreenPipeline() {
+        return !offscreenPipelineUnavailable &&
+            typeof Worker === 'function' &&
+            typeof OffscreenCanvas === 'function' &&
+            typeof ImageData === 'function' &&
+            typeof createImageBitmap === 'function' &&
+            typeof OffscreenCanvas.prototype.convertToBlob === 'function';
     }
 
     // =============================================
@@ -322,7 +429,7 @@
      * 处理完成后的统一收尾：写入当前 Blob → 更新元数据 → 刷新缩略图与信息展示
      * 串行降级路径与 Worker 并发路径共用，避免两处元数据记账逻辑漂移
      * @param {AppImageData} imageData - 图片数据对象
-     * @param {HTMLCanvasElement} canvas - 已写入处理后像素的画布，用于生成缩略图（避免二次解码）
+     * @param {HTMLCanvasElement|null} canvas - 已写入处理后像素的画布；OffscreenCanvas 路径为 null，缩略图会从 Blob 重建
      * @param {Blob} newBlob - 已编码的 PNG
      * @param {string} operation - 'encrypt' | 'decrypt'
      */
@@ -337,6 +444,52 @@
         // 复用 canvas 生成缩略图，避免二次解码
         await updateThumbnail(imageData.id, newBlob, canvas);
         updateImageInfo(imageData.id);
+    }
+
+    /**
+     * 尝试把完整图像处理管线（解码、置换、编码）交给 Worker 内的 OffscreenCanvas。
+     * 成功后直接提交结果并返回 true；任何能力或 Worker 失败都返回 false，由调用方走原主线程路径。
+     * @param {AppImageData} imageData
+     * @param {string} operation
+     * @param {WorkerPool} pool
+     * @returns {Promise<boolean>}
+     */
+    async function tryProcessImageOffscreen(imageData, operation, pool) {
+        if (operation === 'restore' || !pool || pool.failed || !canUseOffscreenPipeline()) return false;
+
+        let sourceBlob;
+        try {
+            sourceBlob = await storage.get(`current_${imageData.id}`);
+        } catch (_) {
+            return false;
+        }
+        if (!sourceBlob) return false;
+
+        const width = imageData.width, height = imageData.height;
+        let newBlob;
+        try {
+            const { curve, offset } = await getCachedCurveAsync(width, height);
+            newBlob = await pool.processImage({
+                blob: sourceBlob,
+                width: width,
+                height: height,
+                curve: curve,
+                offset: offset,
+                key: width + 'x' + height,
+                encrypt: operation === 'encrypt'
+            });
+        } catch (error) {
+            // 尺寸不一致只影响当前图片；其他异常（能力不支持、Worker 崩溃等）后续直接回退
+            if (!error || error.code !== 'SIZE_MISMATCH') offscreenPipelineUnavailable = true;
+            return false;
+        }
+        if (!(newBlob instanceof Blob)) {
+            offscreenPipelineUnavailable = true;
+            return false;
+        }
+
+        await commitProcessedResult(imageData, null, newBlob, operation);
+        return true;
     }
 
     /**
@@ -373,6 +526,10 @@
      */
     async function processSingleImage(imageData, operation) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
+        if (canUseOffscreenPipeline()) {
+            const pool = getWorkerPool();
+            if (!pool.failed && await tryProcessImageOffscreen(imageData, operation, pool)) return;
+        }
 
         // 曲线生成与图片解码并行；尺寸异常时再用解码后的真实尺寸重新取曲线。
         const metaWidth = imageData.width, metaHeight = imageData.height;
@@ -405,6 +562,7 @@
 
     /**
      * 并发单张图片处理（Worker 池版本）
+     * 优先使用 Worker 内 OffscreenCanvas 完成完整图像管线；不可用或失败时回退主线程路径。
      * 阶段 1（主线程）：storage.get → createImageBitmap → getImageData → 提取 srcBuffer
      * 阶段 2（Worker）：按曲线序置换 dst[curve[i]] = src[curve[i ± offset]]
      * 阶段 3（主线程）：new ImageData → putImageData → encode PNG → storage.set → updateThumbnail
@@ -414,6 +572,7 @@
      */
     async function processOneImageConcurrent(imageData, operation, pool) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
+        if (await tryProcessImageOffscreen(imageData, operation, pool)) return;
 
         // 曲线生成与图片解码并行；尺寸异常时再用解码后的真实尺寸重新取曲线。
         const metaWidth = imageData.width, metaHeight = imageData.height;

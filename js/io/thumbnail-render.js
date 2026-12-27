@@ -384,7 +384,7 @@
      * 切回网格后由懒加载器按当前网格尺寸重建。
      * @param {string} imageId - 图片 ID
      * @param {Blob} blob - 未提供 source 时用于解码
-     * @param {ImageBitmap|HTMLCanvasElement} [source] - 可复用的已解码源
+     * @param {ImageBitmap|HTMLCanvasElement|null} [source] - 可复用的已解码源
      */
     async function updateThumbnail(imageId, blob, source) {
         let bitmap = source || null;
