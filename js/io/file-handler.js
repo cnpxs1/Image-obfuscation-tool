@@ -185,6 +185,11 @@
 
         // 导入后更新处理顺序（按图片尺寸排序）
         updateProcessOrder();
+
+        // 空闲时预生成不同尺寸的曲线，首次点击处理时直接命中紧凑缓存
+        if (typeof prewarmCurvesForImages === 'function') {
+            prewarmCurvesForImages(imageDataArray);
+        }
     }
 
     // =============================================

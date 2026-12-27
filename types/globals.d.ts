@@ -13,8 +13,20 @@ declare var logError: (fileName: unknown, reason: unknown, metadata?: unknown) =
 
 declare function loadCDNFallback(resourceType: 'css' | 'js', failedCDN: string): void;
 
+// 曲线的紧凑编码：2 bit/步 + 稀疏异常表，Worker 内再还原为 Uint32Array。
+interface PackedCurve {
+    packed: Uint8Array;
+    exceptions: number[];
+    first: number;
+    width: number;
+    height: number;
+    totalPixels: number;
+}
+
 // 曲线异步获取（js/core/hilbert.js）：同尺寸请求复用，Worker 失败时同步回退。
-declare function getCachedCurveAsync(width: number, height: number): Promise<{ curve: Uint32Array; offset: number }>;
+declare function getCachedCurveAsync(width: number, height: number): Promise<{ curve: PackedCurve; offset: number }>;
+declare function getCachedCurve(width: number, height: number): { curve: Uint32Array; offset: number };
+declare function prewarmCurvesForImages(imageList: Array<{ width: number; height: number }>): void;
 
 interface I18nLanguage {
     id: string;

@@ -13,19 +13,24 @@
      * 通过黄金分割比例计算偏移量实现混淆效果
      */
     // 希尔伯特曲线缓存 — LFU-Aging 策略（新条目以平均频率起步 + 周期性老化）
+    // 缓存保存紧凑编码（2 bit/步 + 稀疏异常表），不再保存完整 Uint32Array：
+    // 5143 万像素（9207×5586）的曲线由约 196MB 降到约 12.3MB，可以同时缓存更多不同尺寸。
     const curveCache = new Map();
-    const MAX_CACHE_SIZE = 20;
-    // 曲线按像素数占用内存（每条 = 4 字节/像素）。单条 51 MP 曲线就有 205 MB，
-    // 只按条数限制会让缓存无上限增长（20 条大图可达 4 GB），因此再加一道字节预算。
+    const MAX_CACHE_SIZE = 128;
+    // 紧凑曲线约占 0.25 字节/像素（另加极少量异常表）。
+    // 仍保留字节预算，避免大量超大图曲线占满内存。
     const MAX_CACHE_BYTES = 256 * 1024 * 1024;
     let curveCacheBytes = 0;
     let accessCounter = 0, cacheHits = 0, cacheMisses = 0, cacheEvictions = 0;
-    let curveWorker = null;
+    /** @type {Array<{worker: Worker, busy: boolean}>} */
+    let curveWorkerEntries = [];
     let curveWorkerUrl = null;
     let curveWorkerNextId = 0;
-    /** @type {Map<number, { resolve: (curve: Uint32Array) => void, reject: (reason?: any) => void }>} */
+    /** @type {Map<number, { resolve: (curve: PackedCurve) => void, reject: (reason?: any) => void }>} */
     const curveWorkerPending = new Map();
-    /** @type {Map<string, Promise<{curve: Uint32Array, offset: number}>>} */
+    /** @type {Array<{id: number, width: number, height: number}>} */
+    const curveWorkerQueue = [];
+    /** @type {Map<string, Promise<{curve: PackedCurve, offset: number}>>} */
     const curveAsyncPending = new Map();
 
     function logCacheStats() {
@@ -36,19 +41,112 @@
     }
 
     /**
-     * 把已生成的曲线按 LFU-Aging 规则写入缓存；若同尺寸已存在则直接复用现有条目。
-     * @param {string} key
+     * 把完整曲线编码为紧凑形式。
+     *
+     * 希尔伯特曲线每一步只移动到相邻格子，相邻索引差值正常情况下是
+     * +1 / -1 / +width / -width 四种，可用 2 bit 表示。少数奇数尺寸
+     * 会出现一次跨格跳转，这类步长写入稀疏异常表，保证与 hilbert2D()
+     * 的输出逐项一致。编码不改变曲线顺序，也不改变黄金分割偏移的计算。
+     *
      * @param {Uint32Array} curve
-     * @returns {{curve: Uint32Array, offset: number}}
+     * @param {number} width
+     * @param {number} height
+     * @returns {PackedCurve}
      */
-    function storeCurveInCache(key, curve) {
+    function packCurve(curve, width, height) {
+        const n = curve.length;
+        const steps = n > 1 ? n - 1 : 0;
+        const packed = new Uint8Array((steps + 3) >> 2);
+        /** @type {number[]} */
+        const exceptions = [];
+        const first = n > 0 ? curve[0] : 0;
+        let prev = first;
+        for (let s = 0; s < steps; s++) {
+            const cur = curve[s + 1];
+            const delta = cur - prev;
+            let code;
+            if (delta === 1) code = 0;
+            else if (delta === -1) code = 1;
+            else if (delta === width) code = 2;
+            else if (delta === -width) code = 3;
+            else {
+                code = 0;
+                exceptions.push(s, delta);
+            }
+            packed[s >> 2] |= code << ((s & 3) << 1);
+            prev = cur;
+        }
+        return {
+            packed: packed,
+            exceptions: exceptions,
+            first: first,
+            width: width,
+            height: height,
+            totalPixels: n
+        };
+    }
+
+    /**
+     * 把紧凑曲线还原成可供置换使用的 Uint32Array。
+     * 该函数会被注入到像素 Worker，必须保持自包含。
+     * @param {PackedCurve} enc
+     * @returns {Uint32Array}
+     */
+    function unpackCurve(enc) {
+        const n = enc.totalPixels;
+        const out = new Uint32Array(n);
+        if (n === 0) return out;
+        const packed = enc.packed;
+        const exceptions = enc.exceptions;
+        const width = enc.width;
+        let ptr = enc.first;
+        out[0] = ptr;
+        if (exceptions.length === 0) {
+            for (let i = 1; i < n; i++) {
+                const s = i - 1;
+                const code = (packed[s >> 2] >> ((s & 3) << 1)) & 3;
+                ptr += code === 0 ? 1 : code === 1 ? -1 : code === 2 ? width : -width;
+                out[i] = ptr;
+            }
+            return out;
+        }
+        let ei = 0;
+        for (let i = 1; i < n; i++) {
+            const s = i - 1;
+            if (ei < exceptions.length && exceptions[ei] === s) {
+                ptr += exceptions[ei + 1];
+                ei += 2;
+            } else {
+                const code = (packed[s >> 2] >> ((s & 3) << 1)) & 3;
+                ptr += code === 0 ? 1 : code === 1 ? -1 : code === 2 ? width : -width;
+            }
+            out[i] = ptr;
+        }
+        return out;
+    }
+
+    /**
+     * @param {PackedCurve} enc
+     * @returns {number}
+     */
+    function packedCurveByteSize(enc) {
+        return enc.packed.byteLength + enc.exceptions.length * 4;
+    }
+
+    /**
+     * 把已生成的紧凑曲线按 LFU-Aging 规则写入缓存；若同尺寸已存在则直接复用现有条目。
+     * @param {string} key
+     * @param {PackedCurve} packedCurve
+     * @returns {{curve: PackedCurve, offset: number}}
+     */
+    function storeCurveInCache(key, packedCurve) {
         const existing = curveCache.get(key);
         if (existing) return existing.data;
 
-        const offset = Math.round((Math.sqrt(5) - 1) / 2 * curve.length);
+        const offset = Math.round((Math.sqrt(5) - 1) / 2 * packedCurve.totalPixels);
         // 淘汰：同时受条数与字节预算约束，但至少保留一条
         // （否则超预算的巨图会每次都被淘汰、每次重新生成）
-        const newBytes = curve.byteLength;
+        const newBytes = packedCurveByteSize(packedCurve);
         while (curveCache.size > 0 &&
                (curveCache.size >= MAX_CACHE_SIZE || curveCacheBytes + newBytes > MAX_CACHE_BYTES)) {
             let m = Infinity, o = Infinity, v = null;
@@ -58,31 +156,26 @@
                     { m = e.frequency; o = e.lastAccess; v = k; }
             }
             if (v === null) break;
-            curveCacheBytes -= curveCache.get(v).data.curve.byteLength;
+            curveCacheBytes -= packedCurveByteSize(curveCache.get(v).data.curve);
             curveCache.delete(v);
             cacheEvictions++;
         }
         let s = 0;
         for (const e of curveCache.values()) s += e.frequency;
         const n = curveCache.size;
-        const data = { curve, offset };
+        const data = { curve: packedCurve, offset };
         curveCache.set(key, { data, frequency: n ? Math.max(1, Math.ceil(s / n)) : 1, lastAccess: accessCounter });
         curveCacheBytes += newBytes;
         return data;
     }
 
     /**
-     * 获取指定尺寸的曲线与偏移（带 LFU-Aging 缓存）
-     *
-     * 混淆/还原按曲线序推进：dst[curve[i]] = src[curve[(i ± offset + total) % total]]。
-     * 相比 gather 表，读、写沿同一条空间连续路径，缓存行可复用，4K 置换约快 2 倍，
-     * 且缓存只需保留一张表。
-     *
+     * 获取指定尺寸的紧凑曲线与偏移（带 LFU-Aging 缓存）。
      * @param {number} width
      * @param {number} height
-     * @returns {{curve: Uint32Array, offset: number}}
+     * @returns {{curve: PackedCurve, offset: number}}
      */
-    function getCachedCurve(width, height) {
+    function getCachedCurveEntry(width, height) {
         const key = `${width}x${height}`;
         accessCounter++;
         const isLog = logLevel === 'log',
@@ -96,10 +189,26 @@
             return entry.data;
         }
         cacheMisses++;
-        const curve = hilbert2D(width, height);
-        const data = storeCurveInCache(key, curve);
+        const packedCurve = packCurve(hilbert2D(width, height), width, height);
+        const data = storeCurveInCache(key, packedCurve);
         if (shouldLog) logCacheStats();
         return data;
+    }
+
+    /**
+     * 同步获取完整曲线（主线程串行路径与兼容调用使用）。
+     *
+     * 混淆/还原按曲线序推进：dst[curve[i]] = src[curve[(i ± offset + total) % total]]。
+     * 相比 gather 表，读、写沿同一条空间连续路径，缓存行可复用，4K 置换约快 2 倍，
+     * 且缓存只需保留一张表。
+     *
+     * @param {number} width
+     * @param {number} height
+     * @returns {{curve: Uint32Array, offset: number}}
+     */
+    function getCachedCurve(width, height) {
+        const data = getCachedCurveEntry(width, height);
+        return { curve: unpackCurve(data.curve), offset: data.offset };
     }
 
     /**
@@ -109,11 +218,13 @@
     function buildCurveWorkerSource() {
         return [
             'const hilbert2D = ' + hilbert2D.toString() + ';',
+            'const packCurve = ' + packCurve.toString() + ';',
             'self.onmessage = function(e) {',
             '    const d = e.data;',
             '    try {',
             '        const curve = hilbert2D(d.width, d.height);',
-            '        self.postMessage({ id: d.id, curve: curve }, [curve.buffer]);',
+            '        const packedCurve = packCurve(curve, d.width, d.height);',
+            '        self.postMessage({ id: d.id, curve: packedCurve }, [packedCurve.packed.buffer]);',
             '    } catch (err) {',
             "        self.postMessage({ id: d.id, error: String((err && err.message) || err) });",
             '    }',
@@ -122,62 +233,116 @@
     }
 
     /**
-     * 创建并复用曲线生成 Worker；不可用或创建失败时返回 null，由调用方回退主线程。
-     * Worker 内使用 hilbert2D.toString()，与主线程共用同一份算法源码。
-     * @returns {Worker|null}
+     * 曲线 Worker 数量：保留足够主线程/像素 Worker 的余量，最多 4 个并行生成。
+     * @returns {number}
      */
-    function ensureCurveWorker() {
-        if (curveWorker) return curveWorker;
-        if (!BrowserSupport.canTry('curve')) return null;
-
-        let url = '';
-        let worker;
-        try {
-            const source = buildCurveWorkerSource();
-            url = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
-            worker = new Worker(url);
-        } catch (e) {
-            if (url) URL.revokeObjectURL(url);
-            BrowserSupport.disable('curve');
-            return null;
-        }
-
-        curveWorkerUrl = url;
-        curveWorker = worker;
-        worker.onmessage = function(e) {
-            const data = e.data;
-            if (!data) return;
-            const pending = curveWorkerPending.get(data.id);
-            if (!pending) return;
-            curveWorkerPending.delete(data.id);
-            if (data.error) pending.reject(new Error(data.error));
-            else {
-                pending.resolve(data.curve);
-                BrowserSupport.markAvailable('curve');
-            }
-        };
-        worker.onerror = function(err) { failCurveWorker(err); };
-        worker.onmessageerror = function() { failCurveWorker(new Error('curve worker message error')); };
-        return worker;
+    function getCurveWorkerCount() {
+        const hc = navigator.hardwareConcurrency || 2;
+        return Math.min(4, Math.max(1, Math.floor(hc / 2) - 1));
     }
 
     /**
-     * 标记曲线 Worker 不可用：清理资源并拒绝所有等待中的生成请求，调用方会回退主线程。
+     * 创建并复用曲线生成 Worker 池；不可用或创建失败时返回空数组，由调用方回退主线程。
+     * Worker 内使用 hilbert2D/packCurve 的 toString()，与主线程共用同一份源码。
+     * @returns {Array<{worker: Worker, busy: boolean}>}
+     */
+    function ensureCurveWorkers() {
+        if (curveWorkerEntries.length > 0) return curveWorkerEntries;
+        if (!BrowserSupport.canTry('curve')) return [];
+
+        let url = '';
+        /** @type {Array<{worker: Worker, busy: boolean}>} */
+        const entries = [];
+        try {
+            const source = buildCurveWorkerSource();
+            url = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
+            const count = getCurveWorkerCount();
+            for (let i = 0; i < count; i++) {
+                entries.push({ worker: new Worker(url), busy: false });
+            }
+        } catch (e) {
+            for (const entry of entries) {
+                try { entry.worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
+            }
+            if (url) URL.revokeObjectURL(url);
+            BrowserSupport.disable('curve');
+            return [];
+        }
+
+        curveWorkerUrl = url;
+        curveWorkerEntries = entries;
+        for (const entry of entries) {
+            entry.worker.onmessage = function(/** @type {MessageEvent} */ e) {
+                handleCurveWorkerMessage(entry, e);
+            };
+            entry.worker.onerror = function(err) { failCurveWorkers(err); };
+            entry.worker.onmessageerror = function() { failCurveWorkers(new Error('curve worker message error')); };
+        }
+        return entries;
+    }
+
+    /**
+     * @param {{worker: Worker, busy: boolean}} entry
+     * @param {MessageEvent} e
+     */
+    function handleCurveWorkerMessage(entry, e) {
+        entry.busy = false;
+        const data = e.data;
+        if (data) {
+            const pending = curveWorkerPending.get(data.id);
+            if (pending) {
+                curveWorkerPending.delete(data.id);
+                if (data.error) pending.reject(new Error(data.error));
+                else {
+                    pending.resolve(data.curve);
+                    BrowserSupport.markAvailable('curve');
+                }
+            }
+        }
+        dispatchCurveQueue();
+    }
+
+    /** 把队列中的曲线请求派发给空闲 Worker。 */
+    function dispatchCurveQueue() {
+        while (curveWorkerQueue.length > 0) {
+            let idle = null;
+            for (let i = 0; i < curveWorkerEntries.length; i++) {
+                if (!curveWorkerEntries[i].busy) {
+                    idle = curveWorkerEntries[i];
+                    break;
+                }
+            }
+            if (!idle) return;
+            const task = curveWorkerQueue.shift();
+            if (!task) return;
+            idle.busy = true;
+            try {
+                idle.worker.postMessage(task);
+            } catch (e) {
+                failCurveWorkers(e);
+                return;
+            }
+        }
+    }
+
+    /**
+     * 标记曲线 Worker 池不可用：清理资源并拒绝所有等待中的生成请求，调用方会回退主线程。
      * @param {any} reason
      */
-    function failCurveWorker(reason) {
+    function failCurveWorkers(reason) {
         BrowserSupport.disable('curve');
-        const worker = curveWorker;
-        curveWorker = null;
+        const entries = curveWorkerEntries;
+        curveWorkerEntries = [];
         if (curveWorkerUrl) {
             URL.revokeObjectURL(curveWorkerUrl);
             curveWorkerUrl = null;
         }
-        if (worker) {
-            try { worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
+        for (const entry of entries) {
+            try { entry.worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
         }
         const pending = [...curveWorkerPending.values()];
         curveWorkerPending.clear();
+        curveWorkerQueue.length = 0;
         const message = (reason && reason.message) || String(reason || 'curve worker failed');
         const error = new Error(message);
         for (const item of pending) item.reject(error);
@@ -186,34 +351,30 @@
     /**
      * @param {number} width
      * @param {number} height
-     * @returns {Promise<Uint32Array>}
+     * @returns {Promise<PackedCurve>}
      */
     function requestCurveFromWorker(width, height) {
-        const worker = ensureCurveWorker();
-        if (!worker) return Promise.reject(new Error('curve worker unavailable'));
+        if (ensureCurveWorkers().length === 0) {
+            return Promise.reject(new Error('curve worker unavailable'));
+        }
         return new Promise(function(resolve, reject) {
             const id = ++curveWorkerNextId;
             curveWorkerPending.set(id, { resolve: resolve, reject: reject });
-            try {
-                worker.postMessage({ id: id, width: width, height: height });
-            } catch (e) {
-                curveWorkerPending.delete(id);
-                failCurveWorker(e);
-                reject(e);
-            }
+            curveWorkerQueue.push({ id: id, width: width, height: height });
+            dispatchCurveQueue();
         });
     }
 
     /**
-     * 异步获取曲线：缓存命中直接返回；miss 时由曲线 Worker 生成，同尺寸并发请求共享一次生成。
+     * 异步获取曲线：缓存命中直接返回；miss 时由曲线 Worker 池生成并打包，同尺寸并发请求共享一次生成。
      * Worker 不可用、创建失败或执行失败时回退主线程同步生成，功能保持不变。
      * @param {number} width
      * @param {number} height
-     * @returns {Promise<{curve: Uint32Array, offset: number}>}
+     * @returns {Promise<{curve: PackedCurve, offset: number}>}
      */
     function getCachedCurveAsync(width, height) {
         const key = `${width}x${height}`;
-        if (curveCache.has(key)) return Promise.resolve(getCachedCurve(width, height));
+        if (curveCache.has(key)) return Promise.resolve(getCachedCurveEntry(width, height));
         const pending = curveAsyncPending.get(key);
         if (pending) return pending;
 
@@ -221,17 +382,17 @@
         const shouldLog = logLevel === 'log' && accessCounter % (MAX_CACHE_SIZE * 2) === 0;
         cacheMisses++;
         const request = requestCurveFromWorker(width, height)
-            .then(curve => {
-                const data = storeCurveInCache(key, curve);
+            .then(packedCurve => {
+                const data = storeCurveInCache(key, packedCurve);
                 if (shouldLog) logCacheStats();
                 return data;
             })
             .catch(() => {
-                // Worker 不可用或失败：回退主线程同步生成，并沿用本次 miss 记账。
+                // Worker 不可用或失败：回退主线程同步生成并打包，并沿用本次 miss 记账。
                 const cached = curveCache.get(key);
                 if (cached) return cached.data;
-                const curve = hilbert2D(width, height);
-                const data = storeCurveInCache(key, curve);
+                const packedCurve = packCurve(hilbert2D(width, height), width, height);
+                const data = storeCurveInCache(key, packedCurve);
                 if (shouldLog) logCacheStats();
                 return data;
             })
@@ -242,22 +403,73 @@
         return request;
     }
 
-    /** 页面卸载时终止曲线 Worker 并释放 Blob URL。 */
-    function terminateCurveWorker() {
-        if (curveWorker) {
-            curveWorker.terminate();
-            curveWorker = null;
+    /**
+     * 导入后在空闲时预生成常用尺寸的曲线。只做后台准备，不等待结果；
+     * 如果用户立即开始处理，同一个尺寸的请求会复用 pending Promise，不会重复生成。
+     * @param {Array<{width: number, height: number}>} imageList
+     */
+    function prewarmCurvesForImages(imageList) {
+        if (!Array.isArray(imageList) || imageList.length === 0) return;
+        // 仅在曲线 Worker 已确认可用时预热；未预检或不可用时不做后台预热，
+        // 避免在后台触发主线程同步生成曲线。
+        if (!BrowserSupport.isAvailable('curve')) return;
+        const seen = new Set();
+        const jobs = [];
+        for (const image of imageList) {
+            if (!image || !image.width || !image.height) continue;
+            const key = image.width + 'x' + image.height;
+            if (seen.has(key) || curveCache.has(key) || curveAsyncPending.has(key)) continue;
+            seen.add(key);
+            jobs.push({ width: image.width, height: image.height, pixels: image.width * image.height });
         }
+        if (jobs.length === 0) return;
+        jobs.sort((a, b) => a.pixels - b.pixels);
+        const start = function() {
+            // 只保留与曲线 Worker 数相同的在途请求，避免排满队列导致用户立即处理时
+            // 请求被压在预热后面；Worker 失效时也只会有少量请求回落主线程。
+            const workerCount = Math.max(1, Math.min(getCurveWorkerCount(), jobs.length));
+            let next = 0;
+            let active = 0;
+            const pump = function() {
+                while (active < workerCount && next < jobs.length && BrowserSupport.canTry('curve')) {
+                    const job = jobs[next++];
+                    const key = job.width + 'x' + job.height;
+                    if (curveCache.has(key)) continue;
+                    active++;
+                    getCachedCurveAsync(job.width, job.height)
+                        .catch(function() {})
+                        .finally(function() {
+                            active--;
+                            pump();
+                        });
+                }
+            };
+            pump();
+        };
+        if (typeof requestIdleCallback === 'function') {
+            requestIdleCallback(start, { timeout: 1500 });
+        } else {
+            setTimeout(start, 0);
+        }
+    }
+
+    /** 页面卸载时终止曲线 Worker 池并释放 Blob URL。 */
+    function terminateCurveWorker() {
+        for (const entry of curveWorkerEntries) {
+            try { entry.worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
+        }
+        curveWorkerEntries = [];
         if (curveWorkerUrl) {
             URL.revokeObjectURL(curveWorkerUrl);
             curveWorkerUrl = null;
         }
         curveWorkerPending.clear();
+        curveWorkerQueue.length = 0;
         curveAsyncPending.clear();
     }
 
     /**
-     * 预检：用正式曲线 Worker 源码生成一条 2×2 曲线并校验结果。
+     * 预检：用正式曲线 Worker 源码生成并打包一条 2×2 曲线，再在主线程解包校验。
      * @returns {Promise<boolean>}
      */
     async function probeCurveWorker() {
@@ -266,11 +478,12 @@
             buildCurveWorkerSource(),
             { id: -1, width: 2, height: 2 }
         );
-        if (!reply || !reply.curve) return false;
+        if (!reply || !reply.curve || !reply.curve.packed) return false;
+        const decoded = unpackCurve(reply.curve);
         const expected = hilbert2D(2, 2);
-        if (reply.curve.length !== expected.length) return false;
+        if (decoded.length !== expected.length) return false;
         for (let i = 0; i < expected.length; i++) {
-            if (reply.curve[i] !== expected[i]) return false;
+            if (decoded[i] !== expected[i]) return false;
         }
         return true;
     }

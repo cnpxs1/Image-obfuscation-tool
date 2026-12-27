@@ -5,25 +5,26 @@
 
 /**
  * 发送给像素 Worker 的任务对象
- * @typedef {{mode?: 'pixel', srcBuffer: ArrayBuffer, curve: Uint32Array, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
+ * @typedef {{mode?: 'pixel', srcBuffer: ArrayBuffer, curve: PackedCurve, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
  */
 
 /**
  * 发送给 Worker 的 OffscreenCanvas 完整图像处理任务
- * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: Uint32Array, offset: number, key: string, encrypt: boolean}} ImageTask
+ * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean}} ImageTask
  */
 
     // ---- Worker 池并发处理 ----
 
-    // 每个 Worker 只常驻最近一条曲线；同一尺寸连续任务直接复用，不再重复克隆。
+    // 每个 Worker 只常驻最近一条展开后的曲线；紧凑编码只在尺寸变化时传入并解码一次。
     // 复用缓冲的上限（只保留一块）：超过此值不再缓存，避免大图长期占住内存
     const MAX_SPARE_BYTES = 256 * 1024 * 1024;
 
-    /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用 permutePixelsByCurve 的同一份源码） */
+    /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用 permutePixelsByCurve/unpackCurve 的同一份源码） */
     const PIXEL_WORKER_CODE = `
         const permutePixelsByCurve = ${permutePixelsByCurve.toString()};
+        const unpackCurve = ${unpackCurve.toString()};
 
-        // 曲线按尺寸缓存，同一尺寸只克隆一次
+        // 曲线按尺寸缓存，主线程只传紧凑编码，同一尺寸只在 Worker 内解包一次
         var curve = null;
         var offset = 0;
         var offscreenUnsupported = typeof OffscreenCanvas !== 'function' ||
@@ -107,7 +108,7 @@
         self.onmessage = function(e) {
             var data = e.data;
             if (data.curve) {
-                curve = data.curve;
+                curve = unpackCurve(data.curve);
                 offset = data.offset;
             }
 
@@ -272,7 +273,7 @@
 
         /**
          * 提交 OffscreenCanvas 完整图像处理任务到空闲 Worker，无空闲时排队。
-         * @param {{blob: Blob, width: number, height: number, curve: Uint32Array, offset: number, key: string, encrypt: boolean}} task
+         * @param {{blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean}} task
          * @returns {Promise<Blob>}
          */
         processImage(task) {
@@ -331,7 +332,7 @@
                 self._processQueue();
             };
 
-            // 曲线仅在尺寸变化时发送；Worker 内保留最近一条，同尺寸任务直接复用
+            // 曲线仅在尺寸变化时发送紧凑编码；Worker 内保留最近一条展开后的曲线
             const needCurve = entry.curveKey !== task.key;
             const isImage = task.mode === 'image';
             /** @type {any} */
@@ -509,7 +510,7 @@
                     blob: testBlob,
                     width: 2,
                     height: 2,
-                    curve: new Uint32Array([0, 1, 2, 3]),
+                    curve: packCurve(new Uint32Array([0, 1, 2, 3]), 2, 2),
                     offset: 0,
                     encrypt: false,
                     key: '2x2'
@@ -655,16 +656,17 @@
         const { bitmap, canvas, ctx, imgData } = await prepareImageForPixelOperation(imageData);
         try {
             const totalPixels = canvas.width * canvas.height;
-            const { curve, offset } = (canvas.width === metaWidth && canvas.height === metaHeight)
+            const curveData = (canvas.width === metaWidth && canvas.height === metaHeight)
                 ? await curvePromise
                 : await getCachedCurveAsync(canvas.width, canvas.height);
+            const curve = unpackCurve(curveData.curve);
 
             const srcU32 = new Uint32Array(imgData.data.buffer, imgData.data.byteOffset, totalPixels);
             const newImageData = new ImageData(canvas.width, canvas.height);
             const dstU32 = new Uint32Array(newImageData.data.buffer);
 
             // 按曲线序推进，与 Worker 内实现完全一致
-            permutePixelsByCurve(srcU32, dstU32, curve, offset, operation === 'encrypt');
+            permutePixelsByCurve(srcU32, dstU32, curve, curveData.offset, operation === 'encrypt');
 
             ctx.putImageData(newImageData, 0, 0);
 
