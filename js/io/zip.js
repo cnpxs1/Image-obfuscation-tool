@@ -347,7 +347,7 @@
 
                 successCount++;
 
-                // 每 5 张让出主线程并更新进度（已压缩数据保留在 zipChunks 中）
+                // 每 5 张更新一次进度（压缩数据保留在 zipChunks 中）
                 if ((i + 1) % 5 === 0 || i === targetIds.length - 1) {
                     updateProgressStatus(batchStatusEl, i + 1, targetIds.length, 'action.compress');
                 }
