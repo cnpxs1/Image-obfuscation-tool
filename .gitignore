@@ -49,6 +49,7 @@ __pycache__/
 
 # 项目文档（开发文档）
 dev-docs/
+.docs/
 
 # 本地视觉调试工具产物（截图等）
 .dsh-vision-toolkit/
