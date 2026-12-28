@@ -939,6 +939,12 @@
             logWarn(t('log.worker.label'), t('log.worker.unavailableSerial'));
         }
 
+        // 并行批处理采用最长任务优先（LPT）：按像素面积降序启动，避免最大图片排在最后拖尾。
+        // 仅调整本地执行顺序，不改全局 processOrder；面积相同的任务保持原顺序，便于复用同尺寸曲线。
+        if (!useSerial) {
+            tasks.sort((a, b) => (b.width * b.height) - (a.width * a.height));
+        }
+
         // 并发限制：Worker 数量的 2 倍（Worker 跑像素时，主线程可预读/编码下一张）
         const semaphore = useSerial ? null : new Semaphore(Math.max(1, pool.size * 2));
         let successCount = 0, failureCount = 0;
