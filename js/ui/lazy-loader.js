@@ -198,7 +198,8 @@ class ImageLazyLoader {
             this.loaded.add(imageId);
         } catch (e) {
             if (this.loadTokens.get(imageId) === loadToken) {
-                logWarn(t('log.category.lazy'), t('log.msg.thumbLoadFailed', { name: imageData.name, msg: e.message }));
+                // 保留占位图并允许后续重试，逐张失败细节仅在排障级别记录
+                logDebug(t('log.thumbnail.label'), t('log.thumbnail.loadFailed', { name: imageData.name, msg: e.message }));
             }
             // 保留 placeholder，允许视图切换后重新加载
         } finally {

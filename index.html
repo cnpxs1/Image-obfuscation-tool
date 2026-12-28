@@ -606,8 +606,14 @@
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js', { scope: './' })
-                    .then(reg => logLog('[PWA] ' + (typeof t === 'function' ? t('log.msg.swRegistered', { scope: reg.scope }) : ('Service Worker 已注册: ' + reg.scope))))
-                    .catch(err => logWarn('PWA', typeof t === 'function' ? t('log.msg.swRegisterFailed', { msg: err.message || err }) : ('Service Worker 注册失败: ' + (err.message || err))));
+                    .then(reg => logDebug(
+                        typeof t === 'function' ? t('log.serviceWorker.label') : 'Service Worker',
+                        typeof t === 'function' ? t('log.serviceWorker.registered', { scope: reg.scope }) : ('已注册: ' + reg.scope)
+                    ))
+                    .catch(err => logWarn(
+                        typeof t === 'function' ? t('log.serviceWorker.label') : 'Service Worker',
+                        typeof t === 'function' ? t('log.serviceWorker.registerFailed', { msg: err.message || err }) : ('注册失败: ' + (err.message || err))
+                    ));
             });
         }
     </script>

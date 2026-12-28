@@ -22,7 +22,10 @@
             this.ready = this._init();
         }
 
-        async _init() {
+        /**
+         * @param {boolean} [logSelection=true] 是否记录最终选中的存储后端
+         */
+        async _init(logSelection = true) {
             // 读取用户偏好（直接读 localStorage，避免依赖尚未定义的 loadSetting）
             let saved = null;
             try { saved = localStorage.getItem('cacheBackend'); } catch (e) { /* 忽略 */ }
@@ -41,12 +44,12 @@
             if (this.preference === 'cache-api' && !cacheApiSupported) {
                 tryCacheApi = false;
                 tryIndexedDb = indexedDbSupported;
-                logInfo(t('log.category.storage'), t('log.msg.cacheApiUnavailable'));
+                logWarn(t('log.storage.label'), t('log.storage.cacheApiUnavailable'));
             }
             if (this.preference === 'indexeddb' && !indexedDbSupported) {
                 tryIndexedDb = false;
                 tryCacheApi = cacheApiSupported;
-                logWarn(t('log.category.storage'), t('log.msg.indexedDbUnavailable'));
+                logWarn(t('log.storage.label'), t('log.storage.indexedDbUnavailable'));
             }
 
             // 尝试 Cache API
@@ -55,15 +58,14 @@
                     await caches.delete(this.cacheName);
                     this.backend = await caches.open(this.cacheName);
                     this.activeBackend = 'cache-api';
-                    logLog(t('log.msg.usingCacheApi'));
-                    logLog(t('log.msg.clearedOldData'));
+                    if (logSelection) logDebug(t('log.storage.label'), t('log.storage.usingCacheApi'));
                     setTimeout(() => {
                         updateCacheIndicator('Cache API');
                         updateCacheSelectOptions();
                     }, 100);
                     return;
                 } catch (e) {
-                    logInfo(t('log.category.storage'), t('log.msg.cacheApiDegraded', { msg: e.message || e }));
+                    logWarn(t('log.storage.label'), t('log.storage.cacheApiDegraded', { msg: e.message || e }));
                     BrowserSupport.setAvailability('cacheApi', false);
                 }
             }
@@ -74,22 +76,21 @@
                     await this._initIndexedDB();
                     await this._dbTransaction('readwrite', store => store.clear());
                     this.activeBackend = 'indexeddb';
-                    logLog(t('log.msg.usingIndexedDb'));
-                    logLog(t('log.msg.clearedOldData'));
+                    if (logSelection) logDebug(t('log.storage.label'), t('log.storage.usingIndexedDb'));
                     setTimeout(() => {
                         updateCacheIndicator('IndexedDB');
                         updateCacheSelectOptions();
                     }, 100);
                     return;
                 } catch (e) {
-                    logWarn(t('log.category.storage'), t('log.msg.indexedDbFailed', { msg: e.message || e }));
+                    logWarn(t('log.storage.label'), t('log.storage.indexedDbFailed', { msg: e.message || e }));
                     BrowserSupport.setAvailability('indexedDb', false);
                 }
             }
 
             // 两个都不可用（极端情况）
             this.activeBackend = 'none';
-            logWarn(t('log.category.storage'), t('log.msg.allBackendsUnavailable'));
+            logError(t('log.storage.label'), t('log.storage.allBackendsUnavailable'));
             setTimeout(() => updateCacheSelectOptions(), 100);
         }
 
@@ -121,6 +122,7 @@
 
                 // 读取旧后端所有数据
                 const oldData = new Map();
+                let readFailureCount = 0;
                 try {
                     if (this.activeBackend === 'cache-api' && this.backend) {
                         const keys = await this.backend.keys();
@@ -129,7 +131,9 @@
                                 const key = (typeof request === 'string' ? request : request.url).split('/').pop();
                                 const res = await this.backend.match(request);
                                 if (res) oldData.set(key, await res.blob());
-                            } catch (e) { /* 跳过单条失败 */ }
+                            } catch (e) {
+                                readFailureCount++;
+                            }
                         }
                     } else if (this.activeBackend === 'indexeddb' && this.db) {
                         await new Promise((resolve, reject) => {
@@ -147,17 +151,20 @@
                             tx.onerror = () => reject(tx.error);
                         });
                     }
-                } catch (e) { /* 读取失败降级为空迁移 */ }
+                } catch (e) {
+                    logError(t('log.storage.label'), t('log.storage.migrationReadFailed', { msg: e.message || e }));
+                }
+                if (readFailureCount > 0) {
+                    logWarn(t('log.storage.label'), t('log.storage.migrationReadSkipped', { n: readFailureCount }));
+                }
 
                 // 清空旧后端
                 try {
                     if (this.activeBackend === 'cache-api' && this.backend) {
                         const keys = await this.backend.keys();
                         await Promise.all(keys.map(k => this.backend.delete(k)));
-                        logLog(t('log.msg.clearedOldCacheApi', { n: keys.length }));
                     } else if (this.activeBackend === 'indexeddb' && this.db) {
                         await this._dbTransaction('readwrite', store => store.clear());
-                        logLog(t('log.msg.clearedOldIndexedDb'));
                     }
                 } catch (e) { /* 清理失败不影响切换 */ }
 
@@ -165,7 +172,8 @@
                 this.backend = null;
                 this.db = null;
                 this.activeBackend = '';
-                this.ready = this._init();
+                // 切换完成由调用方统一记录“缓存方案已切换”，这里不再重复记录“使用 X”
+                this.ready = this._init(false);
                 await this.ready;
 
                 // 验证新后端已就绪：若 _init 全部失败，迁移数据将无处写入
@@ -173,8 +181,8 @@
                     const targetLabel = newPreference === 'auto'
                         ? t('storage.switchTargetAuto')
                         : (newPreference === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb'));
-                    logError(t('log.category.storage'),
-                        t('log.msg.switchFailedDataLost', { target: targetLabel, n: oldData.size }));
+                    logError(t('log.storage.label'),
+                        t('log.storage.switchFailedDataLost', { target: targetLabel, n: oldData.size }));
                 }
 
                 // 迁移数据到新后端：按 activeBackend 显式分派，避免依赖 this.backend 的隐式真假
@@ -202,10 +210,11 @@
                         }
                     }
                     if (migrated > 0) {
-                        const extra = failed > 0 ? t('log.msg.migratedFailedPart', { n: failed }) : '';
-                        logLog(t('log.msg.migrated', { n: migrated, extra: extra }));
+                        const extra = failed > 0 ? t('log.storage.migratedFailedPart', { n: failed }) : '';
+                        const logMigrated = failed > 0 ? logWarn : logInfo;
+                        logMigrated(t('log.storage.label'), t('log.storage.migrated', { n: migrated, extra: extra }));
                     } else if (failed > 0) {
-                        logError(t('log.category.storage'), t('log.msg.migrationAllFailed', { n: oldData.size }));
+                        logError(t('log.storage.label'), t('log.storage.migrationAllFailed', { n: oldData.size }));
                     }
                 }
 
@@ -309,23 +318,23 @@
                     await caches.delete(this.cacheName);
                     this.backend = await caches.open(this.cacheName);
                 } catch (e) {
-                    logWarn(t('log.category.storage'), t('log.msg.cacheApiRecreateFailed', { msg: e.message || e }));
                     this.backend = null;
                     // 尝试回退到 IndexedDB，避免存储功能整体瘫痪
                     try {
                         await this._initIndexedDB();
                         this.activeBackend = 'indexeddb';
                         await this._dbTransaction('readwrite', store => store.clear());
-                        logLog(t('log.msg.cacheApiRebuildFellBack'));
+                        logWarn(t('log.storage.label'), t('log.storage.cacheApiRebuildFellBack', { msg: e.message || e }));
                     } catch (e2) {
-                        logWarn(t('log.category.storage'), t('log.msg.indexedDbFallbackFailed', { msg: e2.message || e2 }));
+                        logWarn(t('log.storage.label'), t('log.storage.cacheApiRecreateFailed', { msg: e.message || e }));
+                        logError(t('log.storage.label'), t('log.storage.indexedDbFallbackFailed', { msg: e2.message || e2 }));
                         this.activeBackend = 'none';
                     }
                 }
             } else if (this.db) {
                 return this._dbTransaction('readwrite', store => store.clear());
             } else {
-                logWarn(t('log.category.storage'), t('log.msg.clearNoBackend'));
+                logWarn(t('log.storage.label'), t('log.storage.clearNoBackend'));
             }
         }
 
@@ -369,7 +378,7 @@
                     return store.delete(`thumb_${id}`);
                 });
             } else {
-                logWarn(t('log.category.storage2'), t('log.msg.deleteNoBackend', { id: id }));
+                logWarn(t('log.storage.label'), t('log.storage.deleteNoBackend', { id: id }));
             }
         }
     }

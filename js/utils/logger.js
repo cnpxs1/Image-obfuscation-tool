@@ -1,10 +1,38 @@
 // 图片混淆工具 — 日志系统（数据 + DevTools 风格面板）
 //
 // 数据层：LogManager（最多 100 条，error / warn / info / log 四级）
+// 级别约定：
+//   error — 当前操作失败，或核心能力不可用
+//   warn  — 可恢复降级、部分失败或非关键资源异常
+//   info  — 用户可感知的关键状态、批量操作汇总（含处理计时）
+//   log   — 仅排障使用的步骤与诊断明细
 // 展示层：级别过滤、文本搜索、时间戳开关、自动滚动、复制、清空
 // 窗口行为（拖动 / 缩放 / 停靠 / 移动端抽屉）在 js/ui/log-window.js
 
 // ==================== 日志数据层 ====================
+
+/**
+ * 当前日志输出阈值。由高级设置中的 logLevel 绑定更新。
+ * 日志级别必须早于日志 API 初始化，避免其它脚本的异步回调访问未声明变量。
+ * @type {'off'|'error'|'warn'|'info'|'log'}
+ */
+let logLevel = 'warn';
+try {
+    // 存储适配器在 DOMContentLoaded 之前就开始初始化，需提前恢复已保存的日志级别
+    if (localStorage.getItem('localStorageEnabled') !== 'false') {
+        const savedLogLevel = localStorage.getItem('logLevel');
+        if (LOG_LEVEL_HIERARCHY.includes(savedLogLevel)) {
+            logLevel = /** @type {'off'|'error'|'warn'|'info'|'log'} */ (savedLogLevel);
+        }
+    }
+} catch (e) {
+    // localStorage 不可用时保持默认 warn
+}
+
+// 固定原生控制台方法，避免被后续代码替换后产生递归或丢失输出
+const _origConsoleLog = console.log.bind(console);
+const _origConsoleWarn = console.warn.bind(console);
+const _origConsoleError = console.error.bind(console);
 
 /** @type {Array<Object>} 日志数据存储 */
 let logs = [];
@@ -123,37 +151,87 @@ function shouldOutputLog(level) {
     return LOG_LEVEL_HIERARCHY.indexOf(level) <= LOG_LEVEL_HIERARCHY.indexOf(logLevel);
 }
 
-// ---- 日志 API（同步 UI 面板 + 控制台） ----
+// ---- 日志 API（内存记录 + 控制台；面板按帧合并刷新） ----
 
 // 主日志函数（赋值覆盖早期存根，接管日志系统）
 logError = function(fileName, reason, metadata = {}) {
     if (!shouldOutputLog('error')) return;
     LogManager.add(fileName, reason, 'error', metadata);
-    console.error(`[ERROR] ${fileName} - ${reason}`, metadata);
-    refreshLogUi();
+    _origConsoleError(`[ERROR] ${fileName} - ${reason}`, metadata);
+    scheduleLogUiRefresh();
 };
 
 logWarn = function(fileName, reason, metadata = {}) {
     if (!shouldOutputLog('warn')) return;
     LogManager.add(fileName, reason, 'warn', metadata);
     _origConsoleWarn(`[WARN] ${fileName} - ${reason}`, metadata);
-    refreshLogUi();
+    scheduleLogUiRefresh();
 };
 
 logInfo = function(fileName, reason, metadata = {}) {
     if (!shouldOutputLog('info')) return;
     LogManager.add(fileName, reason, 'info', metadata);
     _origConsoleLog(`[INFO] ${fileName} - ${reason}`, metadata);
-    refreshLogUi();
+    scheduleLogUiRefresh();
 };
 
 logLog = function(...args) {
     if (!shouldOutputLog('log')) return;
     const reason = args.map(arg => typeof arg === 'string' ? arg : String(arg)).join(' ');
-    LogManager.add(t('log.category.console'), reason, 'log');
+    LogManager.add(t('log.console'), reason, 'log');
     _origConsoleLog(...args);
-    refreshLogUi();
+    scheduleLogUiRefresh();
 };
+
+/**
+ * 带上下文的排障明细（与 logLog 同属 log 级别）
+ * 分类由 fileName 承载，消息只描述具体结果，避免在每条文案中重复场景词。
+ */
+logDebug = function(fileName, reason, metadata = {}) {
+    if (!shouldOutputLog('log')) return;
+    LogManager.add(fileName, reason, 'log', metadata);
+    _origConsoleLog(`[LOG] ${fileName} - ${reason}`, metadata);
+    scheduleLogUiRefresh();
+};
+
+/**
+ * 提取运行时异常的可读信息，避免错误对象本身成为日志系统的二次异常源
+ * @param {unknown} value
+ */
+function formatRuntimeLogError(value) {
+    if (value && typeof value === 'object' && 'message' in value) {
+        const message = /** @type {{ message?: unknown }} */ (value).message;
+        if (typeof message === 'string' && message) return message;
+    }
+    if (typeof value === 'string' && value) return value;
+    try {
+        return String(value);
+    } catch (e) {
+        return t('error.unknown');
+    }
+}
+
+/**
+ * 记录未捕获异常。资源加载失败由各业务入口按上下文记录，这里只处理运行时异常。
+ */
+function installGlobalLogHandlers() {
+    window.addEventListener('error', function(event) {
+        if (!event.error) return;
+        logError(
+            t('log.runtime.label'),
+            t('log.runtime.uncaught', { msg: formatRuntimeLogError(event.error) }),
+            { source: event.filename || '', line: event.lineno || 0, column: event.colno || 0 }
+        );
+    });
+    window.addEventListener('unhandledrejection', function(event) {
+        logError(
+            t('log.runtime.label'),
+            t('log.runtime.unhandledRejection', { msg: formatRuntimeLogError(event.reason) })
+        );
+    });
+}
+
+installGlobalLogHandlers();
 
 // ==================== 面板状态 ====================
 
@@ -383,6 +461,27 @@ function updateLogFab() {
 function refreshLogUi() {
     updateLogFab();
     if (logPanelVisible) renderLogPanel(currentFilter);
+}
+
+let logUiRefreshPending = false;
+
+/**
+ * 将同一帧内的多次日志合并为一次界面刷新，避免批量处理时重复重建列表。
+ * 刷新失败只提示到原生控制台，不能反过来影响业务日志调用。
+ */
+function scheduleLogUiRefresh() {
+    if (logUiRefreshPending) return;
+    logUiRefreshPending = true;
+    const flush = function() {
+        logUiRefreshPending = false;
+        try {
+            refreshLogUi();
+        } catch (error) {
+            _origConsoleWarn('[WARN] 日志面板刷新失败:', error);
+        }
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(flush);
+    else setTimeout(flush, 0);
 }
 
 // ==================== 打开 / 关闭 ====================

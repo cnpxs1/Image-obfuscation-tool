@@ -70,7 +70,8 @@
                 await drawThumbnailFromBlob(canvas, thumbBlob, thumbnailContainer);
             }
         } catch (e) {
-            logWarn(t('log.category.image'), t('log.msg.thumbDrawFailed', { msg: e.message }));
+            // 单张缩略图失败只影响当前占位图，避免批量渲染时刷屏
+            logDebug(t('log.thumbnail.label'), t('log.thumbnail.drawFailed', { msg: e.message }));
             // 即使失败，若 Canvas 已有内容也会返回
         }
 
@@ -418,7 +419,8 @@
                 }
             }
         } catch (e) {
-            logWarn(t('log.category.image'), t('log.msg.thumbUpdateFailed', { msg: e.message || e }));
+            // 缩略图按需重建且可重试，细节归入排障日志
+            logDebug(t('log.thumbnail.label'), t('log.thumbnail.updateFailed', { msg: e.message || e }));
         } finally {
             // 只关闭自己创建的 ImageBitmap
             if (ownsBitmap) (/** @type {ImageBitmap} */ (bitmap))?.close();

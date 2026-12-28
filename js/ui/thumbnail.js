@@ -109,7 +109,6 @@
 
         // 防止重复刷新
         if (isRefreshingThumbnails) {
-            logLog(t('log.msg.refreshInProgress'));
             return;
         }
 
@@ -133,6 +132,7 @@
         const totalCount = snapshot.length;
         let successCount = 0;
         let failureCount = 0;
+        let firstFailure = null;
 
         batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.refreshingThumbs', { cur: 0, total: totalCount });
 
@@ -151,12 +151,16 @@
                         await updateThumbnail(imageData.id, blob);
                         successCount++;
                     } else {
-                        logWarn(imageData.name, t('log.msg.blobMissing'));
                         failureCount++;
+                        if (!firstFailure) {
+                            firstFailure = { name: imageData.name, reason: t('log.thumbs.blobMissing') };
+                        }
                     }
                 } catch (error) {
                     failureCount++;
-                    logError(imageData.name, t('log.msg.refreshThumbFailed', { msg: error.message || t('error.unknown') }));
+                    if (!firstFailure) {
+                        firstFailure = { name: imageData.name, reason: error.message || t('error.unknown') };
+                    }
                 }
 
                 // 更新进度显示
@@ -165,10 +169,19 @@
 
             showBatchStatus(successCount, failureCount, 'action.refresh');
 
-            const logFn = failureCount === 0 ? logLog : failureCount === totalCount ? logError : logWarn;
-            logFn(t('log.category.thumbs'), t('log.msg.thumbRefreshDone', { ok: successCount, fail: failureCount }));
+            if (firstFailure) {
+                logDebug(t('log.thumbs.label'), t('log.thumbs.failedDetail', { name: firstFailure.name, msg: firstFailure.reason }));
+            }
+            const summary = t('log.thumbs.done', { ok: successCount, fail: failureCount });
+            if (failureCount === 0) {
+                logInfo(t('log.thumbs.label'), summary);
+            } else if (failureCount === totalCount) {
+                logError(t('log.thumbs.label'), summary);
+            } else {
+                logWarn(t('log.thumbs.label'), summary);
+            }
         } catch (error) {
-            logError(t('log.category.thumbs'), t('log.msg.thumbRefreshProcessError', { msg: error.message || error }));
+            logError(t('log.thumbs.label'), t('log.thumbs.processError', { msg: error.message || error }));
             showTempStatus(t('toast.refreshFailed'), 3000);
         } finally {
             isRefreshingThumbnails = false;

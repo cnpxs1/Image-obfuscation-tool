@@ -522,11 +522,12 @@
                 // Promise.race 超时防护：防止 CDN 请求挂起导致 Promise 永久 pending
                 await Promise.race([
                     window.fflateResources.promise,
-                    new Promise((_, reject) => setTimeout(() => reject(new Error(t('log.msg.fflateTimeout', { sec: 12 }))), 12000))
+                    new Promise((_, reject) => setTimeout(() => reject(new Error(t('log.zip.timeout', { sec: 12 }))), 12000))
                 ]);
             } catch (e) {
-                logError(zipFile.name, t('log.msg.fflateNotLoaded'));
-                return { added: 0, errors: [{ name: zipFile.name, error: t('log.msg.fflateLoadError') }] };
+                const message = t('log.zip.notLoaded', { name: zipFile.name });
+                logError(t('log.zip.label'), message);
+                return { added: 0, errors: [{ name: zipFile.name, error: message }] };
             }
         }
 
@@ -541,6 +542,7 @@
                 } catch (workerError) {
                     if (workerError.code === 'ZIP_WORKER_UNAVAILABLE' || workerError.code === 'ZIP_WORKER_FAILED') {
                         BrowserSupport.disable('zip');
+                        logWarn(zipFile.name, t('log.import.workerFallback', { msg: workerError.message || workerError.code || t('error.unknown') }));
                     }
                 }
             }
@@ -549,10 +551,11 @@
             /** @type {Array<{file: File, baseName: string}>} */
             const entries = [];
             const errors = [];
+            let invalidCount = 0;
             if (workerResult) {
                 for (const baseName of workerResult.invalidNames) {
-                    errors.push({ name: baseName, error: t('log.msg.invalidImageContent') });
-                    logWarn(baseName, t('log.msg.extMismatch'));
+                    errors.push({ name: baseName, error: t('log.import.invalidImageContent') });
+                    invalidCount++;
                 }
                 for (const item of workerResult.entries) {
                     entries.push({
@@ -574,8 +577,8 @@
                     if (!baseName) continue;
 
                     if (!isValidImageBytes(fileData)) {
-                        errors.push({ name: baseName, error: t('log.msg.invalidImageContent') });
-                        logWarn(baseName, t('log.msg.extMismatch'));
+                        errors.push({ name: baseName, error: t('log.import.invalidImageContent') });
+                        invalidCount++;
                         continue;
                     }
                     const mime = MIME_MAP[ext] || 'application/octet-stream';
@@ -584,6 +587,10 @@
                         baseName: baseName
                     });
                 }
+            }
+
+            if (invalidCount > 0) {
+                logWarn(zipFile.name, t('log.import.invalidEntriesSkipped', { n: invalidCount }));
             }
 
             if (entries.length === 0) {
@@ -606,7 +613,7 @@
                         batchSlots[index] = await prepareImageData(entry.file);
                     } catch (e) {
                         errors.push({ name: entry.baseName, error: e.message });
-                        logError(entry.baseName, t('log.msg.zipAddFailed', { msg: e.message }));
+                        logError(entry.baseName, t('log.common.addFailed', { msg: e.message }));
                     }
                     entry.file = /** @type {any} */ (null);
                     completed++;
@@ -625,7 +632,7 @@
 
         } catch (error) {
             showTempStatus(t('zip.extractFailed', { msg: error.message }), 3000);
-            logError(zipFile.name, t('log.msg.zipExtractFailed', { msg: error.message }));
+            logError(zipFile.name, t('log.import.extractFailed', { msg: error.message }));
             return { added: 0, errors: [{ name: zipFile.name, error: error.message }] };
         }
     }
@@ -637,7 +644,7 @@
      */
     async function saveImagesAsZip(format) {
         if (typeof fflate === 'undefined') {
-            logError(t('log.category.fflate'), t('log.msg.zipPackUnavailable'));
+            logError(t('log.zip.label'), t('log.zip.unavailable'));
             showTempStatus(t('zip.packUnavailable'), 3000);
             return;
         }
@@ -705,7 +712,7 @@
                     const zipOndata = entry.ondata;
                     entry.ondata = function(/** @type {any} */ err, /** @type {any} */ chunk, /** @type {any} */ final_) {
                         if (!zipOndata) {
-                            reject(new Error(t('log.msg.fflateInternalError')));
+                            reject(new Error(t('log.zip.internalError')));
                             return;
                         }
                         zipOndata.call(this, err, chunk, final_);
@@ -780,13 +787,13 @@
                     function() { successCount++; },
                     function(error) {
                         failureCount++;
-                        logError(imageData.name, t('log.msg.zipPackFailed', { msg: (error && error.message) || t('error.unknown') }));
+                        logError(imageData.name, t('log.zip.failed', { msg: (error && error.message) || t('error.unknown') }));
                     }
                 ).finally(function() { activeCompressions.delete(tracked); });
                 activeCompressions.add(tracked);
             } catch (error) {
                 failureCount++;
-                logError(imageData.name, t('log.msg.zipPackFailed', { msg: error.message || t('error.unknown') }));
+                logError(imageData.name, t('log.zip.failed', { msg: error.message || t('error.unknown') }));
             }
 
         }
@@ -828,6 +835,6 @@
 
         } catch (error) {
             showTempStatus(t('zip.createFailed', { msg: error.message }), 3000);
-            logError(t('log.category.zipPack'), t('log.msg.zipCreateFailed', { msg: error.message }));
+            logError(t('log.zip.label'), t('log.zip.createFailed', { msg: error.message }));
         }
     }

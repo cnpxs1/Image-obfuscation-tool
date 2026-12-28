@@ -167,6 +167,9 @@
         return /** @type {ArrayBuffer} */ (bmpData.buffer);
     }
 
+    /** 同一次会话内 BMP Worker 初始化失败只提示一次，后续静默走同步兜底 */
+    let bmpWorkerFallbackLogged = false;
+
     /**
      * 异步BMP生成函数（用于大图处理）
      * @param {HTMLCanvasElement} canvas - 要转换的Canvas元素
@@ -243,7 +246,10 @@
             } catch (error) {
                 // 设置 settled 防止后续 onerror 重复 reject 已 resolve 的 Promise
                 settled = true;
-                logWarn(t('log.category.image'), t('log.msg.workerUnavailable', { msg: error.message || error }));
+                if (!bmpWorkerFallbackLogged) {
+                    bmpWorkerFallbackLogged = true;
+                    logWarn(t('log.worker.label'), t('log.worker.unavailable', { msg: error.message || error }));
+                }
                 if (worker) worker.terminate();
                 if (blobUrl) URL.revokeObjectURL(blobUrl);
                 resolve(canvasToBmp(canvas));

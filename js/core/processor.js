@@ -471,7 +471,7 @@
                 while (this.queue.length > 0) {
                     const item = this.queue.shift();
                     try {
-                        item.reject(new Error(t('log.msg.workerPoolExhausted')));
+                        item.reject(new Error(t('log.worker.poolExhausted')));
                     } catch (_) {
                         // reject 不应抛异常，但防御性捕获确保后续任务仍被处理
                     }
@@ -522,6 +522,8 @@
 
     /** Worker 池全局单例（懒初始化） */
     let _workerPool = null;
+    /** Worker 池不可用并已降级为串行时，仅提示一次 */
+    let workerFallbackWarned = false;
 
     /**
      * 获取 Worker 池单例
@@ -867,8 +869,9 @@
 
         // Worker 池不可用（如 file:// 协议下 Chrome 拒绝 Worker），降级到串行处理
         const useSerial = pool.failed;
-        if (useSerial && getWorkerThreadCount() > 0) {
-            logWarn(t('log.category.worker'), t('log.msg.workerUnavailableSerial'));
+        if (useSerial && getWorkerThreadCount() > 0 && !workerFallbackWarned) {
+            workerFallbackWarned = true;
+            logWarn(t('log.worker.label'), t('log.worker.unavailableSerial'));
         }
 
         // 并发限制：Worker 数量的 2 倍（Worker 跑像素时，主线程可预读/编码下一张）
@@ -892,7 +895,7 @@
                 successCount++;
             } catch (error) {
                 failureCount++;
-                logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
+                logError(imageData.name, t('log.common.processFailed', { msg: error.message || t('error.unknown') }));
             } finally {
                 if (overlay) overlay.remove();
                 completed++;

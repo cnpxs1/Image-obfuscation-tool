@@ -42,6 +42,9 @@ function getPreviewHost() {
     return isMobileViewerLayout() ? (document.getElementById('mainArea') || document.body) : document.body;
 }
 
+/** Viewer.js 连续加载失败只提示一次，成功恢复后重新允许提示 */
+let viewerResourceFailureLogged = false;
+
 /**
  * 替换预览图 Blob URL，并返回旧 URL 供释放
  * @param {HTMLImageElement} img
@@ -66,7 +69,7 @@ async function refreshActivePreviewAfterChange() {
     try {
         blob = await storage.getCurrent(previewId);
     } catch (error) {
-        logWarn(t('log.category.viewer'), (error && error.message) || String(error));
+        logWarn(t('log.viewer.label'), t('log.viewer.getBlobFailed', { msg: (error && error.message) || String(error) }));
         return;
     }
     if (!blob || !activePreviewImageId || !isMobileViewerLayout()) return;
@@ -86,7 +89,7 @@ async function refreshActivePreviewAfterChange() {
             URL.revokeObjectURL(sourceImage.dataset.blobUrl);
             sourceImage.dataset.blobUrl = oldUrl;
             sourceImage.src = oldUrl;
-            logWarn(t('log.category.viewer'), (error && error.message) || String(error));
+            logWarn(t('log.viewer.label'), t('log.viewer.previewRefreshFailed', { msg: (error && error.message) || String(error) }));
             return;
         }
         if (oldUrl) URL.revokeObjectURL(oldUrl);
@@ -138,8 +141,6 @@ function syncViewerLoadingCenter() {
      * @param {BasicViewerImage} imageData
      */
     function showBasicViewer(imageData) {
-        logLog(t('log.msg.basicViewerStarted'));
-
         // 彻底清理可能存在的旧实例（释放事件监听器 + Blob URL + overflow 状态）
         if (activeBasicViewerClose) {
             activeBasicViewerClose();
@@ -253,16 +254,14 @@ function syncViewerLoadingCenter() {
                 if (img.src && img.src.startsWith('blob:')) {
                     try {
                         URL.revokeObjectURL(img.src);
-                        logLog(t('log.msg.releasedBlobUrl'));
                     } catch (error) {
-                        logWarn(t('log.category.basicViewer'), t('log.msg.releaseBlobUrlFailed', { msg: error.message || error }));
+                        logWarn(t('log.basicViewer.label'), t('log.basicViewer.releaseBlobUrlFailed', { msg: error.message || error }));
                     }
                 }
                 document.body.style.overflow = '';
                 if (activeBasicViewerClose === closeBasicViewer) {
                     activeBasicViewerClose = null;
                 }
-                logLog(t('log.msg.basicViewerClosed'));
             };
 
             viewerContainer.addEventListener('transitionend', finalize);
@@ -283,15 +282,9 @@ function syncViewerLoadingCenter() {
         viewerContainer.onclick = closeBasicViewer;
         img.onclick = handleImageStopPropagation;
 
-        // ========== 图片加载回调 ==========
-
-        img.onload = () => {
-            if (img.dataset.loadFailed === 'true') return;
-            logLog(t('log.msg.basicViewerImageLoaded'));
-        };
-
+        // ========== 图片加载失败回调 ==========
         img.onerror = () => {
-            logError(t('log.category.basicViewer'), t('log.msg.basicViewerImageFailed'));
+            logError(t('log.basicViewer.label'), t('log.common.imageLoadFailed'));
             img.onerror = null;
             img.dataset.loadFailed = 'true';
             if (img.src && img.src.startsWith('blob:')) {
@@ -314,7 +307,6 @@ function syncViewerLoadingCenter() {
             }, 250);
         });
 
-        logLog(t('log.msg.basicViewerReady'));
     }
 
     // ==================== Viewer.js 集成 ====================
@@ -326,18 +318,17 @@ function syncViewerLoadingCenter() {
      */
     async function openBasicViewer(imageData, token) {
         if (isPreviewStale(token)) return;
-        logLog(t('log.msg.enableBasicViewer'));
         try {
             const blob = await storage.getCurrent(imageData.id);
             if (blob && !isPreviewStale(token)) {
                 const url = URL.createObjectURL(blob);
                 showBasicViewer({ id: imageData.id, blobUrl: url, originalName: imageData.name });
             } else if (!blob) {
-                logError(t('log.category.viewer'), t('log.msg.getImageDataFailed', { id: imageData.id }));
+                logError(t('log.viewer.label'), t('log.viewer.getImageDataFailed', { id: imageData.id }));
             }
         } catch (error) {
             if (!isPreviewStale(token)) {
-                logError(t('log.category.viewer'), t('log.msg.getBlobFailed', { msg: error.message || error }));
+                logError(t('log.viewer.label'), t('log.viewer.getBlobFailed', { msg: error.message || error }));
             }
         }
     }
@@ -348,7 +339,7 @@ function syncViewerLoadingCenter() {
     async function showPreview(imageId) {
         const imageData = images.find(item => item.id === imageId);
         if (!imageData) {
-            logWarn(t('log.category.viewer'), t('log.msg.viewerNotFound', { id: imageId }));
+            logWarn(t('log.viewer.label'), t('log.common.imageNotFound', { id: imageId }));
             return;
         }
 
@@ -377,15 +368,18 @@ function syncViewerLoadingCenter() {
         // 4. 等待 Viewer 资源加载（失败时降级到基础查看器）
         try {
             await getViewerLoadPromise();
+            viewerResourceFailureLogged = false;
         } catch (err) {
-            logError(t('log.category.viewer'), t('log.msg.viewerResourceLoadFailed', { msg: err.message || err }));
+            if (!viewerResourceFailureLogged) {
+                viewerResourceFailureLogged = true;
+                logError(t('log.viewer.label'), err.message || String(err));
+            }
         }
 
         if (isPreviewStale(token)) return;
 
         // 5. Viewer.js 不可用，降级到基础查看器（跳过创建全部图片元素）
         if (!window.Viewer) {
-            logError(t('log.category.viewer'), t('log.msg.viewerUnavailable'));
             await openBasicViewer(imageData, token);
             return;
         }
@@ -396,7 +390,7 @@ function syncViewerLoadingCenter() {
             galleryContainer = await buildGallery();
         } catch (createError) {
             if (isPreviewStale(token)) return;
-            logError(t('log.category.viewer'), t('log.msg.galleryCreateFailed', { msg: createError.message || createError }));
+            logError(t('log.viewer.label'), t('log.viewer.galleryCreateFailed', { msg: createError.message || createError }));
             await openBasicViewer(imageData, token);
             return;
         }
@@ -412,9 +406,22 @@ function syncViewerLoadingCenter() {
                 destroyViewer(galleryContainer);
                 return;
             }
-            logError(t('log.category.viewer'), t('log.msg.viewerInitFailed', { msg: error.message || error }));
+            logError(t('log.viewer.label'), t('log.common.initFailed', { msg: error.message || error }));
             await fallbackViewer(galleryContainer, imageData, token);
         }
+    }
+
+    /**
+     * 销毁当前 viewer 实例；销毁异常不阻断后续容器和资源清理
+     */
+    function destroyViewerInstance() {
+        if (!viewerInstance) return;
+        try {
+            viewerInstance.destroy();
+        } catch (error) {
+            logWarn(t('log.viewer.label'), t('log.viewer.destroyError', { msg: error.message || error }));
+        }
+        viewerInstance = null;
     }
 
     /**
@@ -426,15 +433,7 @@ function syncViewerLoadingCenter() {
      */
     function cleanupExistingViewer() {
         // 统一销毁 viewer 实例
-        if (viewerInstance) {
-            try {
-                viewerInstance.destroy();
-                logLog(t('log.msg.destroyedOldViewer'));
-            } catch (error) {
-                logWarn(t('log.category.viewer'), t('log.msg.destroyViewerFailed', { msg: error.message || error }));
-            }
-            viewerInstance = null;
-        }
+        destroyViewerInstance();
         // 复用 destroyViewer 清理所有残留容器
         document.querySelectorAll('.image-gallery-container').forEach(container => {
             destroyViewer(/** @type {GalleryContainer} */ (container), true);
@@ -481,7 +480,6 @@ function syncViewerLoadingCenter() {
 
         // 预先创建所有图片元素，按顺序同步添加到 DOM，然后等待它们加载完成
         const imgElements = new Array(images.length); // 预分配数组
-        logLog(t('log.msg.creatingImageElements', { n: images.length }));
 
         const loadPromises = images.map((imageData, index) => {
             return new Promise((resolve) => {
@@ -489,17 +487,17 @@ function syncViewerLoadingCenter() {
                 const storagePromise = storage.getCurrent(imageData.id);
                 let storageTimerId;
                 const timeoutPromise = new Promise((_, reject) => {
-                    storageTimerId = setTimeout(() => reject(new Error(t('log.msg.storageReadTimeout'))), 8000);
+                    storageTimerId = setTimeout(() => reject(new Error(t('log.storage.readTimeout'))), 8000);
                 });
                 timeoutIds.push(storageTimerId);
                 Promise.race([storagePromise, timeoutPromise]).then(blob => {
                     clearTimeout(storageTimerId);
-                    if (!blob) throw new Error(t('log.msg.imageDataMissing', { name: imageData.name }));
+                    if (!blob) throw new Error(t('log.viewer.imageDataMissing'));
 
                     const blobUrl = URL.createObjectURL(blob);
                     const img = document.createElement('img');
                     img.src = blobUrl;
-                    img.alt = escapeHtml(imageData.name) || t('log.msg.imageAlt', { n: index + 1 });
+                    img.alt = escapeHtml(imageData.name) || t('log.viewer.imageAlt', { n: index + 1 });
                     img.dataset.imageId = imageData.id;
                     img.dataset.index = index.toString();
                     img.dataset.blobUrl = blobUrl;
@@ -508,13 +506,12 @@ function syncViewerLoadingCenter() {
 
                     // 保存引用到数组（保持顺序）- 在创建 img 后立即同步赋值
                     imgElements[index] = img;
-                    logLog(t('log.msg.imageElementCreated', { idx: index, name: imageData.name }));
 
                     // 动态超时：按 blob 大小估算，每 MB 给 3 秒，最少 8 秒，最多 60 秒
                     const blobSizeMB = (blob?.size || 0) / (1024 * 1024);
                     const dynTimeout = Math.max(8000, Math.min(60000, blobSizeMB * 3000));
                     const timeoutId = setTimeout(() => {
-                        logError(imageData.name, t('log.msg.imageLoadTimeout', { n: (dynTimeout / 1000).toFixed(0) }));
+                        logError(imageData.name, t('log.viewer.imageLoadTimeout', { n: (dynTimeout / 1000).toFixed(0) }));
                         markImageLoadFailed(img);
                         resolve(img);
                     }, dynTimeout);
@@ -522,24 +519,23 @@ function syncViewerLoadingCenter() {
 
                     img.onload = () => {
                         clearTimeout(timeoutId);
-                        logLog(t('log.msg.imageLoaded', { name: img.alt, w: img.naturalWidth, h: img.naturalHeight }));
                         resolve(img);
                     };
 
                     img.onerror = () => {
                         clearTimeout(timeoutId);
-                        logError(imageData.name, t('log.msg.imageLoadFailed'));
+                        logError(imageData.name, t('log.common.imageLoadFailed'));
                         markImageLoadFailed(img);
                         resolve(img);
                     };
                 }).catch((err) => {
                     clearTimeout(storageTimerId);
                     // 捕获 storage.get 失败或 then 中抛出的异常，防止 Promise 永久 pending
-                    logError(imageData.name, t('log.msg.imageGetException', { msg: err?.message || err }));
+                    logError(imageData.name, t('log.viewer.imageGetException', { msg: err?.message || err }));
                     const img = document.createElement('img');
                     img.src = PLACEHOLDER_SRC;
                     img.dataset.loadFailed = 'true';
-                    img.alt = escapeHtml(imageData.name) || t('log.msg.imageAlt', { n: index + 1 });
+                    img.alt = escapeHtml(imageData.name) || t('log.viewer.imageAlt', { n: index + 1 });
                     img.dataset.imageId = imageData.id;
                     img.dataset.index = index.toString();
                     imgElements[index] = img;
@@ -551,18 +547,12 @@ function syncViewerLoadingCenter() {
         // 等待所有图片元素创建完成后再添加到 DOM
         await Promise.allSettled(loadPromises);
 
-        logLog(t('log.msg.imageElementsReady', { total: imgElements.length, assigned: imgElements.filter(x => x).length }));
-
         // 按顺序将所有图片添加到容器（保证 DOM 顺序与 images 数组一致）
-        imgElements.forEach((img, index) => {
+        imgElements.forEach((img) => {
             if (img) {
                 container.appendChild(img);
-            } else {
-                logWarn(t('log.category.viewer'), t('log.msg.imageElementMissing', { idx: index }));
             }
         });
-
-        logLog(t('log.msg.imageElementsAppended', { total: imgElements.length, added: container.children.length }));
 
         // 存储加载 Promise 到容器
         container._loadPromises = Promise.allSettled(loadPromises);
@@ -581,7 +571,6 @@ function syncViewerLoadingCenter() {
     async function initViewer(imageData, container, targetImageId, token) {
         // 最终检查是否被新调用取代
         if (isPreviewStale(token)) {
-            logLog(t('log.msg.previewSuperseded'));
             destroyViewer(container);
             return;
         }
@@ -589,9 +578,7 @@ function syncViewerLoadingCenter() {
         try {
             // 等待所有图片至少尝试加载完成
             if (container._loadPromises) {
-                logLog(t('log.msg.waitingImages'));
                 await container._loadPromises;
-                logLog(t('log.msg.allImagesLoaded'));
             }
 
             // 额外等待一小段时间，确保 DOM 渲染完成
@@ -640,10 +627,6 @@ function syncViewerLoadingCenter() {
                 preload: true,       // 预加载相邻图片，提升批量预览切换速度
 
                 // 生命周期事件
-                ready() {
-                    logLog(t('log.msg.viewerReady'));
-                },
-
                 shown() {
                     // 统计加载成功和失败的图片
                     const viewerImages = container.querySelectorAll('img');
@@ -659,9 +642,9 @@ function syncViewerLoadingCenter() {
                     });
 
                     if (failedImages.length === 0) {
-                        logLog(t('log.msg.loadedImages', { n: loadedCount }));
+                        logDebug(t('log.viewer.label'), t('log.viewer.loadedImages', { n: loadedCount }));
                     } else {
-                        logLog(t('log.msg.loadedImagesPartial', { n: loadedCount, ids: failedImages.join('、') }));
+                        logWarn(t('log.viewer.label'), t('log.viewer.loadedImagesPartial', { n: loadedCount, ids: failedImages.join('、') }));
                     }
                 },
 
@@ -679,26 +662,15 @@ function syncViewerLoadingCenter() {
                 viewed(event) {
                     const { detail } = event;
                     const currentImage = detail.image;
-                    const currentIndex = detail.index;
-                    logLog(t('log.msg.viewingImage', { alt: currentImage.alt || t('log.msg.unknown'), idx: currentIndex }));
 
                     // 每次切换图片时检查加载状态
                     if (!currentImage.complete || currentImage.naturalWidth === 0) {
-                        logWarn(t('log.category.viewer'), t('log.msg.currentImageNotLoaded'));
+                        logWarn(t('log.viewer.label'), t('log.viewer.currentImageNotLoaded'));
                     }
                 },
 
-                hide() {
-                    logLog(t('log.msg.viewerHide'));
-                },
-
                 hidden() {
-                    logLog(t('log.msg.viewerHidden'));
                     destroyViewer(container);
-                },
-
-                play() {
-                    logLog(t('log.msg.fullscreen'));
                 }
             });
 
@@ -711,45 +683,28 @@ function syncViewerLoadingCenter() {
             // 定位到目标图片 - 通过 data-imageId 属性查找 DOM 中的实际位置
             // 检查 Viewer 实例是否仍然有效（用户可能在延时期间快速关闭了查看器）
             if (!viewerInstance) {
-                logLog(t('log.msg.viewerDestroyedSkipLocate'));
                 return;
             }
 
             const targetImg = container.querySelector(`img[data-image-id="${targetImageId}"]`);
             if (targetImg) {
                 const domIndex = Array.from(container.children).indexOf(targetImg);
-                logLog(t('log.msg.containerImageCount', { n: container.children.length }));
-                logLog(t('log.msg.targetImageFound', { idx: domIndex }));
                 viewerInstance.view(domIndex);
             } else {
-                // 详细调试信息
-                logError(t('log.category.viewer'), t('log.msg.targetImageNotFound', { id: targetImageId }));
-                logLog(t('log.msg.containerImagesHeader'));
-                Array.from(container.children).forEach((child, idx) => {
-                    const img = /** @type {HTMLImageElement} */ (child);
-                    const imageId = img.dataset?.imageId || t('log.msg.noId');
-                    logLog(`[${idx}] ID: ${imageId}, Alt: ${img.alt}`);
-                });
+                logError(t('log.viewer.label'), t('log.viewer.targetImageNotFound', { id: targetImageId }));
 
                 // 尝试使用 Viewer.js 的 images 数组访问（Viewer.js 1.x 使用 images 而非 list）
                 if (viewerInstance && viewerInstance.images) {
-                    logLog(t('log.msg.viewerImagesCount', { n: viewerInstance.images.length }));
-                    viewerInstance.images.forEach((img, idx) => {
-                        const imageId = img.dataset?.imageId || t('log.msg.noId');
-                        logLog(`[${idx}] ID: ${imageId}, Alt: ${img.alt}`);
-                    });
-
                     // 尝试在 Viewer.js 的 images 中查找
                     const foundIndex = viewerInstance.images.findIndex(img => img.dataset?.imageId === targetImageId);
                     if (foundIndex >= 0) {
-                        logLog(t('log.msg.targetImageFoundViewer', { idx: foundIndex }));
                         viewerInstance.view(foundIndex);
                     }
                 }
             }
 
         } catch (error) {
-            logError(t('log.category.viewer'), t('log.msg.viewerInitError', { msg: error.message || error }));
+            logError(t('log.viewer.label'), t('log.viewer.initError', { msg: error.message || error }));
             await fallbackViewer(container, imageData, token);
         }
     }
@@ -770,7 +725,6 @@ function syncViewerLoadingCenter() {
     async function fallbackViewer(container, imageData, token) {
         destroyViewer(container);
         if (!isPreviewStale(token)) {
-            logLog(t('log.msg.fallbackBasicViewer'));
             await openBasicViewer(imageData, token);
         }
     }
@@ -785,14 +739,7 @@ function syncViewerLoadingCenter() {
         if (container && container._cleanedUp) return;
         if (container) container._cleanedUp = true;
 
-        if (!skipViewerDestroy && viewerInstance) {
-            try {
-                viewerInstance.destroy();
-            } catch (e) {
-                logWarn(t('log.category.viewer'), t('log.msg.viewerDestroyError', { msg: e.message || e }));
-            }
-            viewerInstance = null;
-        }
+        if (!skipViewerDestroy) destroyViewerInstance();
         if (container && container.parentNode) {
             // 清除所有图片加载超时定时器
             if (container._timeoutIds) {
@@ -804,7 +751,6 @@ function syncViewerLoadingCenter() {
             container.parentNode.removeChild(container);
         }
         activePreviewImageId = null;
-        logLog(t('log.msg.viewerResourcesCleaned'));
     }
 
     /**
@@ -827,7 +773,6 @@ function syncViewerLoadingCenter() {
                 try {
                     viewerInstance.update();
                     syncViewerLoadingCenter();
-                    logLog(t('log.msg.windowResized'));
                 } catch (_) { /* viewer 可能在定时器触发前已销毁 */ }
             }
         }, 150);

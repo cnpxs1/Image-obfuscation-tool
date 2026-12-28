@@ -34,7 +34,7 @@ function stopProcessingTimer() {
     const e = performance.now() - timer.s;
     const opLabel = timer.op ? '[' + t(timer.op) + '] ' : '';
     const timeText = e < 1e3 ? Math.round(e) + 'ms' : e < 6e4 ? (e / 1e3).toFixed(2) + 's' : Math.floor(e / 6e4) + 'min ' + ((e % 6e4) / 1e3).toFixed(1) + 's';
-    logLog(t('log.msg.timerSummary', { op: opLabel, n: timer.n, time: timeText }));
+    logInfo(t('log.timer.label'), t('log.timer.summary', { op: opLabel, n: timer.n, time: timeText }));
     processingTimer = null;
 }
 
@@ -63,8 +63,6 @@ let previewNonce = 0;
  * @returns {boolean} 令牌是否已过期
  */
 function isPreviewStale(token) { return token !== previewNonce; }
-/** @type {string} 日志输出级别: 'error' | 'warn' | 'info' | 'log' */
-let logLevel = 'warn';
 /** @type {boolean} 本地存储开关 */
 let localStorageEnabled = true;
 /** @type {boolean} 使用 Viewer.js 查看器 */
@@ -73,10 +71,6 @@ let useViewerJs = true;
 let activeBasicViewerClose = null;
 /** @type {boolean} 使用 Pickr 颜色选择器 */
 let usePickr = true;
-
-// 保存原始 console 方法（在 console.log 被覆盖前）
-const _origConsoleLog = console.log.bind(console);
-const _origConsoleWarn = console.warn.bind(console);
 
 // ==================== 视图模式管理 ====================
 // currentViewMode / isSwitchingViewMode / imageLazyLoader 在 view-mode.js 中声明（先于本文件加载）
@@ -193,7 +187,8 @@ async function forEachTargetImage(actionVerbKey, processorFn) {
             successCount++;
         } catch (error) {
             failureCount++;
-            logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
+            const detailKey = actionVerbKey === 'action.save' ? 'log.common.saveFailed' : 'log.common.processFailed';
+            logError(imageData.name, t(detailKey, { msg: error.message || t('error.unknown') }));
         }
         await updateProgressStatusThrottled(batchStatusEl, i + 1, targetIds.length, actionVerbKey, progressThrottle);
     }
@@ -214,7 +209,7 @@ async function processBatch(operation) {
         if (timerStarted) stopProcessingTimer();
         await refreshActivePreviewAfterChange();
     } catch (error) {
-        logError(t('log.category.batch'), t('log.msg.batchProcessFailed', { msg: error.message || error }));
+        logError(t('log.batch'), t('log.common.failed', { msg: error.message || error }));
         showTempStatus(t('toast.processFailed'));
         stopProcessingTimer();
     } finally {
@@ -238,7 +233,7 @@ async function saveImages(format) {
             });
         }
     } catch (error) {
-        logError(t('log.category.batchSave'), t('log.msg.saveFailedDetail', { msg: error.message || t('error.unknown') }));
+        logError(t('log.batchSave'), t('log.common.failed', { msg: error.message || t('error.unknown') }));
         showTempStatus(t('toast.saveFailed'));
     }
 }
@@ -353,7 +348,6 @@ async function _deleteImagesByIds(imageIds, isBatch) {
     if (images.length === 0) {
         toggleEmptyState(true);
         await storage.clear();
-        logLog(t('log.msg.allDeleted'));
     }
 
     updateProcessOrder();
@@ -365,10 +359,15 @@ async function deleteSelectedImages() {
     const idsToDelete = getSelectedVisibleImageIds();
     if (idsToDelete.length === 0) { showTempStatus(t('toast.selectToDelete')); return; }
 
-    await _deleteImagesByIds(idsToDelete, true);
-    clearSelection();
-    updateImageCounter();
-    logLog(t('log.msg.deletedSelected', { n: idsToDelete.length }));
+    try {
+        await _deleteImagesByIds(idsToDelete, true);
+        clearSelection();
+        updateImageCounter();
+        logInfo(t('log.delete.label'), t('log.delete.deletedSelected', { n: idsToDelete.length }));
+    } catch (error) {
+        logError(t('log.delete.label'), t('log.delete.deleteError', { msg: error.message || t('error.unknown') }));
+        alert(t('alert.deleteFailed', { msg: error.message || t('error.unknown') }));
+    }
 }
 
 /**
@@ -378,13 +377,13 @@ async function deleteSelectedImages() {
 async function deleteSingleImage(imageId) {
     if (guardProcessing()) return;
     const imageData = images.find(item => item.id === imageId);
-    if (!imageData) { logWarn(t('log.category.delete'), t('log.msg.imageNotFound', { id: imageId })); return; }
+    if (!imageData) { logWarn(t('log.delete.label'), t('log.common.imageNotFound', { id: imageId })); return; }
 
     try {
         await _deleteImagesByIds([imageId], false);
-        logLog(t('log.msg.deletedImage'), imageData.name);
+        logInfo(t('log.delete.label'), t('log.delete.deletedImage', { name: imageData.name }));
     } catch (error) {
-        logError(t('log.category.delete'), t('log.msg.deleteError', { msg: error.message || t('error.unknown') }));
+        logError(t('log.delete.label'), t('log.delete.deleteError', { msg: error.message || t('error.unknown') }));
         alert(t('alert.deleteFailed', { msg: error.message || t('error.unknown') }));
     }
 }
@@ -425,7 +424,7 @@ async function processSingle(imageId, operation) {
             showTempStatus(t('toast.singleDone', { name: imageData.name }));
         }
     } catch (error) {
-        logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
+        logError(imageData.name, t('log.common.processFailed', { msg: error.message || t('error.unknown') }));
         showTempStatus(t('toast.singleFailed', { name: imageData.name }));
     } finally {
         overlay?.remove();
@@ -441,7 +440,7 @@ async function processSingle(imageId, operation) {
 async function saveSingleImage(imageId) {
     const imageData = images.find(item => item.id === imageId);
     if (!imageData) {
-        logError(t('log.category.manage'), t('log.msg.manageNotFound', { id: imageId }));
+        logError(t('log.manage'), t('log.common.imageNotFound', { id: imageId }));
         return;
     }
 
@@ -454,7 +453,7 @@ async function saveSingleImage(imageId) {
         await saveImageInFormat(imageData, format);
         showTempStatus(t('toast.singleSaved', { name: imageData.name }));
     } catch (error) {
-        logError(imageData.name, t('log.msg.saveFailedDetail', { msg: error.message || t('error.unknown') }));
+        logError(imageData.name, t('log.common.saveFailed', { msg: error.message || t('error.unknown') }));
         showTempStatus(t('toast.singleSaveFailed', { name: imageData.name }));
     }
 }

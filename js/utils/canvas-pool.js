@@ -71,7 +71,7 @@ function getCanvasFromPool(width, height) {
         if (canvas.width > 0 && canvas.height > 0) {
             return canvas;
         }
-        logWarn(t('log.category.canvas'), t('log.msg.discardedCanvas', { w: canvas.width, h: canvas.height, key: key }));
+        logWarn(t('log.canvas.label'), t('log.canvas.discarded', { w: canvas.width, h: canvas.height, key: key }));
     }
 
     // 池为空时创建新Canvas并设置尺寸，初始化上下文避免后续getContext属性不匹配
@@ -119,14 +119,11 @@ function smartClearCanvasPools() {
                 // 保留指定数量的Canvas
                 pool.length = 0;
                 pool.push(...canvasesToKeep);
-                logLog(t('log.msg.retainedCanvas', { key: key, n: canvasesToKeep.length }));
             }
         } else {
             // 非常用尺寸完全清理
             pool.forEach(disposeCanvas);
-            const cleanedCount = pool.length;
             pool.length = 0;
-            logLog(t('log.msg.cleanedUnusedCanvas', { key: key, n: cleanedCount }));
         }
     });
 
@@ -137,7 +134,6 @@ function smartClearCanvasPools() {
         }
     }
 
-    logLog(t('log.msg.smartCleanDone'));
 }
 
 /**
@@ -163,7 +159,6 @@ function preCreateCommonCanvases() {
         }
     });
 
-    logLog(t('log.msg.precreateDone', { n: topSizes.length }));
 }
 
 /**
@@ -178,5 +173,4 @@ function clearAllCanvasPools() {
     });
     canvasPoolBySize.clear();
     recentCanvasSizes.clear();
-    logLog(t('log.msg.allCanvasCleared'));
 }

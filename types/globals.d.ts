@@ -7,6 +7,7 @@ declare function t(key: string, params?: Record<string, unknown>): string;
 
 // 日志函数在 cdn.js 中是控制台存根，在 logger.js 中被重新赋值为接管后的实现。
 declare var logLog: (...args: unknown[]) => void;
+declare var logDebug: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logInfo: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logWarn: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logError: (fileName: unknown, reason: unknown, metadata?: unknown) => void;

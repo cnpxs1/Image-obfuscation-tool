@@ -228,7 +228,7 @@
                 blob = new Blob([buffer], { type: file.type });
             }
         } catch (firstError) {
-            logWarn(file.name, t('log.msg.arrayBufferFailed', { msg: firstError.message || firstError }));
+            logWarn(file.name, t('log.import.arrayBufferFailed', { msg: firstError.message || firstError }));
             try {
                 // 回退到 FileReader
                 /** @type {ArrayBuffer} */
@@ -240,25 +240,21 @@
                 });
                 blob = new Blob([buffer], { type: file.type });
             } catch (secondError) {
-                logWarn(file.name, t('log.msg.fileReaderFailed', { msg: secondError.message || secondError }));
+                logWarn(file.name, t('log.import.fileReaderFailed', { msg: secondError.message || secondError }));
+                // 最终回退：尝试直接使用 createImageBitmap 获取图像数据（绕过文件读取）
+                // 彻底失败时由批量导入入口统一记录，避免同一错误重复入日志
+                const bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none' });
+                // 将 ImageBitmap 绘制到 canvas 并导出为 PNG Blob
+                const canvas = getCanvasFromPool(bitmap.width, bitmap.height);
                 try {
-                    // 最终回退：尝试直接使用 createImageBitmap 获取图像数据（绕过文件读取）
-                    const bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none' });
-                    // 将 ImageBitmap 绘制到 canvas 并导出为 PNG Blob
-                    const canvas = getCanvasFromPool(bitmap.width, bitmap.height);
-                    try {
-                        drawBitmapToCanvas(canvas, bitmap);
-                        blob = await canvasToBlobPromise(canvas, 'image/png');
-                    } finally {
-                        bitmap.close();
-                        releaseCanvasToPool(canvas);
-                    }
-                    originalFormat = 'PNG'; // 强制格式为 PNG
-                    logWarn(file.name, t('log.msg.convertedToPng'));
-                } catch (thirdError) {
-                    logError(file.name, t('log.msg.allReadFailed', { msg: thirdError.message || thirdError }));
-                    throw thirdError; // 彻底失败
+                    drawBitmapToCanvas(canvas, bitmap);
+                    blob = await canvasToBlobPromise(canvas, 'image/png');
+                } finally {
+                    bitmap.close();
+                    releaseCanvasToPool(canvas);
                 }
+                originalFormat = 'PNG'; // 强制格式为 PNG
+                logWarn(file.name, t('log.import.convertedToPng'));
             }
         }
 
@@ -434,7 +430,6 @@
             }
             // 普通图片：先校验格式，统计有效数量
             if (!isValidImageFile(file)) {
-                logWarn(file.name, t('log.msg.notSupportedFile'));
                 errorCount++;
                 continue;
             }
@@ -455,6 +450,7 @@
             batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.importing', { parts: parts.join(' + ') });
         } else if (errorCount > 0) {
             showTempStatus(t('toast.allUnsupported', { n: errorCount }), 3000);
+            logWarn(t('log.import.label'), t('log.import.done', { added: 0, failed: errorCount }));
             return;
         } else {
             return;
@@ -476,7 +472,7 @@
                 try {
                     regularSlots[index] = await prepareImageData(validImages[index]);
                 } catch (err) {
-                    logError(validImages[index].name, t('log.msg.addFailed', { msg: err.message || t('error.unknown') }));
+                    logError(validImages[index].name, t('log.common.addFailed', { msg: err.message || t('error.unknown') }));
                     errorCount++;
                 }
                 regularCompleted++;
@@ -516,6 +512,11 @@
 
         if (message) {
             showTempStatus(message, 3000);
+        }
+        if (addedCount > 0 || errorCount > 0) {
+            const summary = t('log.import.done', { added: addedCount, failed: errorCount });
+            const logImport = addedCount > 0 && errorCount === 0 ? logInfo : logWarn;
+            logImport(t('log.import.label'), summary);
         }
         } finally {
             isProcessing = false;

@@ -175,15 +175,12 @@
                     initColorPicker();
                 }, function () {
                     colorPickerWaiting = false;
-                    logWarn(t('log.category.color'), t('log.msg.pickrNotLoaded'));
                 });
-            } else {
-                logWarn(t('log.category.color'), t('log.msg.pickrNotLoaded'));
             }
             return;
         }
         if (typeof Pickr.create !== 'function') {
-            logWarn(t('log.category.color'), t('log.msg.pickrNotLoaded'));
+            logWarn(t('log.color.label'), t('log.color.pickrNotLoaded'));
             return;
         }
         if (colorPickerInstance) return;
@@ -216,9 +213,8 @@
                     }
                 }
             });
-            logLog(t('log.msg.colorPickerInitSuccess'));
         } catch (error) {
-            logError(t('log.category.color'), t('log.msg.colorPickerInitFailed', { msg: error.message || error }));
+            logError(t('log.color.label'), t('log.common.initFailed', { msg: error.message || error }));
         }
     }
 

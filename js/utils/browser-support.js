@@ -197,12 +197,12 @@
                 canvas.toBlob(function(blob) {
                     const supported = !!blob && blob.type === 'image/webp' && blob.size > 0;
                     setAvailability('webp', supported);
-                    logLog(t('log.msg.webpSupported', { result: supported ? t('log.msg.yes') : t('log.msg.no') }));
+                    logDebug(t('log.webp.label'), t('log.webp.result', { result: supported ? t('log.webp.yes') : t('log.webp.no') }));
                     resolve(supported);
                 }, 'image/webp');
             } catch (e) {
                 setAvailability('webp', false);
-                logWarn(t('log.category.browser'), t('log.msg.webpCheckFailed', { msg: e.message || e }));
+                logWarn(t('log.webp.label'), t('log.common.failed', { msg: e.message || e }));
                 resolve(false);
             }
         });
