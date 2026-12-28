@@ -107,6 +107,8 @@
         // 列表模式只显示占位符，无需预生成；且此时量到的 60×60 会在切回网格时被丢弃。
         // 跳过也避免了「删除旧缓存 → 重建」之间插入一次列表尺寸写入的竞态
         if (typeof currentViewMode === 'string' && currentViewMode === 'list') return true;
+        // 批处理进行中不做后台缩略图预取，避免整图解码与图片 Worker 争用 CPU/内存
+        if (typeof isProcessing !== 'undefined' && isProcessing) return false;
         if (isLazyLoaderBusy()) return false;
         if (!hasPrefetchBudget(deadline)) return false;
 
@@ -167,7 +169,10 @@
      */
     async function runNextPrefetch(deadline) {
         if (prefetchRunning || prefetchQueue.length === 0) return;
-        if (isLazyLoaderBusy() || !hasPrefetchBudget(deadline)) {
+        // 批处理进行中暂停后台缩略图预取，让 CPU/内存让给真正的图片处理；结束后再继续
+        if (isLazyLoaderBusy() ||
+            (typeof isProcessing !== 'undefined' && isProcessing) ||
+            !hasPrefetchBudget(deadline)) {
             schedulePrefetchIdle(16);
             return;
         }
@@ -378,6 +383,37 @@
         return (await isWebPSupported())
             ? ['image/webp', 0.8]
             : ['image/jpeg', 0.9];
+    }
+
+    /**
+     * 使用图像 Worker 预生成的缩略图 Blob 写缓存并刷新显示，跳过整张结果 PNG 的二次解码。
+     * 布局（视图模式、DPR、容器尺寸）在任务执行期间发生变化时返回 false，由调用方回退常规路径。
+     * @param {string} imageId
+     * @param {Blob} thumbBlob - Worker 内按同一目标尺寸生成的缩略图
+     * @param {{ layoutKey: string, maxWidth: number, maxHeight: number }} expected - 提交任务时记录的布局与目标尺寸
+     * @returns {Promise<boolean>}
+     */
+    async function applyPrecomputedThumbnail(imageId, thumbBlob, expected) {
+        if (currentViewMode === 'list') {
+            invalidateThumbCache(imageId);
+            return true;
+        }
+        const { container, metrics, maxWidth, maxHeight } = getThumbnailTarget(imageId);
+        if (!expected || metrics.key !== expected.layoutKey ||
+            Math.abs(maxWidth - expected.maxWidth) > 0.5 ||
+            Math.abs(maxHeight - expected.maxHeight) > 0.5) {
+            return false;
+        }
+        await saveThumbCache(imageId, thumbBlob, metrics.key);
+        if (currentViewMode !== 'list' && container) {
+            const canvas = /** @type {HTMLCanvasElement | null} */ (container.querySelector('.thumbnail-canvas'));
+            if (canvas) {
+                // 只解码小尺寸缩略图，不再创建整图 ImageBitmap
+                await drawThumbnailFromBlob(canvas, thumbBlob, container);
+                updateImageInfo(imageId);
+            }
+        }
+        return true;
     }
 
     /**

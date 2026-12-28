@@ -213,10 +213,13 @@
 
     /**
      * 曲线 Worker 的源码；主线程预检与实际任务共用。
+     * 注入顺序：traverseCurveRect → buildTemplateOffsets → hilbert2D → packCurve。
      * @returns {string}
      */
     function buildCurveWorkerSource() {
         return [
+            'const traverseCurveRect = ' + traverseCurveRect.toString() + ';',
+            'const buildTemplateOffsets = ' + buildTemplateOffsets.toString() + ';',
             'const hilbert2D = ' + hilbert2D.toString() + ';',
             'const packCurve = ' + packCurve.toString() + ';',
             'self.onmessage = function(e) {',
@@ -243,7 +246,7 @@
 
     /**
      * 创建并复用曲线生成 Worker 池；不可用或创建失败时返回空数组，由调用方回退主线程。
-     * Worker 内使用 hilbert2D/packCurve 的 toString()，与主线程共用同一份源码。
+     * Worker 内注入模板辅助函数、hilbert2D 和 packCurve，与主线程共用同一份源码。
      * @returns {Array<{worker: Worker, busy: boolean}>}
      */
     function ensureCurveWorkers() {
@@ -410,9 +413,6 @@
      */
     function prewarmCurvesForImages(imageList) {
         if (!Array.isArray(imageList) || imageList.length === 0) return;
-        // 仅在曲线 Worker 已确认可用时预热；未预检或不可用时不做后台预热，
-        // 避免在后台触发主线程同步生成曲线。
-        if (!BrowserSupport.isAvailable('curve')) return;
         const seen = new Set();
         const jobs = [];
         for (const image of imageList) {
@@ -424,33 +424,46 @@
         }
         if (jobs.length === 0) return;
         jobs.sort((a, b) => a.pixels - b.pixels);
-        const start = function() {
-            // 只保留与曲线 Worker 数相同的在途请求，避免排满队列导致用户立即处理时
-            // 请求被压在预热后面；Worker 失效时也只会有少量请求回落主线程。
-            const workerCount = Math.max(1, Math.min(getCurveWorkerCount(), jobs.length));
-            let next = 0;
-            let active = 0;
-            const pump = function() {
-                while (active < workerCount && next < jobs.length && BrowserSupport.canTry('curve')) {
-                    const job = jobs[next++];
-                    const key = job.width + 'x' + job.height;
-                    if (curveCache.has(key)) continue;
-                    active++;
-                    getCachedCurveAsync(job.width, job.height)
-                        .catch(function() {})
-                        .finally(function() {
-                            active--;
-                            pump();
-                        });
-                }
+        const schedule = function() {
+            // 仅在曲线 Worker 已确认可用时预热；未预检或不可用时不做后台预热，
+            // 避免在后台触发主线程同步生成曲线。
+            if (!BrowserSupport.isAvailable('curve')) return;
+            const start = function() {
+                // 只保留与曲线 Worker 数相同的在途请求，避免排满队列导致用户立即处理时
+                // 请求被压在预热后面；Worker 失效时也只会有少量请求回落主线程。
+                const workerCount = Math.max(1, Math.min(getCurveWorkerCount(), jobs.length));
+                let next = 0;
+                let active = 0;
+                const pump = function() {
+                    while (active < workerCount && next < jobs.length && BrowserSupport.canTry('curve')) {
+                        const job = jobs[next++];
+                        const key = job.width + 'x' + job.height;
+                        if (curveCache.has(key)) continue;
+                        active++;
+                        getCachedCurveAsync(job.width, job.height)
+                            .catch(function() {})
+                            .finally(function() {
+                                active--;
+                                pump();
+                            });
+                    }
+                };
+                pump();
             };
-            pump();
+            if (typeof requestIdleCallback === 'function') {
+                requestIdleCallback(start, { timeout: 1500 });
+            } else {
+                setTimeout(start, 0);
+            }
         };
-        if (typeof requestIdleCallback === 'function') {
-            requestIdleCallback(start, { timeout: 1500 });
-        } else {
-            setTimeout(start, 0);
+        if (BrowserSupport.isAvailable('curve')) {
+            schedule();
+            return;
         }
+        // 导入可能早于能力预检完成：等预检结束后再决定是否预热，
+        // 避免首次导入时因状态仍为 unknown 而永久跳过预热。
+        if (typeof BrowserSupport.startPreflight !== 'function') return;
+        Promise.resolve(BrowserSupport.startPreflight()).then(schedule, function() {});
     }
 
     /** 页面卸载时终止曲线 Worker 池并释放 Blob URL。 */
@@ -516,54 +529,62 @@
     }
 
     /**
-     * 生成二维希尔伯特曲线遍历顺序的像素索引数组
-     * @param {number} width  - 图像宽度
-     * @param {number} height - 图像高度
-     * @returns {Uint32Array} 按曲线顺序排列的像素线性索引
+     * 按矩形细分把曲线写入 order（内部通用实现）。
+     *
+     * 当 templateLimit > 0 且子矩形面积不超过它时，用预计算好的相对偏移模板整体写出，
+     * 不再继续向下遍历。buildTemplateOffsets() 通过 templateLimit=0 复用同一套细分规则。
+     *
+     * @param {Uint32Array | Int32Array} order
+     * @param {number} w - 计算线性索引使用的图像宽度
+     * @param {number} originX
+     * @param {number} originY
+     * @param {number} rootDx1
+     * @param {number} rootDy1
+     * @param {number} rootDx2
+     * @param {number} rootDy2
+     * @param {number} templateLimit
+     * @param {Map<string, Int32Array>} templates
      */
-    function hilbert2D(width, height) {
-        const w = width;
-        const total = width * height;
-        const order = new Uint32Array(total);
+    function traverseCurveRect(order, w, originX, originY, rootDx1, rootDy1, rootDx2, rootDy2, templateLimit, templates) {
         let idx = 0;
-
-        // 预分配 Array 栈：初始容量用 +8 安全系数，配合动态扩容消除溢出风险
-        // 使用普 Array 替代 Int32Array，保留索引赋值性能，同时支持 stack.length 动态扩容
-        const initialDepth = Math.ceil(Math.log2(Math.max(width, height))) * 2 + 8;
+        const initialDepth = Math.ceil(Math.log2(Math.max(
+            Math.abs(rootDx1 + rootDy1),
+            Math.abs(rootDx2 + rootDy2)
+        ))) * 2 + 8;
         const stack = new Array(initialDepth * 6);
-        let sp;
-
-        // 初始方向向量：dx1/dy1 和 dx2/dy2 各有一维为零
-        if (width >= height) {
-            stack[0] = 0; stack[1] = 0;
-            stack[2] = width; stack[3] = 0;
-            stack[4] = 0; stack[5] = height;
-        } else {
-            stack[0] = 0; stack[1] = 0;
-            stack[2] = 0; stack[3] = height;
-            stack[4] = width; stack[5] = 0;
-        }
-        sp = 6;
+        stack[0] = originX; stack[1] = originY;
+        stack[2] = rootDx1; stack[3] = rootDy1;
+        stack[4] = rootDx2; stack[5] = rootDy2;
+        let sp = 6;
 
         while (sp > 0) {
             sp -= 6;
-            const x0  = stack[sp];
-            const y0  = stack[sp + 1];
+            const x0 = stack[sp];
+            const y0 = stack[sp + 1];
             const dx1 = stack[sp + 2];
             const dy1 = stack[sp + 3];
             const dx2 = stack[sp + 4];
             const dy2 = stack[sp + 5];
 
-            // 方向向量各有一维为零，求和取绝对值即得单元尺寸（无分支）
             const cellW = Math.abs(dx1 + dy1);
             const cellH = Math.abs(dx2 + dy2);
-            // (v>0)-(v<0) 等价于 Math.sign 但无函数调用开销
-            // JS 会将比较结果的布尔值隐式转成 0/1；tsc 不接受布尔算术，
-            // 这里只做纯类型断言，运行时保留原表达式不变，避免影响热循环速度
             const sX1 = /** @type {any} */ (dx1 > 0) - /** @type {any} */ (dx1 < 0);
             const sY1 = /** @type {any} */ (dy1 > 0) - /** @type {any} */ (dy1 < 0);
             const sX2 = /** @type {any} */ (dx2 > 0) - /** @type {any} */ (dx2 < 0);
             const sY2 = /** @type {any} */ (dy2 > 0) - /** @type {any} */ (dy2 < 0);
+
+            // 面积足够小：整体写出模板，避免继续细分数十次重复的小子矩形。
+            if (cellW * cellH <= templateLimit) {
+                const key = cellW + 'x' + cellH + ':' + sX1 + ',' + sY1 + ',' + sX2 + ',' + sY2;
+                let offsets = templates.get(key);
+                if (!offsets) {
+                    offsets = buildTemplateOffsets(cellW, cellH, sX1, sY1, sX2, sY2, w);
+                    templates.set(key, offsets);
+                }
+                const base = y0 * w + x0;
+                for (let i = 0; i < offsets.length; i++) order[idx++] = base + offsets[i];
+                continue;
+            }
 
             if (cellH === 1) {
                 const step = sX1 + sY1 * w;
@@ -601,7 +622,7 @@
                 }
 
                 if (sp + 12 > stack.length) stack.length += 64;
-                stack[sp]     = x0 + hX1;
+                stack[sp] = x0 + hX1;
                 stack[sp + 1] = y0 + hY1;
                 stack[sp + 2] = dx1 - hX1;
                 stack[sp + 3] = dy1 - hY1;
@@ -609,7 +630,7 @@
                 stack[sp + 5] = dy2;
                 sp += 6;
 
-                stack[sp]     = x0;
+                stack[sp] = x0;
                 stack[sp + 1] = y0;
                 stack[sp + 2] = hX1;
                 stack[sp + 3] = hY1;
@@ -623,7 +644,7 @@
                 }
 
                 if (sp + 18 > stack.length) stack.length += 64;
-                stack[sp]     = x0 + (dx1 - sX1) + (hX2 - sX2);
+                stack[sp] = x0 + (dx1 - sX1) + (hX2 - sX2);
                 stack[sp + 1] = y0 + (dy1 - sY1) + (hY2 - sY2);
                 stack[sp + 2] = -hX2;
                 stack[sp + 3] = -hY2;
@@ -631,7 +652,7 @@
                 stack[sp + 5] = -(dy1 - hY1);
                 sp += 6;
 
-                stack[sp]     = x0 + hX2;
+                stack[sp] = x0 + hX2;
                 stack[sp + 1] = y0 + hY2;
                 stack[sp + 2] = dx1;
                 stack[sp + 3] = dy1;
@@ -639,7 +660,7 @@
                 stack[sp + 5] = dy2 - hY2;
                 sp += 6;
 
-                stack[sp]     = x0;
+                stack[sp] = x0;
                 stack[sp + 1] = y0;
                 stack[sp + 2] = hX2;
                 stack[sp + 3] = hY2;
@@ -648,6 +669,51 @@
                 sp += 6;
             }
         }
+    }
 
+    /**
+     * 用一个小子矩形的状态生成相对偏移模板。
+     * 模板偏移已按当前图像宽度 w 计算，主遍历可直接用 order[base + offset] 写出。
+     *
+     * @param {number} cellW
+     * @param {number} cellH
+     * @param {number} sX1
+     * @param {number} sY1
+     * @param {number} sX2
+     * @param {number} sY2
+     * @param {number} w
+     * @returns {Int32Array}
+     */
+    function buildTemplateOffsets(cellW, cellH, sX1, sY1, sX2, sY2, w) {
+        const offsets = new Int32Array(cellW * cellH);
+        traverseCurveRect(
+            offsets, w, 0, 0,
+            sX1 * cellW, sY1 * cellW,
+            sX2 * cellH, sY2 * cellH,
+            0, new Map()
+        );
+        return offsets;
+    }
+
+    /**
+     * 生成二维希尔伯特曲线遍历顺序的像素索引数组。
+     * 面积不超过 4096 的子矩形使用预计算模板；整图不超过该值时直接走完整遍历，
+     * 避免为整图建模板后再拷贝一遍。输出序列与优化前逐项一致。
+     * @param {number} width  - 图像宽度
+     * @param {number} height - 图像高度
+     * @returns {Uint32Array} 按曲线顺序排列的像素线性索引
+     */
+    function hilbert2D(width, height) {
+        const total = width * height;
+        const order = new Uint32Array(total);
+        // 面积 ≤ 4096 的子矩形用模板；整图不超过该值时直接走完整遍历，
+        // 避免为整图创建模板后再拷贝一遍。
+        const templateLimit = total > 4096 ? 4096 : 0;
+        const templates = new Map();
+        if (width >= height) {
+            traverseCurveRect(order, width, 0, 0, width, 0, 0, height, templateLimit, templates);
+        } else {
+            traverseCurveRect(order, width, 0, 0, 0, height, width, 0, templateLimit, templates);
+        }
         return order;
     }

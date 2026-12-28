@@ -9,8 +9,13 @@
  */
 
 /**
+ * 交给图像 Worker 一并生成缩略图的参数（尺寸为像素，含布局键）
+ * @typedef {{ maxWidth: number, maxHeight: number, mime: string, quality: number, layoutKey: string }} ThumbTask
+ */
+
+/**
  * 发送给 Worker 的 OffscreenCanvas 完整图像处理任务
- * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean}} ImageTask
+ * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} ImageTask
  */
 
     // ---- Worker 池并发处理 ----
@@ -96,7 +101,28 @@
                 permutePixelsByCurve(srcU32, dstU32, curveForTask, offsetForTask, data.encrypt);
                 ctx.putImageData(outImageData, 0, 0);
                 var blob = await canvas.convertToBlob({ type: 'image/png' });
-                self.postMessage({ blob: blob });
+                // 缩略图直接从处理完成的画布生成，避免主线程把刚编码的整图 PNG 再解码一遍。
+                // 任何失败都只返回 thumbBlob=null，由主线程回退到常规缩略图路径。
+                var thumbBlob = null;
+                if (data.thumb && data.thumb.maxWidth > 0 && data.thumb.maxHeight > 0) {
+                    try {
+                        var thumbScale = Math.min(data.thumb.maxWidth / width, data.thumb.maxHeight / height, 1);
+                        var thumbWidth = Math.max(1, Math.round(width * thumbScale));
+                        var thumbHeight = Math.max(1, Math.round(height * thumbScale));
+                        var thumbCanvas = new OffscreenCanvas(thumbWidth, thumbHeight);
+                        var thumbCtx = thumbCanvas.getContext('2d', { premultipliedAlpha: false });
+                        if (thumbCtx) {
+                            thumbCtx.drawImage(canvas, 0, 0, thumbWidth, thumbHeight);
+                            thumbBlob = await thumbCanvas.convertToBlob({
+                                type: data.thumb.mime || 'image/webp',
+                                quality: data.thumb.quality
+                            });
+                        }
+                    } catch (_) {
+                        thumbBlob = null;
+                    }
+                }
+                self.postMessage({ blob: blob, thumbBlob: thumbBlob });
             } catch (err) {
                 releaseImageResources();
                 self.postMessage({ error: String((err && err.message) || err), code: (err && err.code) || '' });
@@ -324,8 +350,8 @@
 
         /**
          * 提交 OffscreenCanvas 完整图像处理任务到空闲 Worker，无空闲时排队。
-         * @param {{blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean}} task
-         * @returns {Promise<Blob>}
+         * @param {{blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} task
+         * @returns {Promise<{blob: Blob, thumbBlob: Blob | null}>}
          */
         processImage(task) {
             const self = this;
@@ -352,7 +378,7 @@
 
             entry.worker.onmessage = function(/** @type {MessageEvent} */ e) {
                 entry.busy = false;
-                const message = /** @type {{ dstBuffer?: ArrayBuffer, blob?: Blob, error?: string, code?: string }} */ (e.data);
+                const message = /** @type {{ dstBuffer?: ArrayBuffer, blob?: Blob, thumbBlob?: Blob | null, error?: string, code?: string }} */ (e.data);
                 if (message && message.error) {
                     const error = /** @type {Error & { code?: string }} */ (new Error(message.error));
                     error.code = message.code || '';
@@ -360,7 +386,7 @@
                     reject(error);
                 } else if (task.mode === 'image') {
                     entry.imageCache = true;
-                    resolve(message.blob);
+                    resolve({ blob: message.blob, thumbBlob: message.thumbBlob || null });
                 } else {
                     resolve(message.dstBuffer);
                 }
@@ -394,7 +420,8 @@
                     width: task.width,
                     height: task.height,
                     encrypt: task.encrypt,
-                    key: task.key
+                    key: task.key,
+                    thumb: (/** @type {ImageTask} */ (task)).thumb || null
                 }
                 : {
                     srcBuffer: task.srcBuffer,
@@ -617,11 +644,13 @@
      * 处理完成后的统一收尾：写入当前 Blob → 更新元数据 → 刷新缩略图与信息展示
      * 串行降级路径与 Worker 并发路径共用，避免两处元数据记账逻辑漂移
      * @param {AppImageData} imageData - 图片数据对象
-     * @param {HTMLCanvasElement|null} canvas - 已写入处理后像素的画布；OffscreenCanvas 路径为 null，缩略图会从 Blob 重建
+     * @param {HTMLCanvasElement|null} canvas - 已写入处理后像素的画布；OffscreenCanvas 路径为 null，
+     *   未预生成缩略图时会从 Blob 重建
      * @param {Blob} newBlob - 已编码的 PNG
      * @param {string} operation - 'encrypt' | 'decrypt'
+     * @param {{ blob: Blob, layoutKey: string, maxWidth: number, maxHeight: number } | null} [thumbInfo] - 图像 Worker 预生成的缩略图
      */
-    async function commitProcessedResult(imageData, canvas, newBlob, operation) {
+    async function commitProcessedResult(imageData, canvas, newBlob, operation, thumbInfo) {
         await storage.set(`current_${imageData.id}`, newBlob);
 
         // 仅在存储成功后更新元数据，避免写入失败时级别与实际 Blob 错位
@@ -629,8 +658,17 @@
         imageData.format = 'PNG';
         imageData.size = newBlob.size;
 
-        // 复用 canvas 生成缩略图，避免二次解码
-        await updateThumbnail(imageData.id, newBlob, canvas);
+        // Worker 已同时生成缩略图时直接写缓存并绘制小图，避免主线程再解码整张结果 PNG；
+        // 布局在任务期间发生变化、或 Worker 未生成缩略图时，回退到常规路径。
+        let thumbApplied = false;
+        if (thumbInfo && thumbInfo.blob && typeof applyPrecomputedThumbnail === 'function') {
+            try {
+                thumbApplied = await applyPrecomputedThumbnail(imageData.id, thumbInfo.blob, thumbInfo);
+            } catch (_) {
+                thumbApplied = false;
+            }
+        }
+        if (!thumbApplied) await updateThumbnail(imageData.id, newBlob, canvas);
         updateImageInfo(imageData.id);
     }
 
@@ -654,30 +692,57 @@
         if (!sourceBlob) return false;
 
         const width = imageData.width, height = imageData.height;
-        let newBlob;
+        // 网格模式下把缩略图目标尺寸一并交给 Worker，省掉结果 PNG 的整图二次解码；列表模式无缩略图可生成。
+        /** @type {ThumbTask | null} */
+        let thumbTask = null;
+        if (typeof currentViewMode !== 'undefined' && currentViewMode !== 'list' &&
+            typeof getThumbnailTarget === 'function' && typeof getThumbnailEncodeParams === 'function') {
+            try {
+                const target = getThumbnailTarget(imageData.id);
+                if (target && target.maxWidth > 0 && target.maxHeight > 0) {
+                    const [mime, quality] = await getThumbnailEncodeParams();
+                    thumbTask = {
+                        maxWidth: target.maxWidth,
+                        maxHeight: target.maxHeight,
+                        mime: mime,
+                        quality: quality,
+                        layoutKey: target.metrics.key
+                    };
+                }
+            } catch (_) {
+                thumbTask = null;
+            }
+        }
+
+        let result;
         try {
             const { curve, offset } = await getCachedCurveAsync(width, height);
-            newBlob = await pool.processImage({
+            result = await pool.processImage({
                 blob: sourceBlob,
                 width: width,
                 height: height,
                 curve: curve,
                 offset: offset,
                 key: width + 'x' + height,
-                encrypt: operation === 'encrypt'
+                encrypt: operation === 'encrypt',
+                thumb: thumbTask
             });
         } catch (error) {
             // 尺寸不一致只影响当前图片；其他异常（能力不支持、Worker 崩溃等）后续直接回退
             if (!error || error.code !== 'SIZE_MISMATCH') BrowserSupport.disable('offscreen');
             return false;
         }
+        const newBlob = result && result.blob;
         if (!(newBlob instanceof Blob)) {
             BrowserSupport.disable('offscreen');
             return false;
         }
         BrowserSupport.markAvailable('offscreen');
 
-        await commitProcessedResult(imageData, null, newBlob, operation);
+        const thumbInfo = thumbTask && result.thumbBlob instanceof Blob
+            ? { blob: result.thumbBlob, layoutKey: thumbTask.layoutKey, maxWidth: thumbTask.maxWidth, maxHeight: thumbTask.maxHeight }
+            : null;
+        await commitProcessedResult(imageData, null, newBlob, operation, thumbInfo);
         return true;
     }
 
