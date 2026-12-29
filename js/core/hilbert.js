@@ -1,17 +1,21 @@
 // 图片混淆工具 — 希尔伯特空间填充曲线算法
 // =============================================
-// 希尔伯特曲线算法
-// =============================================
+//
+// 逻辑分为三部分：
+// 1. 曲线缓存与曲线 Worker 池：按尺寸缓存紧凑曲线，并异步预生成；
+// 2. 紧凑曲线展开：像素置换前还原为完整 Uint32Array；
+// 3. 曲线构造：矩形细分 → 模板/线段 → 2bit 方向码与稀疏异常表。
+//
+// 紧凑曲线格式：packed 每字节从低位起保存 4 个 2bit 方向码
+// （0:+1，1:-1，2:+width，3:-width）；first 为首像素线性索引，
+// exceptions 为升序的 [步位置, 实际 delta] 列表。
+//
+// 遍历、模板、紧凑写出与展开函数会被序列化并注入 Worker，
+// 必须自包含，不能引用本文件的其他辅助函数。
+//
+// unpackCurve() 的按字节四步展开及各异常分支是性能特化，
+// 重复代码用于保持 V8 直线循环的优化效果，不应合并成通用 helper。
 
-    /**
-     * 生成二维希尔伯特曲线坐标序列
-     * @param {number} width - 图片宽度
-     * @param {number} height - 图片高度
-     * @returns {Array} 坐标数组，每个元素为[x, y]
-     *
-     * 希尔伯特曲线是一种空间填充曲线，能够保持像素的空间相关性
-     * 通过黄金分割比例计算偏移量实现混淆效果
-     */
     // 希尔伯特曲线缓存 — LFU-Aging 策略（新条目以平均频率起步 + 周期性老化）
     // 缓存保存紧凑编码（2 bit/步 + 稀疏异常表），不再保存完整 Uint32Array：
     // 5143 万像素（9207×5586）的曲线由约 196MB 降到约 12.3MB，可以同时缓存更多不同尺寸。
@@ -46,12 +50,25 @@
      */
 
     function logCacheStats() {
-        const q = cacheHits + cacheMisses, s = curveCache.size;
+        const q = cacheHits + cacheMisses;
         if (!q) return;
-        const f = [...curveCache.values()].map(e => e.frequency);
-        logDebug(t('log.curveCache.label'), t('log.curveCache.stats', { hitRate: (cacheHits/q*100).toFixed(1), hits: cacheHits, q: q, size: s, max: MAX_CACHE_SIZE + '条/' + (MAX_CACHE_BYTES / 1048576) + 'MB', minF: s?Math.min(...f):0, maxF: s?Math.max(...f):0, evictions: cacheEvictions, access: accessCounter }));
+        const size = curveCache.size;
+        const frequencies = [...curveCache.values()].map(e => e.frequency);
+        const stats = {
+            hitRate: (cacheHits / q * 100).toFixed(1),
+            hits: cacheHits,
+            q: q,
+            size: size,
+            max: MAX_CACHE_SIZE + '条/' + (MAX_CACHE_BYTES / 1048576) + 'MB',
+            minF: size ? Math.min(...frequencies) : 0,
+            maxF: size ? Math.max(...frequencies) : 0,
+            evictions: cacheEvictions,
+            access: accessCounter
+        };
+        logDebug(t('log.curveCache.label'), t('log.curveCache.stats', stats));
     }
 
+    // ── 紧凑曲线展开 ──
     /**
      * 把紧凑曲线还原成可供置换使用的 Uint32Array。
      * 该函数会被注入到像素 Worker，必须保持自包含。
@@ -67,6 +84,8 @@
         const width = enc.width;
         let ptr = enc.first;
         out[0] = ptr;
+        // 三条分支按异常步数量拆分，展开结果完全一致：
+        // 0 个异常走连续字节展开，1 个走直线快速路径，更多走通用分段。
         if (exceptions.length === 0) {
             // 一个 packed 字节正好包含 4 步；预计算 4 个步长后按字节展开，
             // 避免每一步重复做位偏移和四分支判断。只用于无异常步长的曲线。
@@ -181,6 +200,7 @@
         return out;
     }
 
+    // ── 紧凑曲线缓存（LFU-Aging） ──
     /**
      * @param {PackedCurve} enc
      * @returns {number}
@@ -267,6 +287,7 @@
         return { curve: unpackCurve(data.curve), offset: data.offset };
     }
 
+    // ── 曲线 Worker：源码注入、池与并发请求 ──
     /**
      * 曲线 Worker 的源码；主线程预检与实际任务共用。
      * 注入顺序：traverseCurveRect → createOrderSink → buildTemplateOffsets → createPackedSink → hilbert2DPacked。
@@ -301,6 +322,19 @@
     }
 
     /**
+     * 终止一组曲线 Worker 并释放对应的 Blob URL。
+     * 这里只释放底层资源；池引用、待处理请求和队列由调用方处理。
+     * @param {Array<{worker: Worker, busy: boolean}>} entries
+     * @param {string} url
+     */
+    function releaseCurveWorkerResources(entries, url) {
+        for (const entry of entries) {
+            try { entry.worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
+        }
+        if (url) URL.revokeObjectURL(url);
+    }
+
+    /**
      * 创建并复用曲线生成 Worker 池；不可用或创建失败时返回空数组，由调用方回退主线程。
      * Worker 内注入模板辅助函数与 hilbert2DPacked，与主线程共用同一份源码。
      * @returns {Array<{worker: Worker, busy: boolean}>}
@@ -320,10 +354,7 @@
                 entries.push({ worker: new Worker(url), busy: false });
             }
         } catch (e) {
-            for (const entry of entries) {
-                try { entry.worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
-            }
-            if (url) URL.revokeObjectURL(url);
+            releaseCurveWorkerResources(entries, url);
             BrowserSupport.disable('curve');
             return [];
         }
@@ -391,14 +422,10 @@
     function failCurveWorkers(reason) {
         BrowserSupport.disable('curve');
         const entries = curveWorkerEntries;
+        const url = curveWorkerUrl;
         curveWorkerEntries = [];
-        if (curveWorkerUrl) {
-            URL.revokeObjectURL(curveWorkerUrl);
-            curveWorkerUrl = null;
-        }
-        for (const entry of entries) {
-            try { entry.worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
-        }
+        curveWorkerUrl = null;
+        releaseCurveWorkerResources(entries, url);
         const pending = [...curveWorkerPending.values()];
         curveWorkerPending.clear();
         curveWorkerQueue.length = 0;
@@ -524,14 +551,11 @@
 
     /** 页面卸载时终止曲线 Worker 池并释放 Blob URL。 */
     function terminateCurveWorker() {
-        for (const entry of curveWorkerEntries) {
-            try { entry.worker.terminate(); } catch (_) { /* 忽略清理失败 */ }
-        }
+        const entries = curveWorkerEntries;
+        const url = curveWorkerUrl;
         curveWorkerEntries = [];
-        if (curveWorkerUrl) {
-            URL.revokeObjectURL(curveWorkerUrl);
-            curveWorkerUrl = null;
-        }
+        curveWorkerUrl = null;
+        releaseCurveWorkerResources(entries, url);
         curveWorkerPending.clear();
         curveWorkerQueue.length = 0;
         curveAsyncPending.clear();
@@ -564,6 +588,7 @@
     }
     BrowserSupport.registerProbe('curve', probeCurveWorker);
 
+    // ── 主线程像素置换（与像素 Worker 内联实现等价） ──
     /**
      * 按曲线序置换像素（串行路径使用，Worker 内有等价内联实现）
      * @param {Uint32Array} srcU32 - 源像素
@@ -590,6 +615,7 @@
         }
     }
 
+    // ── 曲线构造：矩形细分 → 模板/线段 → 紧凑方向码 ──
     /**
      * 按矩形细分遍历曲线（内部通用实现）。遍历器不关心输出是完整索引还是紧凑方向码，
      * 只在遇到模板或线段时回调 sink；模板生成与两种输出模式因此共享同一套细分规则。
