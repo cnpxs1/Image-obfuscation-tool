@@ -326,6 +326,11 @@
             this._spare = { bytes: buffer.byteLength, buffer: buffer };
         }
 
+        /** 释放主线程复用的输出像素缓冲。 */
+        releaseSpareBuffer() {
+            this._spare = null;
+        }
+
         _init() {
             this._failed = false;
             if (!BrowserSupport.canTry('base')) {

@@ -10,6 +10,10 @@
  */
 const canvasPoolBySize = new Map();
 const recentCanvasSizes = new Map(); // key: "WxH", value: 最近使用次数
+/** Canvas 池清空代际：清空前借出的 Canvas 归还时直接销毁，避免清空后又被放回池中。 */
+let canvasPoolEpoch = 0;
+/** @type {WeakMap<HTMLCanvasElement, number>} */
+const canvasPoolEpochs = new WeakMap();
 
 /**
  * 取得指定尺寸的 Canvas 池，不存在时创建
@@ -36,6 +40,7 @@ function createPooledCanvas(width, height) {
     canvas.width = width;
     canvas.height = height;
     canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
+    canvasPoolEpochs.set(canvas, canvasPoolEpoch);
     return canvas;
 }
 
@@ -86,6 +91,11 @@ function getCanvasFromPool(width, height) {
  * 每个尺寸组限制最大容量为5个对象
  */
 function releaseCanvasToPool(canvas) {
+    // 池被整体清空后，此前借出的 Canvas 不再放回，直接释放位图。
+    if (canvasPoolEpochs.get(canvas) !== canvasPoolEpoch) {
+        disposeCanvas(canvas);
+        return;
+    }
     // 使用Canvas的实际尺寸作为键
     const key = `${canvas.width}x${canvas.height}`;
 
@@ -167,6 +177,7 @@ function preCreateCommonCanvases() {
  * 在页面卸载时调用，完全释放所有Canvas资源
  */
 function clearAllCanvasPools() {
+    canvasPoolEpoch++;
     canvasPoolBySize.forEach((pool) => {
         pool.forEach(disposeCanvas);
         pool.length = 0;

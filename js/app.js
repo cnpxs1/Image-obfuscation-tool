@@ -347,7 +347,12 @@ async function _deleteImagesByIds(imageIds, isBatch) {
 
     if (images.length === 0) {
         toggleEmptyState(true);
-        await storage.clear();
+        try {
+            await storage.clear();
+        } finally {
+            if (typeof clearAllCanvasPools === 'function') clearAllCanvasPools();
+            if (typeof _workerPool !== 'undefined' && _workerPool) _workerPool.releaseSpareBuffer();
+        }
     }
 
     updateProcessOrder();

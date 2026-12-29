@@ -279,8 +279,35 @@
      * @param {string} layoutKey
      */
     async function saveThumbCache(imageId, blob, layoutKey) {
+        const imageExists = function() {
+            return typeof images !== 'undefined' && images.some(function(item) { return item.id === imageId; });
+        };
+        if (!imageExists()) return false;
         await storage.set(`thumb_${imageId}`, blob);
+        // 生成缩略图期间图片可能已被删除；此时补删刚写入的缓存，避免残留 thumb_ 键。
+        if (!imageExists()) {
+            thumbLayoutKeys.delete(imageId);
+            try {
+                await storage.delete(`thumb_${imageId}`);
+            } catch (_) { /* 图片已删除，忽略清理失败 */ }
+            return false;
+        }
         thumbLayoutKeys.set(imageId, layoutKey);
+        return true;
+    }
+
+    /**
+     * 删除图片时清理缩略图相关的内存状态，并补删可能仍在途写入的缓存。
+     * @param {string} imageId
+     */
+    function forgetThumbnailCacheState(imageId) {
+        thumbLayoutKeys.delete(imageId);
+        prefetchQueuedIds.delete(imageId);
+        if (prefetchQueue.length > 0) {
+            prefetchQueue = prefetchQueue.filter(function(item) { return !item || item.id !== imageId; });
+        }
+        // 与 saveThumbCache 的写后校验配合，避免在途写入在删除完成后留下 thumb_ 键。
+        void storage.delete(`thumb_${imageId}`).catch(function() {});
     }
 
     /**

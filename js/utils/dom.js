@@ -488,6 +488,7 @@ function cleanupImageFromUi(imageId, skipUI = false) {
     if (imageLazyLoader) imageLazyLoader.unobserve(imageId);
     images = images.filter(item => item.id !== imageId);
     selectedImages.delete(imageId);
+    if (typeof forgetThumbnailCacheState === 'function') forgetThumbnailCacheState(imageId);
     if (!skipUI) {
         updateSaveButtonText();
         updateImageCounter();
