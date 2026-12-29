@@ -23,6 +23,10 @@
     // 每个 Worker 只常驻最近一条展开后的曲线；紧凑编码只在尺寸变化时传入并解码一次。
     // 复用缓冲的上限（只保留一块）：超过此值不再缓存，避免大图长期占住内存
     const MAX_SPARE_BYTES = 256 * 1024 * 1024;
+    // 大图并发阈值（像素）：大图占 2 个槽位（一个完整 Worker 槽位），
+    // 这样每个 Worker 只保留一张大图在途，不再额外预取第二张，避免内存与 GC 压力；
+    // 小图仍占 1 个槽位，保持 2×Worker 的 I/O 预取并发。
+    const LARGE_TASK_PIXELS = 10000000;
 
     /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用 permutePixelsByCurve/unpackCurve 的同一份源码） */
     const PIXEL_WORKER_CODE = `
@@ -179,16 +183,55 @@
         /**
          * @param {number} max
          */
-        constructor(max) { this.max = max; this.count = 0; this.queue = []; }
-        acquire() {
-            if (this.count < this.max) { this.count++; return Promise.resolve(); }
-            return new Promise(function(/** @type {any} */ resolve) { this.queue.push(resolve); }.bind(this));
+        constructor(max) {
+            this.max = max;
+            this.count = 0;
+            /** @type {Array<{weight: number, resolve: (value?: any) => void}>} */
+            this.queue = [];
         }
-        release() {
-            this.count--;
-            const next = this.queue.shift();
-            if (next) { this.count++; next(); }
+        /**
+         * @param {number} [weight=1]
+         */
+        acquire(weight = 1) {
+            const w = Math.min(this.max, Math.max(1, Math.floor(weight) || 1));
+            if (this.queue.length === 0 && this.count + w <= this.max) {
+                this.count += w;
+                return Promise.resolve();
+            }
+            const self = this;
+            return new Promise(function(resolve) {
+                self.queue.push({ weight: w, resolve: resolve });
+                self._drain();
+            });
         }
+        /**
+         * @param {number} [weight=1]
+         */
+        release(weight = 1) {
+            const w = Math.min(this.max, Math.max(1, Math.floor(weight) || 1));
+            this.count = Math.max(0, this.count - w);
+            this._drain();
+        }
+        _drain() {
+            while (this.queue.length > 0) {
+                const next = this.queue[0];
+                if (this.count + next.weight > this.max) break;
+                this.queue.shift();
+                this.count += next.weight;
+                next.resolve();
+            }
+        }
+    }
+
+    /**
+     * 计算批处理任务占用的并发槽位。
+     * @param {{width: number, height: number}} imageData
+     * @param {number} maxSlots
+     * @returns {number}
+     */
+    function getBatchTaskWeight(imageData, maxSlots) {
+        const pixels = imageData.width * imageData.height;
+        return Math.min(maxSlots, pixels > LARGE_TASK_PIXELS ? 2 : 1);
     }
 
     // =============================================
@@ -344,6 +387,7 @@
                     self._dispatch(idle, task, resolve, reject);
                 } else {
                     self.queue.push({ task: task, resolve: resolve, reject: reject });
+                    self._processQueue();
                 }
             });
         }
@@ -362,6 +406,7 @@
                     self._dispatch(idle, imageTask, resolve, reject);
                 } else {
                     self.queue.push({ task: imageTask, resolve: resolve, reject: reject });
+                    self._processQueue();
                 }
             });
         }
@@ -406,6 +451,7 @@
                 reject(err);
                 // 尝试重建 Worker 替代崩溃的实例，避免池容量持续缩减
                 self._tryRecreateWorker();
+                if (self.workers.length === 0) self._failed = true;
                 self._processQueue();
             };
 
@@ -457,6 +503,7 @@
                 reject(e);
                 // 尝试重建 Worker 替代崩溃的实例
                 self._tryRecreateWorker();
+                if (self.workers.length === 0) self._failed = true;
                 self._processQueue();
             }
         }
@@ -495,6 +542,10 @@
             // 所有 Worker 均崩溃时，排空队列并 reject 全部等待任务，防止 Promise 永久 pending
             // 使用 while 循环 + try/catch 确保单个 reject 异常不影响后续任务处理
             if (this.workers.length === 0) {
+                // 仍有可用重建机会时先补建一个 Worker；重建也失败则标记池不可用，
+                // 后续批次直接走串行降级，避免每个任务都重复尝试创建 Worker。
+                if (!this._failed) this._tryRecreateWorker();
+                if (this.workers.length === 0) this._failed = true;
                 while (this.queue.length > 0) {
                     const item = this.queue.shift();
                     try {
@@ -565,12 +616,16 @@
     }
 
     /**
-     * 处理线程数变化后：仅在 Worker 池空闲且大小不匹配时销毁，
-     * 下一次批处理/单张处理会按新线程数重建。
+     * 处理线程数变化或运行期 Worker 池失效后：仅在池空闲且需要重建时销毁，
+     * 下一次批处理/单张处理会按当前配置重建，避免临时故障后永久退回串行。
      */
     function refreshWorkerPoolForThreadCount() {
         if (!_workerPool) return;
-        if (_workerPool.size === getWorkerThreadCount()) return;
+        const wanted = getWorkerThreadCount();
+        const sizeChanged = _workerPool.size !== wanted;
+        const failedRecoverable = wanted > 0 && _workerPool.failed &&
+            _workerPool.workers.length === 0 && BrowserSupport.canTry('base');
+        if (!sizeChanged && !failedRecoverable) return;
         for (const entry of _workerPool.workers) {
             if (entry.busy) return;
         }
@@ -815,6 +870,20 @@
         }
     }
 
+    /** Worker 池失效后的主线程回退队列，避免多个大图同时在主线程解码/编码。 */
+    let serialFallbackTail = Promise.resolve();
+
+    /**
+     * @param {AppImageData} imageData
+     * @param {string} operation
+     * @returns {Promise<void>}
+     */
+    function processSingleImageSerialized(imageData, operation) {
+        const run = serialFallbackTail.then(() => processSingleImage(imageData, operation));
+        serialFallbackTail = run.catch(() => {});
+        return run;
+    }
+
     /**
      * 并发单张图片处理（Worker 池版本）
      * 优先使用 Worker 内 OffscreenCanvas 完成完整图像管线；不可用或失败时回退主线程路径。
@@ -828,6 +897,11 @@
     async function processOneImageConcurrent(imageData, operation, pool) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
         if (await tryProcessImageOffscreen(imageData, operation, pool)) return;
+        // 批处理期间 Worker 池可能因崩溃且重建失败而失效，剩余任务改走串行路径。
+        if (pool.failed) {
+            await processSingleImageSerialized(imageData, operation);
+            return;
+        }
 
         // 曲线生成与图片解码并行；尺寸异常时再用解码后的真实尺寸重新取曲线。
         const metaWidth = imageData.width, metaHeight = imageData.height;
@@ -940,13 +1014,14 @@
         }
 
         // 并行批处理采用最长任务优先（LPT）：按像素面积降序启动，避免最大图片排在最后拖尾。
-        // 仅调整本地执行顺序，不改全局 processOrder；面积相同的任务保持原顺序，便于复用同尺寸曲线。
+        // 大图占满一个 Worker 槽位但不再额外预取第二张，保持全部 Worker 参与且限制内存峰值。
         if (!useSerial) {
             tasks.sort((a, b) => (b.width * b.height) - (a.width * a.height));
         }
 
         // 并发限制：Worker 数量的 2 倍（Worker 跑像素时，主线程可预读/编码下一张）
-        const semaphore = useSerial ? null : new Semaphore(Math.max(1, pool.size * 2));
+        const maxSlots = Math.max(1, pool.size * 2);
+        const semaphore = useSerial ? null : new Semaphore(maxSlots);
         let successCount = 0, failureCount = 0;
         let completed = 0;
         const progressThrottle = createProgressThrottleState();
@@ -955,11 +1030,12 @@
         const runTask = async function(/** @type {AppImageData} */ imageData) {
             const item = getImageItemEl(imageData.id);
             const overlay = item ? showProcessingOverlay(item) : null;
-            let acquired = false;
+            let acquiredWeight = 0;
             try {
                 if (semaphore) {
-                    await semaphore.acquire();
-                    acquired = true;
+                    const weight = getBatchTaskWeight(imageData, maxSlots);
+                    await semaphore.acquire(weight);
+                    acquiredWeight = weight;
                 }
                 if (useSerial) await processSingleImage(imageData, operation);
                 else await processOneImageConcurrent(imageData, operation, pool);
@@ -973,7 +1049,7 @@
                 try {
                     await updateProgressStatusThrottled(batchStatusEl, completed, tasks.length, 'action.process', progressThrottle);
                 } finally {
-                    if (acquired) semaphore.release();
+                    if (acquiredWeight > 0) semaphore.release(acquiredWeight);
                 }
             }
         };

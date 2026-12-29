@@ -416,6 +416,17 @@
     }
 
     /**
+     * 拒绝并清空曲线 Worker 的全部在途请求。
+     * @param {Error} error
+     */
+    function rejectCurveWorkerPending(error) {
+        const pending = [...curveWorkerPending.values()];
+        curveWorkerPending.clear();
+        curveWorkerQueue.length = 0;
+        for (const item of pending) item.reject(error);
+    }
+
+    /**
      * 标记曲线 Worker 池不可用：清理资源并拒绝所有等待中的生成请求，调用方会回退主线程。
      * @param {any} reason
      */
@@ -426,12 +437,9 @@
         curveWorkerEntries = [];
         curveWorkerUrl = null;
         releaseCurveWorkerResources(entries, url);
-        const pending = [...curveWorkerPending.values()];
-        curveWorkerPending.clear();
-        curveWorkerQueue.length = 0;
         const message = (reason && reason.message) || String(reason || 'curve worker failed');
         const error = new Error(message);
-        for (const item of pending) item.reject(error);
+        rejectCurveWorkerPending(error);
     }
 
     /**
@@ -473,7 +481,9 @@
                 if (shouldLog) logCacheStats();
                 return data;
             })
-            .catch(() => {
+            .catch((error) => {
+                // 主动终止 Worker 池属于取消请求，不再回退主线程重复生成。
+                if (error && error.code === 'CURVE_WORKER_TERMINATED') throw error;
                 // Worker 不可用或失败：回退主线程同步生成紧凑曲线，并沿用本次 miss 记账。
                 const cached = curveCache.get(key);
                 if (cached) return cached.data;
@@ -483,7 +493,9 @@
                 return data;
             })
             .finally(() => {
-                curveAsyncPending.delete(key);
+                // 终止 Worker 池会提前清空映射并允许同尺寸重新发起请求，
+                // 仅当当前映射仍指向本请求时再删除，避免误删新请求。
+                if (curveAsyncPending.get(key) === request) curveAsyncPending.delete(key);
             });
         curveAsyncPending.set(key, request);
         return request;
@@ -549,15 +561,16 @@
         Promise.resolve(BrowserSupport.startPreflight()).then(schedule, function() {});
     }
 
-    /** 页面卸载时终止曲线 Worker 池并释放 Blob URL。 */
+    /** 页面卸载时终止曲线 Worker 池、拒绝在途请求并释放 Blob URL。 */
     function terminateCurveWorker() {
         const entries = curveWorkerEntries;
         const url = curveWorkerUrl;
         curveWorkerEntries = [];
         curveWorkerUrl = null;
         releaseCurveWorkerResources(entries, url);
-        curveWorkerPending.clear();
-        curveWorkerQueue.length = 0;
+        const error = /** @type {Error & { code?: string }} */ (new Error('curve worker pool terminated'));
+        error.code = 'CURVE_WORKER_TERMINATED';
+        rejectCurveWorkerPending(error);
         curveAsyncPending.clear();
     }
 
