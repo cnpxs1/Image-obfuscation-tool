@@ -607,7 +607,7 @@
                     blob: testBlob,
                     width: 2,
                     height: 2,
-                    curve: packCurve(new Uint32Array([0, 1, 2, 3]), 2, 2),
+                    curve: hilbert2DPacked(2, 2),
                     offset: 0,
                     encrypt: false,
                     key: '2x2'
