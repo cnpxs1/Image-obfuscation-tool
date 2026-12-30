@@ -514,9 +514,10 @@
     /**
      * 解压 ZIP 文件并添加其中的图片
      * @param {File} zipFile - ZIP 文件对象
+     * @param {{ suppressAddedToast?: boolean }} [options] - 批量导入时由调用方统一显示结果
      * @returns {Promise<{added: number, errors: Array}>}
      */
-    async function importZip(zipFile) {
+    async function importZip(zipFile, options = {}) {
         if (typeof fflate === 'undefined') {
             try {
                 // Promise.race 超时防护：防止 CDN 请求挂起导致 Promise 永久 pending
@@ -627,7 +628,9 @@
             const batch = /** @type {AppImageData[]} */ (batchSlots.filter(Boolean));
             commitImageBatch(batch);
 
-            showTempStatus(t('zip.added', { n: batch.length, extra: errors.length ? t('zip.addedFailedPart', { n: errors.length }) : '' }), 3000);
+            if (!options.suppressAddedToast) {
+                showTempStatus(t('zip.added', { n: batch.length, extra: errors.length ? t('zip.addedFailedPart', { n: errors.length }) : '' }), 3000);
+            }
             return { added: batch.length, errors };
 
         } catch (error) {

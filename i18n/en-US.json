@@ -81,7 +81,8 @@
         "add": "adding images",
         "parseZip": "parsing ZIP",
         "finishZip": "finishing ZIP",
-        "refreshThumbs": "refreshing thumbnails"
+        "refreshThumbs": "refreshing thumbnails",
+        "prewarm": "prewarming curves"
     },
     "dropzone": {
         "title": "Drag image files here, or click to select files",

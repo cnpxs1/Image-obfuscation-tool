@@ -334,11 +334,6 @@
 
         // 导入后更新处理顺序（按图片尺寸排序）
         updateProcessOrder();
-
-        // 空闲时预生成不同尺寸的曲线，首次点击处理时直接命中紧凑缓存
-        if (typeof prewarmCurvesForImages === 'function') {
-            prewarmCurvesForImages(imageDataArray);
-        }
     }
 
     // =============================================
@@ -495,9 +490,23 @@
 
         // ZIP 分支：每个压缩包内部已改为批量渲染（prepareImageData → commitImageBatch）
         for (const zipFile of zipFiles) {
-            const result = await importZip(zipFile);
+            const result = await importZip(zipFile, { suppressAddedToast: true });
             addedCount += result.added;
             errorCount += result.errors.length;
+        }
+
+        // 全部导入完成后立即把进度条切换为曲线预热进度，并等待预热结束再释放导入锁。
+        if (addedCount > 0 && typeof prewarmCurvesForImages === 'function') {
+            const prewarmProgress = createProgressThrottleState();
+            try {
+                await prewarmCurvesForImages(images, function(completed, total) {
+                    void updateProgressStatusThrottled(
+                        batchStatusEl, completed, total, 'action.prewarm', prewarmProgress
+                    );
+                });
+            } catch (_) {
+                // 预热只是优化，失败不应阻塞导入完成提示。
+            }
         }
 
         // ========== 结果汇总 ==========

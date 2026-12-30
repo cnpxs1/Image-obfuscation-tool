@@ -81,7 +81,8 @@
         "add": "添加图片",
         "parseZip": "解析 ZIP",
         "finishZip": "完成 ZIP",
-        "refreshThumbs": "刷新缩略图"
+        "refreshThumbs": "刷新缩略图",
+        "prewarm": "预热曲线"
     },
     "dropzone": {
         "title": "拖拽图片文件到这里，或点击选择文件",

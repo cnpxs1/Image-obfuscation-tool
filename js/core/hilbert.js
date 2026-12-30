@@ -601,12 +601,16 @@
     }
 
     /**
-     * 导入后在空闲时预生成常用尺寸的曲线。只做后台准备，不等待结果；
-     * 如果用户立即开始处理，同一个尺寸的请求会复用 pending Promise，不会重复生成。
+     * 导入完成后立即预生成所有缺失尺寸的曲线，并在每个唯一尺寸完成后回调进度。
+     * 调用方负责等待返回的 Promise；完成后后续请求会直接命中紧凑曲线缓存，
+     * 同尺寸的并发请求仍由 getCachedCurveAsync() 的 pending Promise 去重。
      * @param {Array<{width: number, height: number}>} imageList
+     * @param {(completed: number, total: number) => void} [onProgress]
+     * @returns {Promise<{total: number, completed: number, failed: number}>}
      */
-    function prewarmCurvesForImages(imageList) {
-        if (!Array.isArray(imageList) || imageList.length === 0) return;
+    async function prewarmCurvesForImages(imageList, onProgress) {
+        const empty = { total: 0, completed: 0, failed: 0 };
+        if (!Array.isArray(imageList) || imageList.length === 0) return empty;
         const seen = new Set();
         const jobs = [];
         for (const image of imageList) {
@@ -616,48 +620,55 @@
             seen.add(key);
             jobs.push({ width: image.width, height: image.height, pixels: image.width * image.height });
         }
-        if (jobs.length === 0) return;
+        const total = jobs.length;
+        if (total === 0) return empty;
         jobs.sort((a, b) => a.pixels - b.pixels);
-        const schedule = function() {
-            // 仅在曲线 Worker 已确认可用时预热；未预检或不可用时不做后台预热，
-            // 避免在后台触发主线程同步生成曲线。
-            if (!BrowserSupport.isAvailable('curve')) return;
-            const start = function() {
-                // 只保留与曲线 Worker 数相同的在途请求，避免排满队列导致用户立即处理时
-                // 请求被压在预热后面；Worker 失效时也只会有少量请求回落主线程。
-                const workerCount = Math.max(1, Math.min(getCurveWorkerCount(), jobs.length));
-                let next = 0;
-                let active = 0;
-                const pump = function() {
-                    while (active < workerCount && next < jobs.length && BrowserSupport.canTry('curve')) {
-                        const job = jobs[next++];
-                        const key = job.width + 'x' + job.height;
-                        if (curveCache.has(key)) continue;
-                        active++;
-                        getCachedCurveAsync(job.width, job.height)
-                            .catch(function() {})
-                            .finally(function() {
-                                active--;
-                                pump();
-                            });
-                    }
-                };
-                pump();
-            };
-            if (typeof requestIdleCallback === 'function') {
-                requestIdleCallback(start, { timeout: 1500 });
-            } else {
-                setTimeout(start, 0);
+        if (typeof onProgress === 'function') onProgress(0, total);
+
+        if (!BrowserSupport.isAvailable('curve')) {
+            // 能力状态可能仍是 unknown：等待预检完成再决定是否生成。
+            if (typeof BrowserSupport.startPreflight === 'function') {
+                try { await BrowserSupport.startPreflight(); } catch (_) { /* 预检失败按不可用处理 */ }
             }
-        };
-        if (BrowserSupport.isAvailable('curve')) {
-            schedule();
-            return;
+            // 曲线 Worker 不可用时不做后台主线程生成，后续处理仍会走既有回退路径。
+            if (!BrowserSupport.isAvailable('curve')) return { total: total, completed: 0, failed: 0 };
         }
-        // 导入可能早于能力预检完成：等预检结束后再决定是否预热，
-        // 避免首次导入时因状态仍为 unknown 而永久跳过预热。
-        if (typeof BrowserSupport.startPreflight !== 'function') return;
-        Promise.resolve(BrowserSupport.startPreflight()).then(schedule, function() {});
+
+        return new Promise(function(resolve) {
+            // 只保留与曲线 Worker 数相同的在途请求，避免排满队列。
+            const workerCount = Math.max(1, Math.min(getCurveWorkerCount(), total));
+            let next = 0;
+            let active = 0;
+            let completed = 0;
+            let failed = 0;
+            const report = function() {
+                if (typeof onProgress === 'function') onProgress(completed, total);
+            };
+            const pump = function() {
+                while (active < workerCount && next < jobs.length) {
+                    const job = jobs[next++];
+                    const key = job.width + 'x' + job.height;
+                    if (curveCache.has(key)) {
+                        completed++;
+                        report();
+                        continue;
+                    }
+                    active++;
+                    getCachedCurveAsync(job.width, job.height)
+                        .then(function() {}, function() { failed++; })
+                        .finally(function() {
+                            active--;
+                            completed++;
+                            report();
+                            pump();
+                        });
+                }
+                if (next >= jobs.length && active === 0) {
+                    resolve({ total: total, completed: completed, failed: failed });
+                }
+            };
+            pump();
+        });
     }
 
     /** 页面卸载时终止曲线 Worker 池、拒绝在途请求并释放 Blob URL。 */

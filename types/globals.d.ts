@@ -49,7 +49,10 @@ type CurveData = PackedCurve | TemplateCurve;
 // 曲线异步获取（js/core/hilbert.js）：同尺寸请求复用，Worker 失败时同步回退。
 declare function getCachedCurveAsync(width: number, height: number): Promise<{ curve: CurveData; offset: number }>;
 declare function getCachedCurve(width: number, height: number): { curve: Uint32Array; offset: number };
-declare function prewarmCurvesForImages(imageList: Array<{ width: number; height: number }>): void;
+declare function prewarmCurvesForImages(
+    imageList: Array<{ width: number; height: number }>,
+    onProgress?: (completed: number, total: number) => void
+): Promise<{ total: number; completed: number; failed: number }>;
 
 // 处理线程数设置（js/core/processor.js）：数值包含主线程，Worker 数 = 值 - 1。
 declare function getDefaultThreadCount(): number;
