@@ -1,0 +1,8 @@
+{
+    "minTokens": 50,
+    "minLines": 8,
+    "format": ["javascript", "css"],
+    "ignore": ["**/builtin-langs.js"],
+    "reporters": ["console"],
+    "threshold": 0
+}

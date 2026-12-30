@@ -10,6 +10,7 @@
     /**
      * 根据 Blob MIME 类型判断图片是否可能包含透明通道
      * JPEG/BMP 格式不支持 alpha 通道
+     * @param {string} type
      */
     function blobMayHaveTransparency(type) {
         return type === 'image/png' || type === 'image/webp' || type === 'image/gif';
@@ -32,154 +33,218 @@
     let imageQuality = 1.0;
 
     /**
-     * @typedef {Object} IroColorPicker
-     * @property {function(string, function): void} on - 绑定事件
-     * @property {function(string, function): void} off - 解绑事件
-     * @property {{hexString: string, hsv: Object, rgb: {r: number, g: number, b: number}}} color - 当前颜色对象
-     */
-
-    /**
-     * iro.js 颜色选择器实例
-     * @type {IroColorPicker|null}
+     * Pickr 颜色选择器实例
+     * @type {Object|null}
      */
     let colorPickerInstance = null;
 
     /**
-     * iro.js 颜色选择器 ResizeObserver 引用
-     * @type {ResizeObserver|null}
+     * 防止输入框与 Pickr 的 change 事件互相触发
+     * @type {boolean}
      */
-    let colorPickerResizeObserver = null;
+    let colorPickerSyncing = false;
 
     /**
-     * 颜色变更处理器（具名函数，便于重建时移除旧监听器）
+     * 等待 Pickr CDN 加载完成的状态
+     * @type {boolean}
      */
-    function handleColorChange(color) {
-        updateColorInputs(color);
-        updateColorPreview(color.hexString);
-        opaqueBackgroundColor = color.hexString;
+    let colorPickerWaiting = false;
+
+    /**
+     * 将 Pickr 颜色对象转换为输入框使用的格式
+     * @param {Object} color - Pickr HSVa 颜色对象
+     * @returns {{hexString: string, rgb: {r: number, g: number, b: number}}}
+     */
+    function getColorInfo(color) {
+        const rgba = color.toRGBA();
+        return {
+            hexString: '#' + color.toHEXA().toString().slice(1, 7).toUpperCase(),
+            rgb: {
+                r: Math.round(rgba.r !== undefined ? rgba.r : rgba[0]),
+                g: Math.round(rgba.g !== undefined ? rgba.g : rgba[1]),
+                b: Math.round(rgba.b !== undefined ? rgba.b : rgba[2])
+            }
+        };
     }
 
     /**
-     * 创建颜色选择器实例并绑定事件
-     * @param {Object} options - iro.js ColorPicker 配置
-     * @returns {IroColorPicker} ColorPicker 实例
+     * 获取当前颜色；选择器不可用时从背景色解析
+     * @returns {{hexString: string, rgb: {r: number, g: number, b: number}}}
+     */
+    function getCurrentColorInfo() {
+        if (colorPickerInstance) {
+            return getColorInfo(colorPickerInstance.getColor());
+        }
+
+        let hex = opaqueBackgroundColor || '#FFFFFF';
+        const shortMatch = /^#?([a-f\d])([a-f\d])([a-f\d])$/i.exec(hex);
+        if (shortMatch) {
+            hex = '#' + shortMatch[1] + shortMatch[1] + shortMatch[2] + shortMatch[2] + shortMatch[3] + shortMatch[3];
+        }
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        if (result) {
+            return {
+                hexString: '#' + result.slice(1, 4).join('').toUpperCase(),
+                rgb: {
+                    r: parseInt(result[1], 16),
+                    g: parseInt(result[2], 16),
+                    b: parseInt(result[3], 16)
+                }
+            };
+        }
+        return { hexString: '#FFFFFF', rgb: { r: 255, g: 255, b: 255 } };
+    }
+
+    /**
+     * 颜色变更处理器（具名函数，便于重建时移除旧监听器）
+     * @param {any} color
+     */
+    function handleColorChange(color) {
+        if (colorPickerSyncing) return;
+        const info = getColorInfo(color);
+        updateColorInputs(info, true);
+        updateColorPreview(info.hexString);
+        opaqueBackgroundColor = info.hexString;
+    }
+
+    /**
+     * 创建 Pickr 实例并绑定事件
+     * @param {Object} options - Pickr 配置
+     * @returns {Object} Pickr 实例
      */
     function createColorPicker(options) {
-        const instance = new iro.ColorPicker('#color-picker-box', options);
-        instance.on('color:change', handleColorChange);
-        const c = instance.color;
-        updateColorInputs(c);
-        updateColorPreview(c.hexString);
+        const instance = Pickr.create(options);
+        instance.on('change', handleColorChange);
+        instance.on('init', function () {
+            if (colorPickerSyncing) return;
+            // 确保初始颜色与设置面板当前背景色一致（Pickr 的 default 在部分版本会延迟应用）
+            colorPickerSyncing = true;
+            try {
+                instance.setColor(opaqueBackgroundColor, true);
+            } finally {
+                colorPickerSyncing = false;
+            }
+            const info = getColorInfo(instance.getColor());
+            updateColorInputs(info, true);
+            updateColorPreview(info.hexString);
+            opaqueBackgroundColor = info.hexString;
+        });
+        colorPickerInstance = instance;
         return instance;
     }
 
     /**
-     * 销毁当前颜色选择器实例（不移除 ResizeObserver）
+     * 销毁当前颜色选择器实例，并恢复 Pickr 挂载点
      */
     function disposeColorPicker() {
         if (colorPickerInstance) {
-            colorPickerInstance.off('color:change', handleColorChange);
+            colorPickerInstance.off('change', handleColorChange);
+            try {
+                colorPickerInstance.destroyAndRemove();
+            } catch (error) {
+                // 实例可能尚未完成初始化，忽略销毁异常
+            }
             colorPickerInstance = null;
         }
+
+        const mount = document.getElementById('color-picker-mount');
+        if (mount) {
+            mount.innerHTML = '<div id="color-picker-box"></div>';
+        }
     }
 
     /**
-     * 断开颜色选择器的 ResizeObserver（面板关闭时调用）
+     * 断开颜色选择器相关观察器（Pickr 自适应宽度，无需处理）
      */
     function disconnectColorPicker() {
-        if (colorPickerResizeObserver) {
-            colorPickerResizeObserver.disconnect();
-            colorPickerResizeObserver = null;
-        }
+        // Pickr 的色板宽度由 CSS 自适应，不再需要 ResizeObserver
     }
 
     /**
-     * 初始化 iro.js 颜色选择器
+     * 初始化 Pickr 颜色选择器
      */
     function initColorPicker() {
-        if (!useIroJs) return;
-        if (typeof window.iro === 'undefined' || typeof iro.ColorPicker !== 'function') {
-            logWarn('颜色选择器', 'iro.js 未加载，颜色选择器不可用');
+        if (!usePickr) return;
+
+        if (typeof window.Pickr === 'undefined') {
+            // CDN 尚在加载时等待其 promise，避免设置面板打开过快导致选择器缺失
+            if (!colorPickerWaiting && window.pickrResources && window.pickrResources.promise) {
+                colorPickerWaiting = true;
+                window.pickrResources.promise.then(function () {
+                    colorPickerWaiting = false;
+                    initColorPicker();
+                }, function () {
+                    colorPickerWaiting = false;
+                });
+            }
             return;
         }
+        if (typeof Pickr.create !== 'function') {
+            logWarn(t('log.color.label'), t('log.color.pickrNotLoaded'));
+            return;
+        }
+        if (colorPickerInstance) return;
 
         try {
-            if (colorPickerResizeObserver) { colorPickerResizeObserver.disconnect(); colorPickerResizeObserver = null; }
-            disposeColorPicker();
-
-            const BASE_OPTS = { width: 200, borderWidth: 1, borderColor: '#ddd', containerStyle: 'border-radius: 0;' };
-            const LAYOUT = [{ component: iro.ui.Box }, { component: iro.ui.Slider, options: { sliderType: 'hue' } }];
-
-            colorPickerInstance = createColorPicker({ ...BASE_OPTS, layoutDirection: 'horizontal', layout: LAYOUT, color: opaqueBackgroundColor });
-            logLog('颜色选择器初始化成功');
-
-            let isWrapped = false;
-            const pickerRow = document.getElementById('color-picker-box')?.parentElement;
-            if (pickerRow) {
-                colorPickerResizeObserver = new ResizeObserver(() => {
-                    const wrapped = pickerRow.clientHeight > 250;
-                    if (wrapped === isWrapped) return;
-                    isWrapped = wrapped;
-                    const currentColor = colorPickerInstance.color.hsv;
-                    disposeColorPicker();
-                    document.getElementById('color-picker-box').innerHTML = '';
-                    colorPickerInstance = createColorPicker({ ...BASE_OPTS, layoutDirection: wrapped ? 'vertical' : 'horizontal', layout: LAYOUT, color: currentColor });
-                });
-                colorPickerResizeObserver.observe(pickerRow);
+            const mount = document.getElementById('color-picker-mount');
+            if (!document.getElementById('color-picker-box') && mount) {
+                mount.innerHTML = '<div id="color-picker-box"></div>';
             }
+
+            createColorPicker({
+                el: '#color-picker-box',
+                theme: 'classic',
+                inline: true,
+                showAlways: true,
+                comparison: false,
+                lockOpacity: true,
+                defaultRepresentation: 'HEX',
+                default: opaqueBackgroundColor,
+                components: {
+                    preview: false,
+                    opacity: false,
+                    hue: true,
+                    interaction: {
+                        hex: false,
+                        rgba: false,
+                        hsla: false,
+                        input: false,
+                        save: false
+                    }
+                }
+            });
         } catch (error) {
-            logError('颜色选择器', `初始化失败: ${error.message || error}`);
+            logError(t('log.color.label'), t('log.common.initFailed', { msg: error.message || error }));
         }
     }
 
     /**
      * 更新颜色输入框的值
-     * @param {Object} color - iro.js 颜色对象
+     * @param {Object} [color] - 可选的 { hexString, rgb } 颜色信息
+     * @param {boolean} [force] - 是否强制覆盖当前焦点输入框
      */
-    function updateColorInputs(color) {
-        const hexInput = document.getElementById('hex-input');
-        const rgbRInput = document.getElementById('rgb-r-input');
-        const rgbGInput = document.getElementById('rgb-g-input');
-        const rgbBInput = document.getElementById('rgb-b-input');
+    function updateColorInputs(color, force) {
+        const hexInput = /** @type {HTMLInputElement | null} */ (document.getElementById('hex-input'));
+        const rgbRInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-r-input'));
+        const rgbGInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-g-input'));
+        const rgbBInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-b-input'));
         const activeElement = document.activeElement;
 
-        let hex, r, g, b;
-        if (color) {
-            hex = color.hexString;
-            r = color.rgb.r;
-            g = color.rgb.g;
-            b = color.rgb.b;
-        } else if (colorPickerInstance && colorPickerInstance.color) {
-            hex = colorPickerInstance.color.hexString;
-            r = colorPickerInstance.color.rgb.r;
-            g = colorPickerInstance.color.rgb.g;
-            b = colorPickerInstance.color.rgb.b;
-        } else {
-            hex = opaqueBackgroundColor || '#FFFFFF';
-            // 将短格式 HEX (#FFF) 展开为 6 位 (#FFFFFF)
-            const shortMatch = /^#?([a-f\d])([a-f\d])([a-f\d])$/i.exec(hex);
-            if (shortMatch) {
-                hex = '#' + shortMatch[1] + shortMatch[1] + shortMatch[2] + shortMatch[2] + shortMatch[3] + shortMatch[3];
-            }
-            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-            if (result) {
-                r = parseInt(result[1], 16);
-                g = parseInt(result[2], 16);
-                b = parseInt(result[3], 16);
-            }
-        }
+        const info = color || getCurrentColorInfo();
+        const { hexString: hex, rgb } = info;
+        const { r, g, b } = rgb;
 
-        if (hex !== undefined && hexInput && activeElement !== hexInput) {
+        if (hex !== undefined && hexInput && (force || activeElement !== hexInput)) {
             hexInput.value = hex;
         }
-        if (r !== undefined && rgbRInput && activeElement !== rgbRInput) {
-            rgbRInput.value = r;
+        if (r !== undefined && rgbRInput && (force || activeElement !== rgbRInput)) {
+            rgbRInput.value = String(r);
         }
-        if (g !== undefined && rgbGInput && activeElement !== rgbGInput) {
-            rgbGInput.value = g;
+        if (g !== undefined && rgbGInput && (force || activeElement !== rgbGInput)) {
+            rgbGInput.value = String(g);
         }
-        if (b !== undefined && rgbBInput && activeElement !== rgbBInput) {
-            rgbBInput.value = b;
+        if (b !== undefined && rgbBInput && (force || activeElement !== rgbBInput)) {
+            rgbBInput.value = String(b);
         }
     }
 
@@ -203,7 +268,14 @@
         const hexRegex = /^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/;
         if (hexRegex.test(hexValue)) {
             if (colorPickerInstance) {
-                colorPickerInstance.color.set(hexValue);
+                colorPickerSyncing = true;
+                try {
+                    colorPickerInstance.setColor(hexValue, true);
+                } finally {
+                    colorPickerSyncing = false;
+                }
+                // 输入框是活动元素，change 事件被同步锁跳过，这里补齐其它输入框
+                updateColorInputs(null);
             }
             opaqueBackgroundColor = hexValue;
             updateColorPreview(hexValue);
@@ -214,9 +286,9 @@
      * 从 RGB 输入框更新颜色
      */
     function updateColorFromRgb() {
-        const rgbRInput = document.getElementById('rgb-r-input');
-        const rgbGInput = document.getElementById('rgb-g-input');
-        const rgbBInput = document.getElementById('rgb-b-input');
+        const rgbRInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-r-input'));
+        const rgbGInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-g-input'));
+        const rgbBInput = /** @type {HTMLInputElement | null} */ (document.getElementById('rgb-b-input'));
 
         if (!rgbRInput || !rgbGInput || !rgbBInput) return;
 
@@ -228,7 +300,14 @@
         if (r >= 0 && r <= 255 && g >= 0 && g <= 255 && b >= 0 && b <= 255) {
             const hex = '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
             if (colorPickerInstance) {
-                colorPickerInstance.color.set({ r, g, b });
+                colorPickerSyncing = true;
+                try {
+                    colorPickerInstance.setColor(hex, true);
+                } finally {
+                    colorPickerSyncing = false;
+                }
+                // RGB 输入框是活动元素，change 事件被同步锁跳过，这里补齐 HEX 与其它通道
+                updateColorInputs(null);
             }
             opaqueBackgroundColor = hex;
             updateColorPreview(hex);
@@ -239,158 +318,56 @@
     // 开源许可证
     // =============================================
 
-    // 显示开源许可证信息（新标签页打开）
+    // 在内容区显示开源许可证（不打开新标签页）
     function showLicenseInfo() {
-        const newTab = window.open('', '_blank');
-        if (!newTab) {
-            alert('请允许弹出窗口以查看许可证信息');
+        const content = document.querySelector('#mainScroll .content');
+        if (!content) return;
+
+        const existing = document.getElementById('licenseView');
+        if (existing) {
+            hideLicenseView();
             return;
         }
 
-        const doc = newTab.document;
-        doc.title = '开源许可证 - 图片混淆工具';
+        content.classList.add('license-mode');
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.add('license-mode');
 
-        // 添加 viewport meta 标签以支持移动端响应式
-        const meta = doc.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, initial-scale=1.0';
-        doc.head.appendChild(meta);
+        const view = document.createElement('section');
+        view.id = 'licenseView';
+        view.className = 'license-view';
 
-        // 添加响应式字体样式
-        const style = doc.createElement('style');
-        /* 许可证页面全局样式定义 */
-        style.textContent = `
-            /* 页面基础样式：重置边距，设置字体和背景 */
-            body {
-                margin: 0;
-                padding: 20px;
-                font-family: Arial, sans-serif;
-                background: white;
-            }
-            /* 内容容器：限制最大宽度并居中显示 */
-            .container {
-                max-width: 900px;
-                margin: 0 auto;
-                padding: 20px 0;
-            }
-            /* 主标题样式：深灰色居中显示 */
-            .main-title {
-                color: #333;
-                text-align: center;
-                margin-bottom: 30px;
-                font-size: 2em;
-            }
-            /* 副标题样式：蓝色带下划线分隔 */
-            .section-title {
-                color: #0091ff;
-                margin: 30px 0 15px 0;
-                border-bottom: 2px solid #0091ff;
-                padding-bottom: 5px;
-            }
-            /* 链接样式：蓝色带下划线 */
-            a {
-                color: #0091ff;
-                text-decoration: underline;
-            }
-            /* 描述文本样式：灰色斜体 */
-            .description {
-                color: #666;
-                font-style: italic;
-                margin-bottom: 15px;
-            }
-            /* 许可证内容样式：等宽字体，响应式字号，横向滚动 */
-            .license-content {
-                white-space: pre;
-                overflow-x: auto;
-                container-type: inline-size;
-                font-size: clamp(0.01rem, calc(100cqw / 70), 1.1rem);
-                font-family: 'Courier New', monospace;
-                background: #f8f8f8;
-                padding: 25px;
-                border-radius: 4px;
-                border-left: 4px solid #0091ff;
-                margin-bottom: 30px;
-            }
-            /* 完整许可证链接样式 */
-            .license-link {
-                margin: 15px 0;
-            }
-            .license-link a {
-                color: #666;
-                font-size: 0.9em;
-            }
-            /* 长许可证可展开容器 */
-            #long-license {
-                min-height: 100px;
-                padding-bottom: 10px;
-            }
-            /* 长许可证完整文本（默认隐藏） */
-            #long-license-full {
-                display: none;
-                overflow-x: auto;
-                white-space: pre;
-            }
-            /* 许可证展开/收起按钮 */
-            .license-toggle-btn {
-                display: block;
-                background: transparent;
-                color: #666;
-                border: none;
-                padding: 15px 0 0;
-                cursor: pointer;
-                font-size: 1rem;
-            }
-            /* 完整许可证文本 */
-            .license-full-text {
-                white-space: pre;
-                margin: 0;
-                font-family: 'Courier New', monospace;
-            }
-            /* ===== 移动端适配（≤768px） ===== */
-            @media (max-width: 768px) {
-                body {
-                    padding: 12px;
-                }
-                .container {
-                    padding: 10px 0;
-                }
-                .main-title {
-                    font-size: 1.4em;
-                    margin-bottom: 20px;
-                }
-                .section-title {
-                    font-size: 1.1em;
-                    margin: 20px 0 10px 0;
-                }
-                .description {
-                    font-size: 0.85em;
-                }
-                .license-content {
-                    padding: 12px;
-                    font-size: clamp(0.6rem, 3.5vw, 0.85rem);
-                    white-space: pre-wrap;
-                    word-break: break-all;
-                }
-                #long-license-full {
-                    white-space: pre-wrap;
-                }
-                .license-toggle-btn {
-                    padding: 12px 0 0;
-                    font-size: 0.9rem;
-                    min-height: 44px;
-                }
-                .license-full-text {
-                    white-space: pre-wrap;
-                    font-size: 0.75rem;
-                }
-                .license-link a {
-                    font-size: 0.8em;
-                }
-            }
-        `;
-        doc.head.appendChild(style);
+        const head = document.createElement('div');
+        head.className = 'license-view-head';
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'btn btn-secondary btn-sm license-back-btn';
+        backBtn.setAttribute('aria-label', t('license.backToGallery'));
+        backBtn.setAttribute('title', t('license.backToGallery'));
+        backBtn.setAttribute('data-i18n-aria', 'license.backToGallery');
+        backBtn.setAttribute('data-i18n-title', 'license.backToGallery');
+        const backIcon = createIconElement('back');
+        backBtn.appendChild(backIcon);
+        backBtn.addEventListener('click', hideLicenseView);
+        head.appendChild(backBtn);
+        view.appendChild(head);
+
+        const body = document.createElement('div');
+        body.className = 'license-view-body';
+        view.appendChild(body);
+        (document.getElementById('mainArea') || content).appendChild(view);
+
+        const scroller = document.getElementById('mainScroll');
+        if (scroller) scroller.scrollTop = 0;
+        backBtn.focus({ preventScroll: true });
+
+        const doc = document;
 
         /* 创建副标题 */
+        /**
+         * @param {string} title
+         * @param {string} link
+         */
         function createTitle(title, link) {
             const h2 = doc.createElement('h2');
             h2.className = 'section-title';
@@ -403,6 +380,9 @@
         }
 
         /* 创建描述文本 */
+        /**
+         * @param {string} text
+         */
         function createDesc(text) {
             const p = doc.createElement('p');
             p.className = 'description';
@@ -411,6 +391,9 @@
         }
 
         /* 创建许可证内容 */
+        /**
+         * @param {string} text
+         */
         function createLicense(text) {
             const div = doc.createElement('div');
             div.className = 'license-content';
@@ -419,74 +402,19 @@
         }
 
         /* 创建完整许可证链接 */
+        /**
+         * @param {string} url
+         * @param {string} text
+         */
         function createLicenseLink(url, text) {
             const p = doc.createElement('p');
             p.className = 'license-link';
             const a = doc.createElement('a');
             a.href = url;
             a.target = '_blank';
-            a.textContent = text || '查看完整许可证';
+            a.textContent = text || t('license.viewFull');
             p.appendChild(a);
             return p;
-        }
-
-        /* 创建可展开/收起的许可证内容 */
-        function createExpandableLicense(summaryText, licenseFetchUrl) {
-            const licenseContainer = doc.createElement('div');
-            licenseContainer.id = 'long-license';
-            licenseContainer.className = 'license-content';
-
-            const summaryDiv = doc.createElement('div');
-            summaryDiv.id = 'long-license-summary';
-            summaryDiv.textContent = summaryText;
-            licenseContainer.appendChild(summaryDiv);
-
-            const fullDiv = doc.createElement('div');
-            fullDiv.id = 'long-license-full';
-            licenseContainer.appendChild(fullDiv);
-
-            const toggleBtn = doc.createElement('button');
-            toggleBtn.id = 'toggle-long-license';
-            toggleBtn.className = 'license-toggle-btn';
-            toggleBtn.textContent = '展开';
-            licenseContainer.appendChild(toggleBtn);
-
-            let isExpanded = false;
-            toggleBtn.addEventListener('click', async function() {
-                if (!isExpanded) {
-                    if (!fullDiv.textContent.trim()) {
-                        try {
-                            const response = await fetch(licenseFetchUrl);
-                            if (response.ok) {
-                                const licenseText = await response.text();
-                                const pre = doc.createElement('pre');
-                                pre.className = 'license-full-text';
-                                pre.textContent = licenseText;
-                                fullDiv.appendChild(pre);
-                            } else {
-                                logError('LICENSE', `加载LICENSE文件失败: HTTP ${response.status}`);
-                                fullDiv.textContent = '许可证文件加载失败';
-                                fullDiv.style.color = 'red';
-                            }
-                        } catch (error) {
-                            logError('LICENSE', `加载LICENSE文件失败: ${error.message || error}`);
-                            fullDiv.textContent = '许可证文件加载失败';
-                            fullDiv.style.color = 'red';
-                        }
-                    }
-                    summaryDiv.style.display = 'none';
-                    fullDiv.style.display = 'block';
-                    toggleBtn.textContent = '收起';
-                    isExpanded = true;
-                } else {
-                    summaryDiv.style.display = 'block';
-                    fullDiv.style.display = 'none';
-                    toggleBtn.textContent = '展开';
-                    isExpanded = false;
-                }
-            });
-
-            return licenseContainer;
         }
 
         const container = doc.createElement('div');
@@ -494,45 +422,33 @@
 
         const h1 = doc.createElement('h1');
         h1.className = 'main-title';
-        h1.textContent = '开源许可证';
+        h1.textContent = t('license.title');
         container.appendChild(h1);
 
-        /* Image-Obfuscation-Tool */
-        const section1 = doc.createElement('div');
-        section1.appendChild(createTitle('Image-Obfuscation-Tool', 'https://github.com/cnpxs1/Image-obfuscation-tool'));
-        section1.appendChild(createDesc('基于希尔伯特曲线的轻量化纯前端图像混淆/解混淆工具'));
-        section1.appendChild(createLicense(`MIT License\n\nCopyright © 2026-present cnpxs1\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.`));
-        container.appendChild(section1);
+        /* 四个项目均展示完整 MIT 协议，但许可正文在源码中只存一份 */
+        const MIT_LICENSE_BODY = `Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-        /* Viewer.js */
-        const section2 = doc.createElement('div');
-        section2.appendChild(createTitle('Viewer.js', 'https://github.com/fengyuanchen/viewerjs'));
-        section2.appendChild(createDesc('JavaScript 图像查看器'));
-        section2.appendChild(createLicense(`The MIT License (MIT)\n\nCopyright 2015-present Chen Fengyuan\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.`));
-        container.appendChild(section2);
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-        /* fflate */
-        const section3 = doc.createElement('div');
-        section3.appendChild(createTitle('fflate', 'https://github.com/101arrowz/fflate'));
-        section3.appendChild(createDesc('8kB 超小体积，实现高性能压缩与解压缩'));
-        section3.appendChild(createLicense(`MIT License\n\nCopyright (c) 2023 Arjun Barrett\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.`));
-        container.appendChild(section3);
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
 
-        // iro.js 特殊处理（带展开/收起功能）
-        const iroSection = doc.createElement('div');
-        iroSection.appendChild(createTitle('iro.js', 'https://github.com/jaames/iro.js'));
-        iroSection.appendChild(createDesc('模块化、注重设计的JavaScript色彩选择器小部件'));
+        const createMitLicense = (/** @type {string} */ copyright) => createLicense(
+            `MIT License\n\n${copyright}\n\n${MIT_LICENSE_BODY}`
+        );
 
-        // 使用统一的完整许可证链接函数
-        iroSection.appendChild(createLicenseLink('https://www.mozilla.org/en-US/MPL/2.0/', '完整MPL 2.0许可证'));
-
-        iroSection.appendChild(createExpandableLicense(
-            `Mozilla Public License Version 2.0\n==================================\n\n...\n\nExhibit A - Source Code Form License Notice\n-------------------------------------------\n\n  This Source Code Form is subject to the terms of the Mozilla Public\n  License, v. 2.0. If a copy of the MPL was not distributed with this\n  file, You can obtain one at http://mozilla.org/MPL/2.0/.\n\nIf it is not possible or desirable to put the notice in a particular\nfile, then You may include the notice in a location (such as a LICENSE\nfile in a relevant directory) where a recipient would be likely to look\nfor such a notice.\n\nYou may add additional accurate notices of copyright ownership.\n\nExhibit B - "Incompatible With Secondary Licenses" Notice\n---------------------------------------------------------\n\n  This Source Code Form is "Incompatible With Secondary Licenses", as\n  defined by the Mozilla Public License, v. 2.0.`,
-            './assets/irojs/LICENSE'
-        ));
-        container.appendChild(iroSection);
-
-        /* Favicon 素材（根目录 favicon.svg 与 img/icons/favicon/）采用 CC BY-NC-SA 4.0 协议 */
+        /* Favicon 素材（根目录 favicon.svg 与 img/icons/favicon/）采用 CC BY-NC-SA 4.0 协议（源代码仍为 MIT） */
         const CC_BY_NC_SA_BODY = `Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
 (CC BY-NC-SA 4.0)
 
@@ -550,14 +466,51 @@ Under the following terms:
 This is a human-readable summary of (and not a substitute for) the license.
 Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
 
+        const createCcByNcSaLicense = (/** @type {string} */ copyright) => createLicense(
+            `CC BY-NC-SA 4.0\n\n${copyright}\n\n${CC_BY_NC_SA_BODY}`
+        );
+
+        const licenses = [
+            ['Image-Obfuscation-Tool', 'https://github.com/cnpxs1/Image-obfuscation-tool', t('license.toolDesc'), 'Copyright © 2026-present cnpxs1'],
+            ['Viewer.js', 'https://github.com/fengyuanchen/viewerjs', t('license.viewerDesc'), 'Copyright 2015-present Chen Fengyuan'],
+            ['fflate', 'https://github.com/101arrowz/fflate', t('license.fflateDesc'), 'Copyright (c) 2023 Arjun Barrett'],
+            ['Pickr', 'https://github.com/Simonwep/pickr', t('license.pickrDesc'), 'Copyright (c) 2018 - present Simon Reinisch']
+        ];
+        licenses.forEach(([name, link, desc, copyright]) => {
+            const section = doc.createElement('div');
+            section.appendChild(createTitle(name, link));
+            section.appendChild(createDesc(desc));
+            section.appendChild(createMitLicense(copyright));
+            container.appendChild(section);
+        });
+
+        /* Favicon 素材（根目录 favicon.svg 与 img/icons/favicon/）独立于源代码，采用 CC BY-NC-SA 4.0 协议 */
         const faviconSection = doc.createElement('div');
-        faviconSection.appendChild(createTitle('Favicon 素材', 'https://creativecommons.org/licenses/by-nc-sa/4.0/'));
-        faviconSection.appendChild(createDesc('根目录 favicon.svg 与 img/icons/favicon/ 下的网站图标及 PWA 素材（不含源代码），采用 CC BY-NC-SA 4.0 协议'));
-        faviconSection.appendChild(createLicense(`CC BY-NC-SA 4.0\n\nCopyright © 2026-present cnpxs1\n\n${CC_BY_NC_SA_BODY}`));
-        faviconSection.appendChild(createLicenseLink('https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode', '查看 CC BY-NC-SA 4.0 协议全文'));
+        faviconSection.appendChild(createTitle(t('license.faviconTitle'), 'https://creativecommons.org/licenses/by-nc-sa/4.0/'));
+        faviconSection.appendChild(createDesc(t('license.faviconDesc')));
+        faviconSection.appendChild(createCcByNcSaLicense('Copyright © 2026-present cnpxs1'));
+        faviconSection.appendChild(createLicenseLink(
+            'https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode',
+            t('license.ccViewFull')
+        ));
         container.appendChild(faviconSection);
-        doc.body.appendChild(container);
+
+        body.appendChild(container);
     }
+
+    /** 关闭内容区许可证视图，恢复图片库 */
+    function hideLicenseView() {
+        const view = document.getElementById('licenseView');
+        if (view) view.remove();
+        const content = document.querySelector('#mainScroll .content');
+        if (content) content.classList.remove('license-mode');
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.remove('license-mode');
+        const scroller = document.getElementById('mainScroll');
+        if (scroller) scroller.scrollTop = 0;
+    }
+
+    window.hideLicenseView = hideLicenseView;
 
     /**
      * 解析 RGB 颜色字符串，支持多种格式：
@@ -567,14 +520,15 @@ Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode`;
      *   - 128 200 100        纯数字空格
      *   - #80C864 / 80C864   HEX 格式
      * 返回 {r,g,b} 或 null（无法解析时）
+     * @param {string} input
      */
     function parseColor(input) {
         if (!input || typeof input !== 'string') return null;
         const s = input.trim();
         if (!s) return null;
 
-        const clamp = (v) => Math.max(0, Math.min(255, v));
-        const toInteger = (value) => {
+        const clamp = (/** @type {number} */ v) => Math.max(0, Math.min(255, v));
+        const toInteger = (/** @type {string} */ value) => {
             if (value.endsWith('%')) return Math.round(parseFloat(value) * 2.55);
             return parseInt(value, 10);
         };

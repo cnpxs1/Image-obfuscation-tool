@@ -3,7 +3,11 @@
 // 图片格式转换函数
 // =============================================
 
-    /** 将 'jpeg' 规范化为 'jpg' (同一 MIME 类型)，其余原样返回 */
+    /**
+     * 将 'jpeg' 规范化为 'jpg' (同一 MIME 类型)，其余原样返回
+     * @param {string} format
+     * @returns {string}
+     */
     function getOutputExtension(format) {
         return format === 'jpeg' ? 'jpg' : format;
     }
@@ -24,7 +28,7 @@
         const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
         const canvas = getCanvasFromPool(bitmap.width, bitmap.height);
         try {
-            const ctx = canvas.getContext('2d', { premultipliedAlpha: false });
+            const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { premultipliedAlpha: false }));
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
             if ((fmt === 'jpg' || fmt === 'bmp') && blobMayHaveTransparency(blob.type)) {
@@ -38,8 +42,11 @@
                 return new Blob([bmpData], { type: 'image/bmp' });
             }
             // png / jpg / webp 统一走 toBlob
+            const webpLosslessToggle = fmt === 'webp'
+                ? /** @type {HTMLInputElement | null} */ (document.getElementById('webp-lossless-toggle'))
+                : null;
             const q = fmt === 'webp'
-                ? ((opts.lossless != null ? opts.lossless : document.getElementById('webp-lossless-toggle')?.checked) ? 1.0 : (opts.quality != null ? opts.quality : imageQuality))
+                ? ((opts.lossless != null ? opts.lossless : webpLosslessToggle?.checked) ? 1.0 : (opts.quality != null ? opts.quality : imageQuality))
                 : (opts.quality != null ? opts.quality : imageQuality);
             return await canvasToBlobPromise(canvas, mime, q);
         } finally {
@@ -53,18 +60,15 @@
     // =============================================
 
     /**
-     * 将Canvas转换为BMP格式的二进制数据（优化版本）
-     * @param {HTMLCanvasElement} canvas - 要转换的Canvas元素
-     * @returns {ArrayBuffer} BMP格式的二进制数据
-     *
+     * 将 RGBA 像素数据编码为 BMP 24位格式
+     * 供同步 canvasToBmp 和异步 Web Worker 共用，消除维护双份代码的风险
      * 优化点：
      * 1. 使用Uint8Array直接填充文件头，减少DataView开销
      * 2. 预计算行对齐参数，避免循环中重复计算
-     * 3. 对大图(>2MB)可考虑使用Web Worker处理
-     */
-    /**
-     * 将 RGBA 像素数据编码为 BMP 24位格式
-     * 供同步 canvasToBmp 和异步 Web Worker 共用，消除维护双份代码的风险
+     * @param {number} width
+     * @param {number} height
+     * @param {Uint8ClampedArray | Uint8Array} pixels - RGBA 像素数据
+     * @returns {Uint8Array} BMP 格式的二进制数据
      */
     function encodeBmpData(width, height, pixels) {
         const bytesPerPixel = 3;
@@ -120,21 +124,32 @@
         return result;
     }
 
-    /** canvas.toBlob 的 Promise 封装，消除重复的 new Promise 样板代码，null Blob 时 reject */
+    /**
+     * canvas.toBlob 的 Promise 封装，消除重复的 new Promise 样板代码，null Blob 时 reject
+     * @param {HTMLCanvasElement} canvas
+     * @param {string} mime
+     * @param {number} [quality]
+     * @returns {Promise<Blob>}
+     */
     function canvasToBlobPromise(canvas, mime, quality) {
         return new Promise((resolve, reject) => {
             canvas.toBlob((blob) => {
                 if (blob) resolve(blob);
-                else reject(new Error(`Canvas toBlob 返回 null（格式：${mime}）`));
+                else reject(new Error(t('error.canvasToBlobNull', { mime: mime })));
             }, mime, quality);
         });
     }
 
-    /** Canvas 绘制 bitmap 的标准三步操作：getContext + clearRect + drawImage */
+    /**
+     * Canvas 绘制 bitmap 的标准三步操作：getContext + clearRect + drawImage
+     * @param {HTMLCanvasElement} canvas
+     * @param {CanvasImageSource} bitmap
+     * @param {{ willReadFrequently?: boolean }} [opts]
+     */
     function drawBitmapToCanvas(canvas, bitmap, opts = {}) {
         const ctxOptions = { premultipliedAlpha: false };
         if (opts.willReadFrequently) ctxOptions.willReadFrequently = true;
-        const ctx = canvas.getContext('2d', ctxOptions);
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', ctxOptions));
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(bitmap, 0, 0);
         return ctx;
@@ -146,10 +161,14 @@
      * @returns {ArrayBuffer} BMP 格式的二进制数据
      */
     function canvasToBmp(canvas) {
-        const ctx = canvas.getContext('2d', { premultipliedAlpha: false });
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { premultipliedAlpha: false }));
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        return encodeBmpData(canvas.width, canvas.height, imageData.data).buffer;
+        const bmpData = encodeBmpData(canvas.width, canvas.height, imageData.data);
+        return /** @type {ArrayBuffer} */ (bmpData.buffer);
     }
+
+    /** 同一次会话内 BMP Worker 初始化失败只提示一次，后续静默走同步兜底 */
+    let bmpWorkerFallbackLogged = false;
 
     /**
      * 异步BMP生成函数（用于大图处理）
@@ -171,6 +190,7 @@
             let blobUrl = null;
             let worker = null;
             let settled = false;
+            /** @param {Error} err */
             function finalize(err) {
                 if (settled) return;
                 settled = true;
@@ -204,14 +224,14 @@
                 };
 
                 worker.onerror = function(error) {
-                    finalize(new Error(`Web Worker处理失败: ${error.message}`));
+                    finalize(new Error(t('error.workerFailed', { msg: error.message })));
                 };
 
                 worker.addEventListener('messageerror', function() {
-                    finalize(new Error('Web Worker消息传输失败'));
+                    finalize(new Error(t('error.workerMessageFailed')));
                 });
 
-                const ctx = canvas.getContext('2d', { premultipliedAlpha: false });
+                const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { premultipliedAlpha: false }));
                 const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
                 // 复制像素数据到独立 buffer，通过 Transferable 传输避免结构化克隆开销
@@ -226,7 +246,10 @@
             } catch (error) {
                 // 设置 settled 防止后续 onerror 重复 reject 已 resolve 的 Promise
                 settled = true;
-                logWarn('图片处理', `Web Worker不可用，回退到同步处理: ${error.message || error}`);
+                if (!bmpWorkerFallbackLogged) {
+                    bmpWorkerFallbackLogged = true;
+                    logWarn(t('log.worker.label'), t('log.worker.unavailable', { msg: error.message || error }));
+                }
                 if (worker) worker.terminate();
                 if (blobUrl) URL.revokeObjectURL(blobUrl);
                 resolve(canvasToBmp(canvas));
@@ -241,17 +264,17 @@
      * @returns {{text: string, className: string, suffix: string}} 状态显示信息
      */
     function getStatusInfo(level) {
-        if (level === 0) return { text: '原始图片', className: 'status-original', suffix: 'original' };
+        if (level === 0) return { text: t('status.original'), className: 'status-original', suffix: 'original' };
         if (level > 0) {
             return {
-                text: level === 1 ? '已混淆' : `已${level}次混淆`,
+                text: level === 1 ? t('status.encrypted') : t('status.encryptedMulti', { n: level }),
                 className: 'status-encrypted',
                 suffix: level === 1 ? 'encrypted' : `encrypted_${level}`
             };
         }
         const absLevel = Math.abs(level);
         return {
-            text: absLevel === 1 ? '已解混淆' : `已${absLevel}次解混淆`,
+            text: absLevel === 1 ? t('status.decrypted') : t('status.decryptedMulti', { n: absLevel }),
             className: 'status-decrypted',
             suffix: absLevel === 1 ? 'decrypted' : `decrypted_${absLevel}`
         };

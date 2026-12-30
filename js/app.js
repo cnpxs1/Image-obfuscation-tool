@@ -3,32 +3,38 @@
 // 全局变量声明
 // =============================================
 
-/** @type {Array} 存储所有图片数据的数组 */
+/** @type {AppImageData[]} 存储所有图片数据的数组 */
 let images = [];
-/** @type {Set<string>} 存储选中图片 ID 的集合 */
-let selectedImages = new Set();
 /** @type {number[]} 按 (w,h) 升序的处理顺序索引，导入/删除时由 updateProcessOrder 更新 */
 let processOrder = [];
 /** 批量导入计数器，确保高并发场景下 ID 唯一性 */
 let _batchIdCounter = 0;
-var isProcessing = false, processingTimer = null, timerEnabled = false;
-const OP = { encrypt: '混淆', decrypt: '解混淆', restore: '还原' };
+let isProcessing = false, processingTimer = null, timerEnabled = false;
+/** 操作显示名（翻译键），encrypt/decrypt/restore 对应 op 段下的键 */
+const OP = { encrypt: 'op.encrypt', decrypt: 'op.decrypt', restore: 'op.restore' };
 
 // ==================== 高频 DOM 元素缓存（减少重复查询） ====================
 /** @type {HTMLElement|null} 批量操作状态栏，在 DOMContentLoaded 中初始化 */
 let batchStatusEl = null;
-/** @type {HTMLElement|null} 日志面板遮罩层 */
-let logPanelOverlayEl = null;
 
+/**
+ * @param {number} n
+ * @param {string} op
+ */
 function startProcessingTimer(n, op) { processingTimer = { s: performance.now(), n, op: OP[op] }; }
 
 /**
  * 停止处理计时器，计算并输出耗时统计信息
  */
 function stopProcessingTimer() {
-    if (!timerEnabled) return; const t = processingTimer; if (!t) return;
-    const e = performance.now() - t.s;
-    logLog(`[处理计时] ${t.op ? '[' + t.op + '] ' : ''}处理 ${t.n} 张图片，总耗时 ${e < 1e3 ? Math.round(e) + 'ms' : e < 6e4 ? (e / 1e3).toFixed(2) + 's' : Math.floor(e / 6e4) + 'min ' + ((e % 6e4) / 1e3).toFixed(1) + 's'}`);
+    if (!timerEnabled) return;
+    // 注意：局部变量不得命名为 t，否则会遮蔽全局翻译函数 t()
+    const timer = processingTimer;
+    if (!timer) return;
+    const e = performance.now() - timer.s;
+    const opLabel = timer.op ? '[' + t(timer.op) + '] ' : '';
+    const timeText = e < 1e3 ? Math.round(e) + 'ms' : e < 6e4 ? (e / 1e3).toFixed(2) + 's' : Math.floor(e / 6e4) + 'min ' + ((e % 6e4) / 1e3).toFixed(1) + 's';
+    logInfo(t('log.timer.label'), t('log.timer.summary', { op: opLabel, n: timer.n, time: timeText }));
     processingTimer = null;
 }
 
@@ -39,11 +45,16 @@ let hasImportedFiles = false;
  * @property {function(): void} destroy - 销毁实例
  * @property {function(): void} show - 显示查看器
  * @property {function(number): void} view - 切换到指定索引的图片
- * @property {Array<{dataset: Object}>} images - 图片元素列表
+ * @property {function(): void} [update] - 更新查看器状态
+ * @property {HTMLImageElement[]} [images] - 图片元素列表（运行时由 Viewer.js 提供）
+ * @property {number} [index] - 当前显示的图片索引
+ * @property {boolean} [viewed] - 当前图片是否已加载完成
  */
 
 /** @type {ViewerInstance|null} Viewer.js 实例 */
 let viewerInstance = null;
+/** @type {string|null} 移动端内容区预览中的当前图片 ID */
+let activePreviewImageId = null;
 /** @type {number} 预览取消标志 */
 let previewNonce = 0;
 /**
@@ -52,27 +63,17 @@ let previewNonce = 0;
  * @returns {boolean} 令牌是否已过期
  */
 function isPreviewStale(token) { return token !== previewNonce; }
-/** @type {string} 日志输出级别: 'error' | 'warn' | 'info' | 'log' */
-let logLevel = 'info';
 /** @type {boolean} 本地存储开关 */
 let localStorageEnabled = true;
 /** @type {boolean} 使用 Viewer.js 查看器 */
 let useViewerJs = true;
 /** @type {Function|null} 当前活跃基础查看器的关闭函数，用于新实例接管前彻底清理旧实例 */
-var activeBasicViewerClose = null;
-/** @type {boolean} 使用 iro.js 颜色选择器 */
-let useIroJs = true;
-
-// 保存原始 console 方法（在 console.log 被覆盖前）
-const _origConsoleLog = console.log.bind(console);
-const _origConsoleWarn = console.warn.bind(console);
+let activeBasicViewerClose = null;
+/** @type {boolean} 使用 Pickr 颜色选择器 */
+let usePickr = true;
 
 // ==================== 视图模式管理 ====================
-// 在 app.js 用 var 正式声明（全局状态归属地），view-mode.js/events.js 直接赋值引用
-var currentViewMode = 'grid'; // 'grid' 或 'list'
-var isSwitchingViewMode = false;
-/** @type {ImageLazyLoader|null} 图片缩略图懒加载管理器 */
-var imageLazyLoader = null;
+// currentViewMode / isSwitchingViewMode / imageLazyLoader 在 view-mode.js 中声明（先于本文件加载）
 
 // 全局存储实例（在 storage-adapter.js 加载后创建）
 const storage = new StorageAdapter();
@@ -151,7 +152,7 @@ function updateProcessOrder() {
 function guardEmptySelection() {
     const targetIds = getTargetImageIds();
     if (targetIds.length === 0) {
-        showTempStatus('⚠️ 请先选择图片');
+        showTempStatus(t('toast.selectFirst'));
         return null;
     }
     return targetIds;
@@ -159,19 +160,20 @@ function guardEmptySelection() {
 
 /**
  * 批量遍历目标图片的通用循环骨架，消除 processBatch / saveImages 中的重复代码
- * @param {string} actionLabel - 操作名称（处理/保存）
- * @param {number|undefined} delayMs - 进度更新的延时
+ * @param {string} actionVerbKey - 动作动词的翻译键（action.process / action.save ...）
  * @param {Function} processorFn - (imageData, imageId) => Promise<void>
  * @returns {Promise<{successCount: number, failureCount: number}|null>}
  */
-async function forEachTargetImage(actionLabel, delayMs, processorFn) {
+async function forEachTargetImage(actionVerbKey, processorFn) {
     const targetIds = guardEmptySelection();
     if (!targetIds) return null;
 
-    batchStatusEl.innerHTML = `<div class="loading"></div> 正在${actionLabel} ${targetIds.length} 张图片...`;
+    const progressKey = actionVerbKey === 'action.save' ? 'progress.saving' : 'progress.processing';
+    batchStatusEl.innerHTML = '<div class="loading"></div> ' + t(progressKey, { n: targetIds.length });
 
     const imageMap = new Map(images.map(item => [item.id, item]));
     let successCount = 0, failureCount = 0;
+    const progressThrottle = createProgressThrottleState();
     for (let i = 0; i < targetIds.length; i++) {
         const imageId = targetIds[i];
         const imageData = imageMap.get(imageId);
@@ -185,11 +187,12 @@ async function forEachTargetImage(actionLabel, delayMs, processorFn) {
             successCount++;
         } catch (error) {
             failureCount++;
-            logError(imageData.name, `${actionLabel}失败: ${error.message || '未知错误'}`);
+            const detailKey = actionVerbKey === 'action.save' ? 'log.common.saveFailed' : 'log.common.processFailed';
+            logError(imageData.name, t(detailKey, { msg: error.message || t('error.unknown') }));
         }
-        await updateProgressStatus(batchStatusEl, i + 1, targetIds.length, actionLabel, delayMs);
+        await updateProgressStatusThrottled(batchStatusEl, i + 1, targetIds.length, actionVerbKey, progressThrottle);
     }
-    showBatchStatus(successCount, failureCount, actionLabel);
+    showBatchStatus(successCount, failureCount, actionVerbKey);
     return { successCount, failureCount };
 }
 
@@ -200,44 +203,53 @@ async function forEachTargetImage(actionLabel, delayMs, processorFn) {
 async function processBatch(operation) {
     if (isProcessing) return;
     isProcessing = true;
+    showActivePreviewLoading();
     try {
         const timerStarted = await processBatchConcurrent(operation);
         if (timerStarted) stopProcessingTimer();
+        await refreshActivePreviewAfterChange();
     } catch (error) {
-        logError('批量处理', '批量处理失败: ' + (error.message || error));
-        showTempStatus('❌ 处理失败');
+        logError(t('log.batch'), t('log.common.failed', { msg: error.message || error }));
+        showTempStatus(t('toast.processFailed'));
         stopProcessingTimer();
     } finally {
+        hideActivePreviewLoading();
         isProcessing = false;
     }
 }
 
-/** 保存图片（根据 ZIP 开关选择打包/逐个下载） */
+/**
+ * 保存图片（根据 ZIP 开关选择打包/逐个下载）
+ * @param {string} format
+ */
 async function saveImages(format) {
     try {
-        if (document.getElementById('zip-download-toggle')?.checked) {
+        const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
+        if (zipToggle?.checked) {
             await saveImagesAsZip(format);
         } else {
-            await forEachTargetImage('保存', 50, async (imageData) => {
+            await forEachTargetImage('action.save', async (/** @type {any} */ imageData) => {
                 await saveImageInFormat(imageData, format);
             });
         }
     } catch (error) {
-        logError('批量保存', `保存失败: ${error.message || error}`);
-        showTempStatus('❌ 保存失败');
+        logError(t('log.batchSave'), t('log.common.failed', { msg: error.message || t('error.unknown') }));
+        showTempStatus(t('toast.saveFailed'));
     }
 }
 
 /**
  * 保存图片到本地（公共函数）
+ * @param {AppImageData} imageData
+ * @param {string} format
  */
 async function saveImageInFormat(imageData, format) {
-    const blob = await storage.get(`current_${imageData.id}`);
-    if (!blob) throw new Error('图片数据不存在');
+    const blob = await storage.getCurrent(imageData.id);
+    if (!blob) throw new Error(t('error.dataMissing'));
 
     const targetFormat = format.toLowerCase();
     if (targetFormat === 'webp' && !(await isWebPSupported())) {
-        throw new Error('浏览器不支持 WebP');
+        throw new Error(t('error.webpUnsupported'));
     }
     const outputBlob = await convertImageBlob(blob, targetFormat);
 
@@ -252,62 +264,69 @@ async function saveImageInFormat(imageData, format) {
 // =============================================
 
 /**
- * 更新保存按钮文字
+ * 更新按钮文案节点；带图标按钮只改文字，避免清掉图标
+ * @param {HTMLElement} btn
+ * @param {string} key
  */
-function updateSaveButtonText() {
-    const saveBtn = document.getElementById('save-format-btn');
-    if (saveBtn) {
-        saveBtn.textContent = selectedImages.size > 0 ? '保存所选' : '保存所有';
+function setButtonI18nLabel(btn, key) {
+    const label = btn.querySelector('[data-i18n]');
+    if (label) {
+        label.textContent = t(key);
+        label.setAttribute('data-i18n', key);
+    } else {
+        btn.textContent = t(key);
     }
 }
 
 /**
- * 切换图片选择状态
- * @param {string} imageId - 图片ID
- * @param {Event} event - 事件对象
+ * 更新批量操作按钮文字：未选择时“所有”，有选择时“所选”
  */
-function toggleSelect(imageId, event) {
-    event.stopPropagation();
-
-    const checked = event.target.checked;
-    const item = getImageItemEl(imageId);
-
-    if (checked) {
-        selectedImages.add(imageId);
-        if (item) item.classList.add('selected');
-    } else {
-        selectedImages.delete(imageId);
-        if (item) item.classList.remove('selected');
+function updateBatchActionLabels() {
+    const hasSelection = selectedImages.size > 0;
+    const actions = [
+        ['encrypt-btn', hasSelection ? 'common.encryptSelected' : 'common.encryptAll'],
+        ['decrypt-btn', hasSelection ? 'common.decryptSelected' : 'common.decryptAll'],
+        ['restore-btn', hasSelection ? 'common.restoreSelected' : 'common.restoreAll']
+    ];
+    for (const [id, key] of actions) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        setButtonI18nLabel(btn, key);
     }
-
-    updateSaveButtonText();
 }
 
-/** 全选所有图片 */
-function selectAll() {
-    selectedImages.clear();
-    const items = document.querySelectorAll('.image-item');
-    for (const item of items) {
-        const id = item.dataset.id;
-        if (!id) continue;
-        selectedImages.add(id);
-        item.classList.add('selected');
-        const checkbox = item.querySelector('.select-checkbox');
-        if (checkbox) checkbox.checked = true;
+/**
+ * 更新保存按钮文字
+ */
+function updateSaveButtonText() {
+    const key = selectedImages.size > 0 ? 'common.saveSelected' : 'common.saveAll';
+    const saveButtons = [
+        document.getElementById('save-format-btn'),
+        document.getElementById('topbar-save-btn')
+    ];
+
+    const text = t(key);
+    for (const saveBtn of saveButtons) {
+        if (!saveBtn) continue;
+        setButtonI18nLabel(saveBtn, key);
+        saveBtn.setAttribute('data-i18n-aria', key);
+        saveBtn.setAttribute('data-i18n-title', key);
+        saveBtn.setAttribute('aria-label', text);
+        saveBtn.setAttribute('title', text);
     }
-    updateSaveButtonText();
+    updateBatchActionLabels();
+    updateMobileSelectionActions();
 }
 
-/** 清空所有图片选择 */
-function clearSelection() {
-    const selectedItems = document.querySelectorAll('.image-item.selected');
-    for (const item of selectedItems) {
-        item.classList.remove('selected');
-        const checkbox = item.querySelector('.select-checkbox');
-        if (checkbox) checkbox.checked = false;
-    }
-    selectedImages.clear();
-    updateSaveButtonText();
+/**
+ * 更新移动端内容头的全选 / 取消选择按钮文字
+ */
+function updateMobileSelectionActions() {
+    const toggle = document.getElementById('mobile-select-toggle');
+    if (!toggle) return;
+    const key = selectedImages.size > 0 ? 'common.deselectAll' : 'common.selectAll';
+    toggle.textContent = t(key);
+    toggle.setAttribute('data-i18n', key);
 }
 
 /**
@@ -328,38 +347,49 @@ async function _deleteImagesByIds(imageIds, isBatch) {
 
     if (images.length === 0) {
         toggleEmptyState(true);
-        await storage.clear();
-        logLog('所有图片已删除：已清除全部缓存');
+        try {
+            await storage.clear();
+        } finally {
+            if (typeof clearAllCanvasPools === 'function') clearAllCanvasPools();
+            if (typeof _workerPool !== 'undefined' && _workerPool) _workerPool.releaseSpareBuffer();
+        }
     }
 
     updateProcessOrder();
 }
 
-/** 删除选中的图片 */
+/** 删除当前视图内选中的图片 */
 async function deleteSelectedImages() {
     if (guardProcessing()) return;
-    if (selectedImages.size === 0) { showTempStatus('⚠️ 请先选择要删除的图片'); return; }
+    const idsToDelete = getSelectedVisibleImageIds();
+    if (idsToDelete.length === 0) { showTempStatus(t('toast.selectToDelete')); return; }
 
-    const idsToDelete = Array.from(selectedImages);
-    await _deleteImagesByIds(idsToDelete, true);
-    selectedImages.clear();
-    updateSaveButtonText();
-    updateImageCounter();
-    logLog(`已删除 ${idsToDelete.length} 张选中的图片`);
+    try {
+        await _deleteImagesByIds(idsToDelete, true);
+        clearSelection();
+        updateImageCounter();
+        logInfo(t('log.delete.label'), t('log.delete.deletedSelected', { n: idsToDelete.length }));
+    } catch (error) {
+        logError(t('log.delete.label'), t('log.delete.deleteError', { msg: error.message || t('error.unknown') }));
+        alert(t('alert.deleteFailed', { msg: error.message || t('error.unknown') }));
+    }
 }
 
-/** 删除单张图片 */
+/**
+ * 删除单张图片
+ * @param {string} imageId
+ */
 async function deleteSingleImage(imageId) {
     if (guardProcessing()) return;
     const imageData = images.find(item => item.id === imageId);
-    if (!imageData) { logWarn('图片删除', `未找到要删除的图片: ${imageId}`); return; }
+    if (!imageData) { logWarn(t('log.delete.label'), t('log.common.imageNotFound', { id: imageId })); return; }
 
     try {
         await _deleteImagesByIds([imageId], false);
-        logLog('已删除图片:', imageData.name);
+        logInfo(t('log.delete.label'), t('log.delete.deletedImage', { name: imageData.name }));
     } catch (error) {
-        logError('图片删除', `删除图片时出错: ${error.message || error}`);
-        alert('删除图片失败: ' + (error.message || '未知错误'));
+        logError(t('log.delete.label'), t('log.delete.deleteError', { msg: error.message || t('error.unknown') }));
+        alert(t('alert.deleteFailed', { msg: error.message || t('error.unknown') }));
     }
 }
 
@@ -367,11 +397,16 @@ async function deleteSingleImage(imageId) {
 // 单张图片处理函数
 // =============================================
 
-/** 处理单张图片（UI 入口，含保存） */
+/**
+ * 处理单张图片（UI 入口，含保存）
+ * @param {string} imageId
+ * @param {string} operation
+ */
 async function processSingle(imageId, operation) {
     if (isProcessing) return;
 
     isProcessing = true;
+    refreshWorkerPoolForThreadCount();
     if (operation !== 'save') startProcessingTimer(1, operation);
 
     const imageData = images.find(item => item.id === imageId);
@@ -391,11 +426,11 @@ async function processSingle(imageId, operation) {
 
             await processSingleImage(imageData, operation);
 
-            showTempStatus(`✅ "${imageData.name}" 处理完成`);
+            showTempStatus(t('toast.singleDone', { name: imageData.name }));
         }
     } catch (error) {
-        logError(imageData.name, `处理失败: ${error.message || error}`);
-        showTempStatus(`❌ "${imageData.name}" 处理失败`);
+        logError(imageData.name, t('log.common.processFailed', { msg: error.message || t('error.unknown') }));
+        showTempStatus(t('toast.singleFailed', { name: imageData.name }));
     } finally {
         overlay?.remove();
         stopProcessingTimer();
@@ -403,24 +438,28 @@ async function processSingle(imageId, operation) {
     }
 }
 
-/** 保存单张图片到本地 */
+/**
+ * 保存单张图片到本地
+ * @param {string} imageId
+ */
 async function saveSingleImage(imageId) {
     const imageData = images.find(item => item.id === imageId);
     if (!imageData) {
-        logError('图片管理', `未找到指定图片: ${imageId}`);
+        logError(t('log.manage'), t('log.common.imageNotFound', { id: imageId }));
         return;
     }
 
-    const format = document.getElementById('save-format-select').value;
+    const formatSelect = /** @type {HTMLSelectElement} */ (document.getElementById('save-format-select'));
+    const format = formatSelect.value;
 
-    batchStatusEl.innerHTML = `<div class="loading"></div> 正在保存 "${imageData.name}"...`;
+    batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.savingSingle', { name: escapeHtml(imageData.name) });
 
     try {
         await saveImageInFormat(imageData, format);
-        showTempStatus(`✅ "${imageData.name}" 保存完成`);
+        showTempStatus(t('toast.singleSaved', { name: imageData.name }));
     } catch (error) {
-        logError(imageData.name, `保存失败: ${error.message || error}`);
-        showTempStatus(`❌ "${imageData.name}" 保存失败`);
+        logError(imageData.name, t('log.common.saveFailed', { msg: error.message || t('error.unknown') }));
+        showTempStatus(t('toast.singleSaveFailed', { name: imageData.name }));
     }
 }
 
@@ -428,7 +467,10 @@ async function saveSingleImage(imageId) {
 // 辅助函数
 // =============================================
 
-/** 格式化字节数为易读格式 (B/KB/MB/GB/TB) */
+/**
+ * 格式化字节数为易读格式 (B/KB/MB/GB/TB)
+ * @param {number} bytes
+ */
 function formatFileSize(bytes) {
     if (!bytes || bytes < 0) return '0 B';
     const k = 1024;
@@ -450,13 +492,22 @@ function updateImageInfo(imageId) {
 
     if (cache.sizeRow) {
         const hasSize = imageData.width > 0 && imageData.height > 0;
-        cache.sizeRow.innerHTML = `<span>${hasSize ?
+        const html = `<span>${hasSize ?
             `${imageData.width}×${imageData.height}` :
-            '<span style="color: #999; font-style: italic;">尺寸未知</span>'}</span>`;
+            '<span style="color: #999; font-style: italic;">' + t('status.unknownSize') + '</span>'}</span>`;
+        // innerHTML 会重新解析节点，尺寸没变时不必重建
+        if (cache.sizeRowHtml !== html) {
+            cache.sizeRow.innerHTML = html;
+            cache.sizeRowHtml = html;
+        }
     }
 
     if (cache.fileSize) {
-        cache.fileSize.textContent = `格式：${imageData.format || 'N/A'} | ${formatFileSize(imageData.size)}`;
+        const text = t('status.formatLine', { fmt: imageData.format || 'N/A', size: formatFileSize(imageData.size) });
+        if (cache.fileSizeText !== text) {
+            cache.fileSize.textContent = text;
+            cache.fileSizeText = text;
+        }
     }
 
     if (cache.statusBadge) {
@@ -464,17 +515,39 @@ function updateImageInfo(imageId) {
         cache.statusBadge.className = `status-badge ${statusInfo.className}`;
         cache.statusBadge.textContent = statusInfo.text;
     }
+
+    // 操作按钮文字只在语言切换后刷新，避免每次更新都遍历按钮
+    if (cache.actions && typeof I18n !== 'undefined' && cache.actionsLang !== I18n.langId) {
+        const btnText = {
+            encrypt: t('common.encrypt'),
+            decrypt: t('common.decrypt'),
+            restore: t('common.restore'),
+            delete: t('common.delete'),
+            save: t('common.save')
+        };
+        cache.actions.querySelectorAll('.action-btn').forEach(btn => {
+            const op = btn.getAttribute('data-operation');
+            if (btnText[op]) btn.textContent = btnText[op];
+        });
+        // 全部更新完成后再记账，避免中途异常留下「已刷新」的假状态
+        cache.actionsLang = I18n.langId;
+    }
 }
 
 /** 更新图片计数器显示 */
 function updateImageCounter() {
-    document.getElementById('imageCounter').textContent = `共 ${images.length} 张图片`;
+    document.getElementById('imageCounter').textContent = t(images.length === 1 ? 'counter.totalOne' : 'counter.total', { n: images.length });
 }
 
-/** 切换空状态提示的显示/隐藏 */
+/**
+ * 切换空状态提示的显示/隐藏
+ * @param {boolean} visible
+ */
 function toggleEmptyState(visible) {
     const emptyState = document.getElementById('emptyState');
     if (emptyState) {
-        emptyState.style.display = visible ? 'block' : 'none';
+        // 必须保持 flex：用 block 会覆盖 .empty-state 的纵向居中布局，
+        // 导致插图靠左、文字仍居中
+        emptyState.style.display = visible ? 'flex' : 'none';
     }
 }

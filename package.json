@@ -1,0 +1,37 @@
+{
+  "name": "image-obfuscation-tool",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "description": "基于希尔伯特曲线的纯前端图像混淆/解混淆工具",
+  "scripts": {
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "predev": "pnpm sync-assets && node scripts/gen-builtin-langs.mjs",
+    "dev": "vite",
+    "gen-langs": "node scripts/gen-builtin-langs.mjs",
+    "prebuild": "pnpm sync-assets && node scripts/gen-builtin-langs.mjs",
+    "prebuild:static": "pnpm sync-assets && node scripts/gen-builtin-langs.mjs",
+    "build:static": "vite build",
+    "prebuild:single": "pnpm build:static",
+    "build:single": "node scripts/build-single.mjs",
+    "zip": "node scripts/zip-static.mjs",
+    "build": "node scripts/build.mjs",
+    "pretypecheck": "node scripts/gen-builtin-langs.mjs",
+    "typecheck": "tsc -p tsconfig.json && node scripts/check-ts-suggestions.mjs",
+    "check:duplicates": "jscpd js scripts sw.js vite.config.js css --config .jscpd.json",
+    "preview": "vite preview --outDir dist/static --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@simonwep/pickr": "1.10.3",
+    "fflate": "0.8.4",
+    "viewerjs": "1.15.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "html-minifier-terser": "^8.0.0",
+    "jscpd": "5.4.4",
+    "typescript": "6.0.3",
+    "vite": "^8.4.6"
+  }
+}

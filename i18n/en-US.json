@@ -1,0 +1,419 @@
+{
+    "meta": {
+        "id": "en-US",
+        "name": "English",
+        "lang": "en-US",
+        "author": ""
+    },
+    "app": {
+        "title": "Image Obfuscation Tool",
+        "metaDescription": "An online image obfuscation tool based on Hilbert curves, with batch processing and ZIP import/export",
+        "description": "Image obfuscation based on the Hilbert curve. The algorithm preserves spatial locality, so obfuscated images keep their colors even after compression.",
+        "footerNote": "For technical communication only",
+        "licenseLink": "Open Source License"
+    },
+    "shell": {
+        "skipToContent": "Skip to main content",
+        "menu": "Open navigation",
+        "theme": "Toggle theme",
+        "navTitle": "Images",
+        "libraryTitle": "Library",
+        "navAll": "All",
+        "navOriginal": "Original",
+        "navEncrypted": "Obfuscated",
+        "navDecrypted": "Decrypted",
+        "batchTitle": "Batch actions",
+        "outputTitle": "Output",
+        "performanceTitle": "Performance",
+        "storageTitle": "Storage",
+        "storageUsed": "{used} of {quota} used",
+        "storageUnavailable": "Storage usage information unavailable",
+        "primaryActions": "Primary actions",
+        "content": "Image list",
+        "import": "Import",
+        "encrypt": "Obfuscate",
+        "restore": "Restore",
+        "save": "Save"
+    },
+    "common": {
+        "encrypt": "Obfuscate",
+        "decrypt": "Deobfuscate",
+        "restore": "Restore",
+        "encryptAll": "Obfuscate All",
+        "encryptSelected": "Obfuscate Selected",
+        "decryptAll": "Deobfuscate All",
+        "decryptSelected": "Deobfuscate Selected",
+        "restoreAll": "Restore All",
+        "restoreSelected": "Restore Selected",
+        "selectAll": "Select All",
+        "clearSelection": "Clear Selection",
+        "deselectAll": "Deselect",
+        "deleteSelected": "Delete Selected",
+        "saveAll": "Save All",
+        "saveSelected": "Save Selected",
+        "addImages": "Add Images",
+        "close": "Close",
+        "expand": "Expand",
+        "collapse": "Collapse",
+        "saveFormat": "Save format:",
+        "threadCount": "Processing threads",
+        "threadCountTooltip": "Includes the main thread",
+        "decrease": "Decrease",
+        "increase": "Increase",
+        "quality": "Quality",
+        "zipDownloadOn": "ZIP download",
+        "zipDownloadOff": "Download one by one",
+        "zipDownloadAria": "ZIP download toggle",
+        "delete": "Delete",
+        "save": "Save"
+    },
+    "op": {
+        "encrypt": "Obfuscate",
+        "decrypt": "Deobfuscate",
+        "restore": "Restore"
+    },
+    "action": {
+        "process": "processing",
+        "save": "saving",
+        "refresh": "refreshing",
+        "prepare": "preparing images",
+        "compress": "compressing",
+        "add": "adding images",
+        "parseZip": "parsing ZIP",
+        "finishZip": "finishing ZIP",
+        "refreshThumbs": "refreshing thumbnails",
+        "prewarm": "prewarming curves"
+    },
+    "dropzone": {
+        "title": "Drag image files here, or click to select files",
+        "subtitle": "Supports PNG, JPG, BMP, WebP and ZIP batch import",
+        "addButton": "Add Images",
+        "dropHint": "Drop to import images"
+    },
+    "counter": {
+        "total": "{n} images in total",
+        "totalOne": "{n} image in total"
+    },
+    "empty": {
+        "title": "No images yet",
+        "desc": "Drop images or choose files to begin. Everything stays on this device."
+    },
+    "status": {
+        "original": "Original",
+        "unknownSize": "Unknown size",
+        "formatLine": "Format: {fmt} | {size}",
+        "encrypted": "Obfuscated",
+        "encryptedMulti": "Obfuscated {n} times",
+        "decrypted": "Deobfuscated",
+        "decryptedMulti": "Deobfuscated {n} times"
+    },
+    "progress": {
+        "processing": "Processing {n} images...",
+        "saving": "Saving {n} images...",
+        "savingSingle": "Saving \"{name}\"...",
+        "refreshingThumbs": "Refreshing thumbnails ({cur}/{total})...",
+        "parsingZip": "Parsing ZIP file...",
+        "addingZip": "Adding {n} images...",
+        "preparingZip": "Preparing to pack {n} images...",
+        "finishingZip": "Finalizing ZIP file...",
+        "importing": "Importing {parts}",
+        "partImages": "{n} image(s)",
+        "partZips": "{n} ZIP file(s)",
+        "barText": "{action} {cur}/{total} ({pct}%)"
+    },
+    "toast": {
+        "selectFirst": "Please select images first",
+        "processFailed": "Processing failed",
+        "saveFailed": "Save failed",
+        "singleDone": "\"{name}\" processed",
+        "singleFailed": "\"{name}\" failed to process",
+        "singleSaved": "\"{name}\" saved",
+        "singleSaveFailed": "\"{name}\" failed to save",
+        "busy": "Processing another operation, please wait",
+        "allUnsupported": "None of the {n} files are supported",
+        "added": "Added {n} image(s)",
+        "addedPartial": "Added {n} image(s), {m} file(s) rejected or failed to read",
+        "allRejected": "All {n} files were rejected or failed to read",
+        "listModeNoThumbs": "List mode shows no thumbnails, nothing to refresh",
+        "nothingToRefresh": "No images to refresh",
+        "refreshFailed": "Failed to refresh thumbnails",
+        "gridMode": "Switched to grid view (thumbnails shown)",
+        "listMode": "Switched to list view (no thumbnails, saves memory)",
+        "selectToDelete": "Please select images to delete first",
+        "processingBusy": "Processing in progress, please wait...",
+        "allSucceeded": "All {action} succeeded ({n} image(s))",
+        "allFailed": "All {action} failed ({n} image(s))",
+        "partial": "{ok} succeeded, {fail} failed"
+    },
+    "confirm": {
+        "migrateCache": "Switching the cache backend will migrate cached data of all {n} images. Continue?\n\nTarget: {label}",
+        "clearLocalStorage": "Clear all localStorage data?\n\nThe page will reload to apply default settings."
+    },
+    "alert": {
+        "storageFull": "Storage is full and images cannot be added.\n\nPlease delete some imported images and retry, or import fewer images at once.",
+        "storageFailed": "Failed to store image: {msg}",
+        "deleteFailed": "Failed to delete image: {msg}",
+        "viewerLoadFailed": "Viewer.js resources failed to load\n\nThe basic image viewer will be used instead.\nFor the full experience, check your network connection or local resources and refresh.",
+        "popupBlocked": "Please allow pop-ups to view the license information",
+        "processingBusy": "Processing in progress, please wait..."
+    },
+    "error": {
+        "unknown": "Unknown error",
+        "dataMissing": "Image data not found",
+        "webpUnsupported": "WebP is not supported by this browser",
+        "originalMissing": "Original image data not found",
+        "canvasToBlobNull": "Canvas toBlob returned null (format: {mime})",
+        "workerFailed": "Web Worker failed: {msg}",
+        "workerMessageFailed": "Web Worker message transfer failed",
+        "quotaExceeded": "Storage is full. Please remove some images and retry",
+        "storageWriteFailed": "Storage write failed: {msg}",
+        "indexedDbNotInit": "IndexedDB not initialized, storage unavailable"
+    },
+    "settings": {
+        "title": "Advanced Settings",
+        "qualityTitle": "Image Quality",
+        "qualityDesc": "Output quality control for lossy formats such as JPG and WebP",
+        "qualityLabel": "Quality",
+        "losslessWebp": "Lossless WebP",
+        "losslessWebpTooltip": "WebP ignores the quality parameter when enabled",
+        "backgroundTitle": "Background Color",
+        "backgroundDesc": "Background fill for formats without an alpha channel, such as JPEG and BMP",
+        "debugTitle": "Debug",
+        "debugDesc": "Log output, storage behavior and image viewer configuration",
+        "storageConfig": "Storage Config",
+        "viewerJs": "Viewer.js",
+        "pickrJs": "Pickr",
+        "timer": "Processing Timer",
+        "cacheBackend": "Cache Backend",
+        "logLevel": "Log Level",
+        "clearConfig": "Clear Config",
+        "hex": "HEX:",
+        "r": "R:",
+        "g": "G:",
+        "b": "B:"
+    },
+    "storage": {
+        "auto": "Auto",
+        "cacheApi": "Cache API",
+        "indexeddb": "IndexedDB",
+        "unavailable": "Unavailable",
+        "indicatorCacheApi": "Currently using Cache API storage (better performance)",
+        "indicatorIndexedDb": "Currently using IndexedDB storage",
+        "switchTargetAuto": "Auto (neither Cache API nor IndexedDB available)"
+    },
+    "log": {
+        "title": "Logs",
+        "clear": "Clear Logs",
+        "empty": "No logs",
+        "searchEmpty": "No matching logs",
+        "searchPlaceholder": "Search logs",
+        "timestamp": "Show timestamps",
+        "autoscroll": "Auto-scroll",
+        "copy": "Copy filtered logs",
+        "copied": "Logs copied",
+        "copyFailed": "Copy failed",
+        "jumpLatest": "Jump to latest",
+        "minimize": "Minimize",
+        "restoreWindow": "Expand",
+        "dock": "Dock to bottom",
+        "undock": "Undock",
+        "status": "{total} total / {shown} shown",
+        "statusTotal": "{total} total",
+        "common": {
+            "processFailed": "Processing failed: {msg}",
+            "saveFailed": "Save failed: {msg}",
+            "failed": "Failed: {msg}",
+            "addFailed": "Add failed: {msg}",
+            "imageNotFound": "Image not found: {id}",
+            "initFailed": "Initialization failed: {msg}",
+            "imageLoadFailed": "Image failed to load",
+            "sourcesFailed": "All sources failed; related features unavailable"
+        },
+        "batch": "Batch",
+        "batchSave": "Batch Save",
+        "import": {
+            "label": "Image Import",
+            "done": "{added} image(s) added, {failed} file(s) failed",
+            "arrayBufferFailed": "arrayBuffer read failed, trying FileReader: {msg}",
+            "fileReaderFailed": "FileReader also failed, trying createImageBitmap directly: {msg}",
+            "convertedToPng": "Image converted to PNG for storage (fallback)",
+            "extractFailed": "ZIP extraction failed: {msg}",
+            "invalidEntriesSkipped": "Skipped {n} non-image entry(ies) in ZIP",
+            "workerFallback": "ZIP Worker failed, falling back to main-thread extraction: {msg}",
+            "invalidImageContent": "File content is not a valid image"
+        },
+        "delete": {
+            "label": "Image Delete",
+            "deletedSelected": "Deleted {n} selected image(s)",
+            "deletedImage": "Deleted: {name}",
+            "deleteError": "Operation failed: {msg}"
+        },
+        "manage": "Image Manage",
+        "timer": {
+            "label": "Processing Timer",
+            "summary": "{op}processed {n} image(s) in {time}"
+        },
+        "storage": {
+            "label": "Storage Adapter",
+            "usingCacheApi": "Using Cache API",
+            "usingIndexedDb": "Using IndexedDB",
+            "cacheApiUnavailable": "Cache API unavailable, switching to IndexedDB",
+            "indexedDbUnavailable": "IndexedDB unavailable, switching to Cache API",
+            "cacheApiDegraded": "Cache API unavailable, falling back to IndexedDB: {msg}",
+            "indexedDbFailed": "IndexedDB unavailable: {msg}",
+            "allBackendsUnavailable": "No storage backend available; image processing cannot be cached",
+            "cacheBackendSwitched": "Cache backend switched to: {label}",
+            "switchFailed": "Switch failed: {msg}",
+            "actualBackend": "actually using {backend}",
+            "switchFailedDataLost": "Switch to {target} failed, {n} cached item(s) lost",
+            "migrated": "Migrated {n} cached item(s){extra}",
+            "migratedFailedPart": ", {n} failed",
+            "migrationReadFailed": "Failed to read old backend cache: {msg}",
+            "migrationReadSkipped": "{n} cached item(s) could not be read and will not be migrated",
+            "migrationAllFailed": "Data migration failed entirely: {n} item(s) could not be written to the new backend",
+            "cacheApiRecreateFailed": "Cache API rebuild failed: {msg}",
+            "cacheApiRebuildFellBack": "Fell back to IndexedDB and cleared: {msg}",
+            "indexedDbFallbackFailed": "IndexedDB fallback failed: {msg}",
+            "clearNoBackend": "No backend available, cannot run cleanup",
+            "deleteNoBackend": "No backend available when deleting image {id}; cache residue may remain",
+            "readTimeout": "Storage read timeout"
+        },
+        "localStorage": {
+            "label": "localStorage",
+            "cleared": "All data cleared"
+        },
+        "zip": {
+            "label": "ZIP",
+            "unavailable": "fflate not loaded; packing unavailable",
+            "failed": "Packing failed: {msg}",
+            "createFailed": "Creation failed: {msg}",
+            "notLoaded": "fflate not loaded; cannot extract {name}",
+            "timeout": "fflate load timeout ({sec}s)",
+            "internalError": "fflate internal error: AsyncZipDeflate ondata callback not set"
+        },
+        "thumbnail": {
+            "label": "Thumbnail",
+            "drawFailed": "Drawing failed: {msg}",
+            "updateFailed": "Update failed: {msg}",
+            "loadFailed": "Load failed: {name} - {msg}"
+        },
+        "thumbs": {
+            "label": "Thumbnail Refresh",
+            "blobMissing": "Blob data not found",
+            "done": "{ok} succeeded, {fail} failed",
+            "processError": "Processing error: {msg}",
+            "failedDetail": "Failure details: {name} - {msg}"
+        },
+        "viewer": {
+            "label": "Viewer.js",
+            "getImageDataFailed": "Could not get image data: {id}",
+            "getBlobFailed": "Failed to get image Blob: {msg}",
+            "galleryCreateFailed": "Failed to create gallery container: {msg}",
+            "initError": "Error during initialization: {msg}",
+            "destroyError": "Failed to destroy instance: {msg}",
+            "loadFailedDetail": "Resources failed to load",
+            "loadTimeout": "Load timeout ({sec}s)",
+            "previewRefreshFailed": "Failed to refresh current preview: {msg}",
+            "usingLocalFallback": "{type} resources fell back to local assets",
+            "imageDataMissing": "Image data not found",
+            "imageAlt": "Image {n}",
+            "imageLoadTimeout": "Image load timeout ({n}s)",
+            "imageGetException": "Image fetch exception: {msg}",
+            "loadedImages": "{n} image(s) loaded",
+            "loadedImagesPartial": "{n} image(s) loaded, {ids} failed",
+            "currentImageNotLoaded": "Current image is not fully loaded yet",
+            "targetImageNotFound": "Target image not found in DOM: {id}"
+        },
+        "basicViewer": {
+            "label": "Basic Viewer",
+            "releaseBlobUrlFailed": "Failed to release Blob URL: {msg}"
+        },
+        "color": {
+            "label": "Color Picker",
+            "pickrNotLoaded": "Pickr not loaded"
+        },
+        "canvas": {
+            "label": "Canvas Pool",
+            "discarded": "Discarding malformed cached canvas ({w}x{h}), rebuilt {key}"
+        },
+        "curveCache": {
+            "label": "Curve Cache",
+            "stats": "Hit rate {hitRate}% ({hits}/{q}) | entries {size}/{max} | frequency {minF}~{maxF} | evictions {evictions} | accesses {access}"
+        },
+        "webp": {
+            "label": "WebP Support Check",
+            "result": "Result: {result}",
+            "yes": "supported",
+            "no": "not supported"
+        },
+        "worker": {
+            "label": "Worker Pool",
+            "unavailable": "Unavailable; falling back to sync processing: {msg}",
+            "unavailableSerial": "Unavailable; falling back to serial processing",
+            "poolExhausted": "Threads exhausted"
+        },
+        "serviceWorker": {
+            "label": "Service Worker",
+            "registered": "Registered: {scope}",
+            "registerFailed": "Registration failed: {msg}"
+        },
+        "overlay": {
+            "label": "Overlay",
+            "cleaned": "Cleaned {n} leftover item(s)",
+            "cleanFailed": "Cleanup failed: {msg}"
+        },
+        "runtime": {
+            "label": "Runtime Error",
+            "uncaught": "Uncaught error: {msg}",
+            "unhandledRejection": "Unhandled Promise rejection: {msg}"
+        },
+        "console": "Console"
+    },
+    "view": {
+        "switchTitle": "Toggle view",
+        "refreshTitle": "Refresh list",
+        "loading": "Loading…",
+        "clickToPreview": "Click to preview image"
+    },
+    "i18n": {
+        "label": "Language",
+        "getTemplate": "Get Reference Language File",
+        "importBtn": "Import language file",
+        "removeBtn": "Remove current language",
+        "hint": "Pick a built-in language or import a custom .json language file (see i18n/template.json)",
+        "imported": "Language \"{name}\" imported",
+        "replaceConfirm": "A custom language named \"{name}\" already exists. Overwrite it?",
+        "invalidFile": "Could not parse language file: {msg}",
+        "reservedId": "Language id \"{id}\" is reserved by a built-in language. Change [meta] id",
+        "missingMeta": "Language file is missing a [meta] section or name field",
+        "removeConfirm": "Remove custom language \"{name}\"?"
+    },
+    "license": {
+        "title": "Open Source Licenses",
+        "backToGallery": "Back to Gallery",
+        "pageTitle": "Open Source Licenses - Image Obfuscation Tool",
+        "toolDesc": "A lightweight pure-frontend image obfuscation/deobfuscation tool based on Hilbert curves",
+        "viewerDesc": "JavaScript image viewer",
+        "fflateDesc": "Tiny 8kB library with high-performance compression",
+        "pickrDesc": "Lightweight, embeddable JavaScript color picker",
+        "faviconTitle": "Favicon Assets",
+        "faviconDesc": "The root favicon.svg and favicon/PWA assets under img/icons/favicon/ (excluding source code), licensed under CC BY-NC-SA 4.0",
+        "fullMpl": "Full MPL 2.0 License",
+        "viewFull": "View full license",
+        "ccViewFull": "View the full CC BY-NC-SA 4.0 license",
+        "loadFailed": "Failed to load license file"
+    },
+    "zip": {
+        "fileNamePrefix": "obfuscated-images",
+        "noImages": "No supported image formats found in the ZIP file",
+        "added": "Added {n} image(s) from ZIP{extra}",
+        "addedFailedPart": ", {n} file(s) failed",
+        "extractFailed": "ZIP extraction failed: {msg}",
+        "packUnavailable": "ZIP packing unavailable (fflate library not loaded)",
+        "streamError": "ZIP stream write error, packing aborted",
+        "noImagesToPack": "Packing failed, no images available",
+        "packDone": "Packing done, downloaded {n} image(s){extra}",
+        "packFailedPart": ", {n} failed",
+        "createFailed": "ZIP creation failed: {msg}"
+    }
+}
