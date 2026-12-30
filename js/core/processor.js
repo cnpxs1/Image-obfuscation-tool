@@ -5,7 +5,7 @@
 
 /**
  * 发送给像素 Worker 的任务对象
- * @typedef {{mode?: 'pixel', srcBuffer: ArrayBuffer, curve: PackedCurve, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
+ * @typedef {{mode?: 'pixel', srcBuffer: ArrayBuffer, curve: CurveData, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
  */
 
 /**
@@ -15,7 +15,7 @@
 
 /**
  * 发送给 Worker 的 OffscreenCanvas 完整图像处理任务
- * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} ImageTask
+ * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: CurveData, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} ImageTask
  */
 
     // ---- Worker 池并发处理 ----
@@ -28,9 +28,10 @@
     // 小图仍占 1 个槽位，保持 2×Worker 的 I/O 预取并发。
     const LARGE_TASK_PIXELS = 10000000;
 
-    /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用 permutePixelsByCurve/unpackCurve 的同一份源码） */
+    /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用置换与两种曲线还原函数的同一份源码） */
     const PIXEL_WORKER_CODE = `
         const permutePixelsByCurve = ${permutePixelsByCurve.toString()};
+        const unpackTemplateCurve = ${unpackTemplateCurve.toString()};
         const unpackCurve = ${unpackCurve.toString()};
 
         // 曲线按尺寸缓存，主线程只传紧凑编码，同一尺寸只在 Worker 内解包一次
@@ -399,7 +400,7 @@
 
         /**
          * 提交 OffscreenCanvas 完整图像处理任务到空闲 Worker，无空闲时排队。
-         * @param {{blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} task
+         * @param {{blob: Blob, width: number, height: number, curve: CurveData, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} task
          * @returns {Promise<{blob: Blob, thumbBlob: Blob | null}>}
          */
         processImage(task) {

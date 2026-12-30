@@ -6,22 +6,25 @@
 // 2. 紧凑曲线展开：像素置换前还原为完整 Uint32Array；
 // 3. 曲线构造：矩形细分 → 模板/线段 → 2bit 方向码与稀疏异常表。
 //
-// 紧凑曲线格式：packed 每字节从低位起保存 4 个 2bit 方向码
-// （0:+1，1:-1，2:+width，3:-width）；first 为首像素线性索引，
-// exceptions 为升序的 [步位置, 实际 delta] 列表。
+// 曲线缓存有两种格式：
+// 1. 小图（≤128×128）沿用 PackedCurve：每字节从低位起保存 4 个 2bit 方向码
+//    （0:+1，1:-1，2:+width，3:-width）；first 为首像素线性索引，
+//    exceptions 为升序的 [步位置, 实际 delta] 列表。
+// 2. 大图为 TemplateCurve：只保存模板字典与少量模板/线段命令，字节数更少；
+//    Worker 消费前仍先还原成完整 Uint32Array，之后复用同一条置换热路径。
 //
-// 遍历、模板、紧凑写出与展开函数会被序列化并注入 Worker，
-// 必须自包含，不能引用本文件的其他辅助函数。
+// 遍历、模板、紧凑写出与展开函数会被序列化并注入 Worker；
+// 注入时必须把它们依赖的函数一并放入源码，不能引用未注入的函数或外层常量。
 //
 // unpackCurve() 的按字节四步展开及各异常分支是性能特化，
 // 重复代码用于保持 V8 直线循环的优化效果，不应合并成通用 helper。
 
     // 希尔伯特曲线缓存 — LFU-Aging 策略（新条目以平均频率起步 + 周期性老化）
-    // 缓存保存紧凑编码（2 bit/步 + 稀疏异常表），不再保存完整 Uint32Array：
-    // 5143 万像素（9207×5586）的曲线由约 196MB 降到约 12.3MB，可以同时缓存更多不同尺寸。
+    // 小图缓存 2bit/步紧凑曲线，大图缓存模板命令计划，不再保存完整 Uint32Array：
+    // 5143 万像素（9207×5586）的模板缓存约 291KB，可同时保留更多不同尺寸。
     const curveCache = new Map();
     const MAX_CACHE_SIZE = 128;
-    // 紧凑曲线约占 0.25 字节/像素（另加极少量异常表）。
+    // 小图 2bit 曲线约占 0.25 字节/像素，大图模板计划更小（另加极少量异常表）。
     // 仍保留字节预算，避免大量超大图曲线占满内存。
     const MAX_CACHE_BYTES = 256 * 1024 * 1024;
     let curveCacheBytes = 0;
@@ -30,11 +33,11 @@
     let curveWorkerEntries = [];
     let curveWorkerUrl = null;
     let curveWorkerNextId = 0;
-    /** @type {Map<number, { resolve: (curve: PackedCurve) => void, reject: (reason?: any) => void }>} */
+    /** @type {Map<number, { resolve: (curve: CurveData) => void, reject: (reason?: any) => void }>} */
     const curveWorkerPending = new Map();
     /** @type {Array<{id: number, width: number, height: number}>} */
     const curveWorkerQueue = [];
-    /** @type {Map<string, Promise<{curve: PackedCurve, offset: number}>>} */
+    /** @type {Map<string, Promise<{curve: CurveData, offset: number}>>} */
     const curveAsyncPending = new Map();
 
     /**
@@ -70,12 +73,79 @@
 
     // ── 紧凑曲线展开 ──
     /**
+     * 把模板命令格式的紧凑缓存还原成完整索引。
+     * 该函数会被注入到像素 Worker，必须保持自包含。
+     * @param {TemplateCurve} enc
+     * @returns {Uint32Array}
+     */
+    function unpackTemplateCurve(enc) {
+        const n = enc.totalPixels;
+        const out = new Uint32Array(n);
+        if (n === 0) return out;
+        const width = enc.width;
+        const deltas = [1, -1, width, -width];
+        const templateCount = enc.templateFirst.length;
+        /** @type {Int32Array[]} */
+        const templateOffsets = new Array(templateCount);
+
+        // 先还原每种模板的相对偏移；模板像素通常远少于整图，可一次解码后复用。
+        for (let t = 0; t < templateCount; t++) {
+            const len = enc.templateLengths[t];
+            const offsets = new Int32Array(len);
+            if (len > 0) {
+                let pixel = enc.templateFirst[t];
+                offsets[0] = pixel;
+                const codeBase = enc.templateCodeOffsets[t];
+                const exceptionStart = enc.templateExceptionOffsets[t];
+                const exceptionEnd = enc.templateExceptionOffsets[t + 1];
+                let exceptionPos = exceptionStart;
+                let outPos = 1;
+                for (let k = 0; k < len - 1; k++) {
+                    if (exceptionPos < exceptionEnd && enc.templateExceptions[exceptionPos] === k) {
+                        pixel += enc.templateExceptions[exceptionPos + 1];
+                        exceptionPos += 2;
+                    } else {
+                        const byte = enc.templateCodes[codeBase + (k >> 2)];
+                        pixel += deltas[(byte >> ((k & 3) << 1)) & 3];
+                    }
+                    offsets[outPos++] = pixel;
+                }
+            }
+            templateOffsets[t] = offsets;
+        }
+
+        // 按命令顺序写回完整索引：模板命令整段复制相对偏移，线段命令逐点步进。
+        let outPos = 0;
+        const commandCount = enc.commandLengths.length;
+        for (let c = 0; c < commandCount; c++) {
+            const len = enc.commandLengths[c];
+            const templateId = enc.templateIds[c];
+            if (templateId >= 0) {
+                const offsets = templateOffsets[templateId];
+                const base = enc.origins[c];
+                for (let j = 0; j < len; j++) out[outPos++] = base + offsets[j];
+            } else {
+                let pixel = enc.origins[c];
+                const step = deltas[enc.stepCodes[c]];
+                for (let j = 0; j < len; j++) {
+                    out[outPos++] = pixel;
+                    pixel += step;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
      * 把紧凑曲线还原成可供置换使用的 Uint32Array。
      * 该函数会被注入到像素 Worker，必须保持自包含。
-     * @param {PackedCurve} enc
+     * @param {CurveData} enc
      * @returns {Uint32Array}
      */
     function unpackCurve(enc) {
+        if (enc.format === 'template') {
+            return unpackTemplateCurve(/** @type {TemplateCurve} */ (enc));
+        }
         const n = enc.totalPixels;
         const out = new Uint32Array(n);
         if (n === 0) return out;
@@ -210,19 +280,43 @@
     }
 
     /**
+     * 模板曲线各缓冲区占用的总字节数。
+     * @param {TemplateCurve} enc
+     * @returns {number}
+     */
+    function templateCurveByteSize(enc) {
+        return enc.origins.byteLength + enc.commandLengths.byteLength +
+            enc.templateIds.byteLength + enc.stepCodes.byteLength +
+            enc.templateFirst.byteLength + enc.templateLengths.byteLength +
+            enc.templateCodeOffsets.byteLength + enc.templateCodes.byteLength +
+            enc.templateExceptionOffsets.byteLength + enc.templateExceptions.byteLength;
+    }
+
+    /**
+     * 两种曲线缓存格式统一按缓冲区字节数计入 LFU 缓存预算。
+     * @param {CurveData} enc
+     * @returns {number}
+     */
+    function curveByteSize(enc) {
+        return enc.format === 'template'
+            ? templateCurveByteSize(/** @type {TemplateCurve} */ (enc))
+            : packedCurveByteSize(/** @type {PackedCurve} */ (enc));
+    }
+
+    /**
      * 把已生成的紧凑曲线按 LFU-Aging 规则写入缓存；若同尺寸已存在则直接复用现有条目。
      * @param {string} key
-     * @param {PackedCurve} packedCurve
-     * @returns {{curve: PackedCurve, offset: number}}
+     * @param {CurveData} curve
+     * @returns {{curve: CurveData, offset: number}}
      */
-    function storeCurveInCache(key, packedCurve) {
+    function storeCurveInCache(key, curve) {
         const existing = curveCache.get(key);
         if (existing) return existing.data;
 
-        const offset = Math.round((Math.sqrt(5) - 1) / 2 * packedCurve.totalPixels);
+        const offset = Math.round((Math.sqrt(5) - 1) / 2 * curve.totalPixels);
         // 淘汰：同时受条数与字节预算约束，但至少保留一条
         // （否则超预算的巨图会每次都被淘汰、每次重新生成）
-        const newBytes = packedCurveByteSize(packedCurve);
+        const newBytes = curveByteSize(curve);
         while (curveCache.size > 0 &&
                (curveCache.size >= MAX_CACHE_SIZE || curveCacheBytes + newBytes > MAX_CACHE_BYTES)) {
             let m = Infinity, o = Infinity, v = null;
@@ -232,14 +326,14 @@
                     { m = e.frequency; o = e.lastAccess; v = k; }
             }
             if (v === null) break;
-            curveCacheBytes -= packedCurveByteSize(curveCache.get(v).data.curve);
+            curveCacheBytes -= curveByteSize(curveCache.get(v).data.curve);
             curveCache.delete(v);
             cacheEvictions++;
         }
         let s = 0;
         for (const e of curveCache.values()) s += e.frequency;
         const n = curveCache.size;
-        const data = { curve: packedCurve, offset };
+        const data = { curve: curve, offset };
         curveCache.set(key, { data, frequency: n ? Math.max(1, Math.ceil(s / n)) : 1, lastAccess: accessCounter });
         curveCacheBytes += newBytes;
         return data;
@@ -249,7 +343,7 @@
      * 获取指定尺寸的紧凑曲线与偏移（带 LFU-Aging 缓存）。
      * @param {number} width
      * @param {number} height
-     * @returns {{curve: PackedCurve, offset: number}}
+     * @returns {{curve: CurveData, offset: number}}
      */
     function getCachedCurveEntry(width, height) {
         const key = `${width}x${height}`;
@@ -265,8 +359,8 @@
             return entry.data;
         }
         cacheMisses++;
-        const packedCurve = hilbert2DPacked(width, height);
-        const data = storeCurveInCache(key, packedCurve);
+        const curve = buildCompactCurve(width, height);
+        const data = storeCurveInCache(key, curve);
         if (shouldLog) logCacheStats();
         return data;
     }
@@ -290,7 +384,7 @@
     // ── 曲线 Worker：源码注入、池与并发请求 ──
     /**
      * 曲线 Worker 的源码；主线程预检与实际任务共用。
-     * 注入顺序：traverseCurveRect → createOrderSink → buildTemplateOffsets → createPackedSink → hilbert2DPacked。
+     * 注入顺序：遍历/模板辅助 → 两种曲线写出器 → 格式选择与转移缓冲区收集。
      * @returns {string}
      */
     function buildCurveWorkerSource() {
@@ -300,11 +394,16 @@
             'const buildTemplateOffsets = ' + buildTemplateOffsets.toString() + ';',
             'const createPackedSink = ' + createPackedSink.toString() + ';',
             'const hilbert2DPacked = ' + hilbert2DPacked.toString() + ';',
+            'const createTemplateCurveSink = ' + createTemplateCurveSink.toString() + ';',
+            'const hilbert2DTemplate = ' + hilbert2DTemplate.toString() + ';',
+            'const templateCurveByteSize = ' + templateCurveByteSize.toString() + ';',
+            'const collectCurveTransferables = ' + collectCurveTransferables.toString() + ';',
+            'const buildCompactCurve = ' + buildCompactCurve.toString() + ';',
             'self.onmessage = function(e) {',
             '    const d = e.data;',
             '    try {',
-            '        const packedCurve = hilbert2DPacked(d.width, d.height);',
-            '        self.postMessage({ id: d.id, curve: packedCurve }, [packedCurve.packed.buffer]);',
+            '        const curve = buildCompactCurve(d.width, d.height);',
+            '        self.postMessage({ id: d.id, curve: curve }, collectCurveTransferables(curve));',
             '    } catch (err) {',
             "        self.postMessage({ id: d.id, error: String((err && err.message) || err) });",
             '    }',
@@ -445,7 +544,7 @@
     /**
      * @param {number} width
      * @param {number} height
-     * @returns {Promise<PackedCurve>}
+     * @returns {Promise<CurveData>}
      */
     function requestCurveFromWorker(width, height) {
         if (ensureCurveWorkers().length === 0) {
@@ -464,7 +563,7 @@
      * Worker 不可用、创建失败或执行失败时回退主线程同步生成，功能保持不变。
      * @param {number} width
      * @param {number} height
-     * @returns {Promise<{curve: PackedCurve, offset: number}>}
+     * @returns {Promise<{curve: CurveData, offset: number}>}
      */
     function getCachedCurveAsync(width, height) {
         const key = `${width}x${height}`;
@@ -487,8 +586,8 @@
                 // Worker 不可用或失败：回退主线程同步生成紧凑曲线，并沿用本次 miss 记账。
                 const cached = curveCache.get(key);
                 if (cached) return cached.data;
-                const packedCurve = hilbert2DPacked(width, height);
-                const data = storeCurveInCache(key, packedCurve);
+                const curve = buildCompactCurve(width, height);
+                const data = storeCurveInCache(key, curve);
                 if (shouldLog) logCacheStats();
                 return data;
             })
@@ -954,4 +1053,195 @@
             traverseCurveRect(width, 0, 0, 0, height, width, 0, templateLimit, sink);
         }
         return sink.finish();
+    }
+
+    /**
+     * 面向缓存写出的紧凑模板命令计划：唯一模板用 2bit 局部方向码保存，
+     * 每条命令只记录起点、长度、模板编号或线段步进方向。
+     * 该函数会被注入曲线 Worker，只能依赖同样被注入的遍历/模板辅助函数。
+     * @param {number} width
+     * @param {number} height
+     * @returns {CurveSink & { finish: () => TemplateCurve }}
+     */
+    function createTemplateCurveSink(width, height) {
+        /** @type {Map<string, number>} */
+        const templateIdsByKey = new Map();
+        const origins = [];
+        const commandLengths = [];
+        const templateIds = [];
+        const stepCodes = [];
+        const templateFirst = [];
+        const templateLengths = [];
+        const templateCodeOffsets = [0];
+        /** @type {Uint8Array[]} */
+        const templateCodeChunks = [];
+        const templateExceptionOffsets = [0];
+        const templateExceptions = [];
+        let totalCodeBytes = 0;
+
+        /**
+         * @param {number} delta
+         * @returns {number}
+         */
+        const codeOf = function(delta) {
+            if (delta === 1) return 0;
+            if (delta === -1) return 1;
+            if (delta === width) return 2;
+            if (delta === -width) return 3;
+            return -1;
+        };
+
+        /**
+         * @param {number} cellW
+         * @param {number} cellH
+         * @param {number} sX1
+         * @param {number} sY1
+         * @param {number} sX2
+         * @param {number} sY2
+         * @returns {number}
+         */
+        const getTemplate = function(cellW, cellH, sX1, sY1, sX2, sY2) {
+            const key = cellW + 'x' + cellH + ':' + sX1 + ',' + sY1 + ',' + sX2 + ',' + sY2;
+            const existing = templateIdsByKey.get(key);
+            if (existing !== undefined) return existing;
+            if (templateFirst.length >= 32767) {
+                const error = /** @type {Error & { code?: string }} */ (new Error('too many curve templates'));
+                error.code = 'CURVE_TEMPLATE_FALLBACK';
+                throw error;
+            }
+            const offsets = buildTemplateOffsets(cellW, cellH, sX1, sY1, sX2, sY2, width);
+            const len = offsets.length;
+            const id = templateFirst.length;
+            templateIdsByKey.set(key, id);
+            templateFirst.push(offsets[0]);
+            templateLengths.push(len);
+            const codes = new Uint8Array(Math.ceil((len > 1 ? len - 1 : 0) / 4));
+            for (let k = 0; k < len - 1; k++) {
+                const delta = offsets[k + 1] - offsets[k];
+                let code = codeOf(delta);
+                if (code < 0) {
+                    templateExceptions.push(k, delta);
+                    code = 0;
+                }
+                codes[k >> 2] |= code << ((k & 3) << 1);
+            }
+            totalCodeBytes += codes.length;
+            templateCodeChunks.push(codes);
+            templateCodeOffsets.push(totalCodeBytes);
+            templateExceptionOffsets.push(templateExceptions.length);
+            return id;
+        };
+
+        return {
+            template: function(base, cellW, cellH, sX1, sY1, sX2, sY2) {
+                const id = getTemplate(cellW, cellH, sX1, sY1, sX2, sY2);
+                origins.push(base);
+                commandLengths.push(templateLengths[id]);
+                templateIds.push(id);
+                stepCodes.push(0);
+            },
+            line: function(start, step, count) {
+                const code = codeOf(step);
+                if (code < 0) {
+                    const error = /** @type {Error & { code?: string }} */ (new Error('curve template line step is not adjacent'));
+                    error.code = 'CURVE_TEMPLATE_FALLBACK';
+                    throw error;
+                }
+                origins.push(start);
+                commandLengths.push(count);
+                templateIds.push(-1);
+                stepCodes.push(code);
+            },
+            finish: function() {
+                const templateCodes = new Uint8Array(totalCodeBytes);
+                let offset = 0;
+                for (let i = 0; i < templateCodeChunks.length; i++) {
+                    templateCodes.set(templateCodeChunks[i], offset);
+                    offset += templateCodeChunks[i].length;
+                }
+                return {
+                    format: 'template',
+                    width: width,
+                    height: height,
+                    totalPixels: width * height,
+                    origins: Int32Array.from(origins),
+                    commandLengths: Uint32Array.from(commandLengths),
+                    templateIds: Int16Array.from(templateIds),
+                    stepCodes: Uint8Array.from(stepCodes),
+                    templateFirst: Int32Array.from(templateFirst),
+                    templateLengths: Uint32Array.from(templateLengths),
+                    templateCodeOffsets: Uint32Array.from(templateCodeOffsets),
+                    templateCodes: templateCodes,
+                    templateExceptionOffsets: Uint32Array.from(templateExceptionOffsets),
+                    templateExceptions: Int32Array.from(templateExceptions)
+                };
+            }
+        };
+    }
+
+    /**
+     * 生成模板命令格式的曲线缓存。消费端会先把它还原成完整 Uint32Array，
+     * 再走现有置换热路径，因此这里只优化缓存体积与首次还原速度。
+     * @param {number} width
+     * @param {number} height
+     * @param {number} templateLimit
+     * @returns {TemplateCurve}
+     */
+    function hilbert2DTemplate(width, height, templateLimit) {
+        const sink = createTemplateCurveSink(width, height);
+        if (width >= height) {
+            traverseCurveRect(width, 0, 0, width, 0, 0, height, templateLimit, sink);
+        } else {
+            traverseCurveRect(width, 0, 0, 0, height, width, 0, templateLimit, sink);
+        }
+        return sink.finish();
+    }
+
+    /**
+     * 收集曲线缓存中可转移的缓冲区，供曲线 Worker 零拷贝回传。
+     * @param {CurveData} curve
+     * @returns {ArrayBufferLike[]}
+     */
+    function collectCurveTransferables(curve) {
+        if (curve.format !== 'template') return [curve.packed.buffer];
+        const templateCurve = /** @type {TemplateCurve} */ (curve);
+        return [
+            templateCurve.origins.buffer,
+            templateCurve.commandLengths.buffer,
+            templateCurve.templateIds.buffer,
+            templateCurve.stepCodes.buffer,
+            templateCurve.templateFirst.buffer,
+            templateCurve.templateLengths.buffer,
+            templateCurve.templateCodeOffsets.buffer,
+            templateCurve.templateCodes.buffer,
+            templateCurve.templateExceptionOffsets.buffer,
+            templateCurve.templateExceptions.buffer
+        ];
+    }
+
+    /**
+     * 选择曲线缓存格式：≤128×128 保持 2bit 路径；更大尺寸生成紧凑模板计划，
+     * 只有模板计划的字节数确实小于 2bit packed 时才采用，否则回退 2bit。
+     * 该函数会被注入曲线 Worker，只能依赖同样被注入的函数；阈值使用字面量。
+     * @param {number} width
+     * @param {number} height
+     * @returns {CurveData}
+     */
+    function buildCompactCurve(width, height) {
+        const total = width * height;
+        const templateMinPixels = 128 * 128;
+        if (total <= templateMinPixels) return hilbert2DPacked(width, height);
+        // 实测中等尺寸用 1024 可减少模板重复覆盖；大图用 4096 控制命令数量。
+        const templateLimit = total >= 300000 ? 4096 : 1024;
+        try {
+            const templateCurve = hilbert2DTemplate(width, height, templateLimit);
+            const steps = total > 1 ? total - 1 : 0;
+            const packedBufferBytes = (steps + 3) >> 2;
+            if (templateCurveByteSize(templateCurve) < packedBufferBytes) {
+                return templateCurve;
+            }
+        } catch (_) {
+            // 模板只是缓存优化，生成异常时回退已验证的 2bit 路径。
+        }
+        return hilbert2DPacked(width, height);
     }
