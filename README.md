@@ -34,7 +34,7 @@ Image-obfuscation-tool 是一个完全在浏览器本地运行的图像工具。
 
 <https://cnpxs1.github.io/Image-obfuscation-tool/>
 
-该站点由 GitHub Pages 从 `main` 分支的 `docs/` 目录构建并发布；`docs/` 内容由 CI 在推送到 `main` 后从 `dist/static` 镜像并提交。
+该站点由 GitHub Actions 构建 `dist/static`，再通过 GitHub Pages 官方 Actions 直接发布。仓库需要在 GitHub 的 `Settings → Pages → Build and deployment → Source` 中选择 **GitHub Actions**。
 
 ### 本地运行
 
@@ -65,7 +65,7 @@ pnpm preview
 | `dist/image-obfuscation-tool-static.zip` | `dist/static` 的 ZIP 压缩包（包根目录附带 `server.py`，兼容性优先） |
 | `dist/image-obfuscation-tool-static.7z` | `dist/static` 的 7z 压缩包（包根目录附带 `server.py`，体积更小） |
 
-压缩包根目录包含站点文件和 `server.py`，但 `server.py` 不会复制到 `dist/static/`。多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 的发布源为 `main` 分支的 `docs/` 目录，本地构建的 `dist/` 不入库。
+压缩包根目录包含站点文件和 `server.py`，但 `server.py` 不会复制到 `dist/static/`。多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 由 Actions 直接发布 `dist/static`，本地构建的 `dist/` 不入库。
 
 ### 无 Node 环境预览
 
@@ -192,7 +192,7 @@ python server.py
 
 ```plaintext
 Image-obfuscation-tool/
-├── .github/workflows/ci.yml       # GitHub Actions：构建静态站点并更新 docs
+├── .github/workflows/ci.yml       # GitHub Actions：构建并部署 GitHub Pages
 ├── package.json                   # 依赖与构建脚本
 ├── pnpm-lock.yaml                 # 依赖锁定文件
 ├── pnpm-workspace.yaml            # pnpm 工作区与构建脚本许可配置
@@ -224,7 +224,7 @@ Image-obfuscation-tool/
 │   ├── build-entry.js             # Vite 构建占位入口
 │   ├── build-single.mjs           # 生成完全自包含的单文件 HTML
 │   └── zip-static.mjs             # 调用 7-Zip 打包静态站点
-├── docs/                          # CI 更新到仓库的多文件构建产物（GitHub Pages）
+├── docs/                          # 旧版 Pages 分支发布产物（不再由 CI 更新）
 ├── dist/                          # 本地构建产物（不入库）
 ├── server.py                      # 支持 gzip / no-cache 的本地静态服务器
 ├── sw.js                          # Service Worker
@@ -241,7 +241,7 @@ Image-obfuscation-tool/
 └── .gitignore                     # Git 忽略规则
 ```
 
-`assets/`、`js/i18n/builtin-langs.js`、`dist/` 与 `dev-docs/` 为生成或本地内容，不进入版本库；`docs/` 由 CI 自动提交。
+`assets/`、`js/i18n/builtin-langs.js`、`dist/` 与 `dev-docs/` 为生成或本地内容，不进入版本库；`docs/` 保留为旧版分支部署产物，当前 Actions 部署流程不再更新它。
 
 ## 开发与构建
 
@@ -296,8 +296,8 @@ pnpm build --langs=zh-CN,en-US
 
 ### CI 与部署
 
-- GitHub Actions 仅在推送到 `main` 时执行 `pnpm build:static`，并上传 `static-web` artifact。
-- 推送到 `main` 时，workflow 还会把 `dist/static` 镜像到 `docs/` 并自动提交推送；随后由 GitHub Pages 从 `main` 分支的 `docs/` 目录构建发布。
+- 推送到 `main` 或手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
+- 仓库的 Pages 来源必须设为 **GitHub Actions**（`Settings → Pages → Build and deployment → Source`）；`docs/` 不再由 CI 更新。
 - CI 只构建多文件静态站点，不构建单文件 HTML、ZIP 或 7z；这两类产物需要在本地运行 `pnpm build` 生成。
 - `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
 

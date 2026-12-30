@@ -1,16 +1,19 @@
-name: Build Static Site
+name: Build and Deploy Static Site
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
-  group: static-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   build-static:
@@ -37,6 +40,9 @@ jobs:
       - name: Build static site
         run: pnpm build:static
 
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
       - name: Upload static build
         uses: actions/upload-artifact@v7
         with:
@@ -45,24 +51,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Update repository docs
-        if: github.event_name == 'push'
-        run: |
-          # 将多文件站点镜像到仓库 docs/（GitHub Pages 的发布源只能是 / 或 /docs）
-          rm -rf docs
-          mkdir -p docs
-          cp -r dist/static/. docs/
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/static
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # 历史产物目录 dist/ 不再入库，顺带清理
-          git rm -r --cached --ignore-unmatch --quiet dist
-          git add -A -f docs
-          if git diff --cached --quiet; then
-            echo "docs 无变化，跳过提交"
-            exit 0
-          fi
-
-          git commit -m "chore(docs): 更新构建产物 [skip ci]"
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+  deploy-pages:
+    needs: build-static
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -9,7 +9,7 @@ assets/
 # 由 i18n/*.json 生成的内联语言快照（pnpm gen-langs / dev / typecheck / build 自动生成）
 js/i18n/builtin-langs.js
 
-# 项目构建打包产物（dist 由 CI 自动更新到仓库，本地默认忽略）
+# 项目本地构建产物
 dist/
 build/
 
