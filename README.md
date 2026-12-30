@@ -67,6 +67,31 @@ pnpm preview
 
 压缩包根目录包含站点文件和 `server.py`，但 `server.py` 不会复制到 `dist/static/`。多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 由 Actions 直接发布 `dist/static`，本地构建的 `dist/` 不入库。
 
+### Windows 桌面端（Tauri 2）
+
+Windows 桌面端使用 Tauri 2 动态加载外置网页资源，像素处理和预览逻辑仍由同一份 `dist/static` 提供；桌面端归档解压与“打包下载”由同目录的完整 `7z.dll` 完成。需要 Windows 10/11 x64、WebView2 Runtime、Node.js、pnpm、Rust 1.94+、Visual Studio C++ 桌面生成工具和 Windows SDK。
+
+```bash
+pnpm install
+pnpm desktop:dev      # 启动 Vite + Tauri 开发窗口
+pnpm desktop:test     # 运行 Rust 会话存储、归档解压与 7z.dll 导出的单元测试
+pnpm desktop:build    # 生成 Windows 前端并打包便携式 ZIP
+```
+
+便携式压缩包输出到 `dist/desktop/image-obfuscation-tool_<版本>_x64-portable.zip`。压缩包根目录包含 `Image Obfuscation Tool.exe`、完整的 `7z.dll`、`7-Zip-LICENSE.txt`、可见的 `web/` 网页目录、`README.txt` 和项目许可证文件，完整解压后直接运行 EXE 即可，无需安装，也不会生成独立安装程序。EXE 不内嵌网页；启动时动态读取同目录的 `web/`，通过本地 `iotweb` 协议加载。`web/` 缺失或缺少必要入口文件（`index.html`、`js/app.js`、`js/desktop/bridge.js`）时会直接弹出错误并退出，不使用内嵌回退。更新 Web 时用 `pnpm build:static` 的 `dist/static` 内容替换整个 `web/` 后重启程序即可。`7z.dll` 必须与 EXE 保持同级，缺失时导入压缩包会显示 `7z.dll 不可用` 的错误。`pnpm desktop:dev` 开发模式仍由 Vite 提供页面。运行需要 Windows 10/11 x64 与 WebView2 Runtime（Windows 通常已预装，便携包不内置运行时）。应用图标直接复用 `img/icons/favicon/RGBA/Image_obfuscation_tool_alpha.ico`，并复制到 `src-tauri/icons/icon.ico` 供 Tauri 使用。
+
+桌面端与网页端的文件行为不同：
+
+- 普通图片导入后只记录原文件路径，不把原图复制到 Cache API、IndexedDB 或应用临时目录。处理、预览和导出按需读取原文件；原文件被修改后再次读取会拿到最新内容，被移动或删除时会显示原图不可用，且应用不会写回原文件。
+- 压缩包由完整 `7z.dll` 打开，其中直接包含的受支持图片（PNG、JPEG、GIF、BMP、WebP）会解压到 **EXE 同级的 `.cache`**：`<EXE 目录>\.cache\session-*`。7-Zip 支持 ZIP、7Z、RAR、TAR、CAB、ISO 等常见归档；不递归解压归档内再次打包的归档，暂不支持带密码的归档。删除图片时会删除对应的解压文件；无可用图片时不会保留空的解压目录。
+- 桌面端会话图片记录、原图引用、处理结果、缩略图、导出暂存和删除清理由 Rust 后端统一管理。处理结果（`current_`）、缩略图和导出暂存保存到本次启动的 AppData 会话目录：`%LOCALAPPDATA%\com.cnpxs1.imageobfuscation\sessions\session-*`；导出完成或取消会清理本次导出暂存。原压缩包不被修改，也不会读入 JS 内存。
+- 桌面端开启“打包下载”时，会逐张转码到 Rust 导出暂存目录，再由 `7z.dll` 写出 ZIP 并替换用户确认的目标文件；网页端仍由 fflate 在浏览器内生成 ZIP。当前桌面端导出格式仍为 ZIP。
+- 正常退出会删除本次 AppData 会话目录和 EXE 同级的 `.cache` 会话目录；异常结束遗留的会话目录会在后续启动时清理超过 24 小时的部分。程序所在目录需要可写。
+- 图片和压缩包的导入、拖放以及图片导出使用 Windows 原生选择器。单张图片使用“另存为”；一次保存多张图片时只选择一次目标目录，重名文件自动追加 ` (1)` 等序号，不覆盖已有文件。取消保存不会记为失败。
+- 清除配置、删除或替换自定义语言等确认操作在桌面端使用 Windows 原生警告确认框；网页端仍使用浏览器 `confirm()`，网页业务逻辑不变。
+- 桌面端不注册 Service Worker，也不使用 Cache API / IndexedDB 保存图片；高级设置中的浏览器“缓存方案”会隐藏，侧栏改为显示会话临时文件占用。
+- `web/` 中的文件可以直接查看和修改，请只使用可信网页资源：替换网页后，其中的脚本拥有与桌面程序相同的本机文件访问能力。
+
 ### 无 Node 环境预览
 
 发布包（ZIP / 7z 解压后的目录）可直接使用：`server.py` 已放在与 `index.html` 同级的包根目录，在该目录执行：
@@ -208,6 +233,7 @@ Image-obfuscation-tool/
 │   ├── cdn.js                     # CDN 加载与本地 / 内联回退
 │   ├── app.js                     # 全局状态与批量操作
 │   ├── events.js                  # DOMContentLoaded 事件绑定
+│   ├── desktop/bridge.js          # Windows Tauri 原生文件桥接（网页端不启用）
 │   ├── utils/                     # 常量、DOM 工具、日志、Canvas 池
 │   ├── core/                      # 希尔伯特曲线、图像处理、存储适配
 │   ├── io/                        # 文件导入、格式编码、缩略图、ZIP
@@ -223,8 +249,10 @@ Image-obfuscation-tool/
 │   ├── build.mjs                  # 完整构建入口，解析 --langs 并串联构建步骤
 │   ├── build-entry.js             # Vite 构建占位入口
 │   ├── build-single.mjs           # 生成完全自包含的单文件 HTML
+│   ├── package-desktop.mjs        # 将 Windows EXE、外置 web/ 与项目许可证组装为便携式 ZIP
 │   └── zip-static.mjs             # 调用 7-Zip 打包静态站点
 ├── dist/                          # 本地构建产物（不入库）
+├── src-tauri/                     # Tauri 2 Windows 桌面壳、权限、图标、Rust 会话存储与 7z.dll 归档层；empty-web/ 为不内嵌网页的占位 frontendDist
 ├── server.py                      # 支持 gzip / no-cache 的本地静态服务器
 ├── sw.js                          # Service Worker
 ├── manifest.json                  # PWA 清单
@@ -259,6 +287,10 @@ Image-obfuscation-tool/
 | `pnpm typecheck` | 使用 `tsc --checkJs` 与 suggestion diagnostics 检查 `js/` 与 `sw.js`（不产出文件） |
 | `pnpm check:duplicates` | 使用 jscpd 检查 JS / CSS 源码中的重复代码块 |
 | `pnpm preview` | 预览 `dist/static`（默认监听 `0.0.0.0:4173`） |
+| `pnpm desktop:dev` | 启动 Vite 与 Tauri 桌面开发窗口 |
+| `pnpm desktop:test` | 运行 `src-tauri` 下的 Rust 单元测试 |
+| `pnpm desktop:build` | 构建 `dist/static`、不内嵌网页的 Windows EXE 与带外置 `web/`、`7z.dll` 的便携式 ZIP |
+| `pnpm desktop:package` | 将已构建的 Windows EXE、`7z.dll` 和外置 `web/` 重新组装为便携式 ZIP |
 
 `pnpm build` 的流程为：同步第三方资源并生成语言快照，然后执行 `vite build`、单文件构建和压缩包构建。
 
@@ -296,6 +328,7 @@ pnpm build --langs=zh-CN,en-US
 ### CI 与部署
 
 - 推送到 `main` 或手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
+- `.github/workflows/windows-desktop.yml` 在手动触发或推送 `v*` 标签时，在 `windows-latest` 上执行类型检查、Rust 测试和便携式压缩包构建，并上传 ZIP artifact。
 - 仓库的 Pages 来源必须设为 **GitHub Actions**（`Settings → Pages → Build and deployment → Source`），发布内容来自 Actions 上传的 Pages artifact，不写入仓库。
 - CI 只构建多文件静态站点，不构建单文件 HTML、ZIP 或 7z；这两类产物需要在本地运行 `pnpm build` 生成。
 - `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
@@ -337,8 +370,9 @@ pnpm build --langs=zh-CN,en-US
 | 库 | 版本 | 用途 | 许可证 |
 | --- | --- | --- | --- |
 | [ViewerJS](https://github.com/fengyuanchen/viewerjs) | 1.15.2 | 图片预览、缩放、旋转、翻转与播放 | MIT |
-| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | ZIP 压缩与解压缩 | MIT |
+| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | 网页端 ZIP 压缩与解压缩 | MIT |
 | [Pickr](https://github.com/Simonwep/pickr) | 1.10.3 | 颜色选择器 | MIT |
+| [7-Zip](https://www.7-zip.org/)（桌面端 `7z.dll`） | 26.06 | 桌面端归档解压与 ZIP 导出打包 | GNU LGPL 2.1+、unRAR 限制、BSD 3-clause / BSD 2-clause |
 
 ### 构建依赖
 

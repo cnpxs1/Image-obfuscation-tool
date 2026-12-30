@@ -15,10 +15,14 @@
             this.storeName = 'imageBlobs';
             this.db = null;
             this.cacheName = 'image-obfuscation-cache-v1';
-            /** @type {'auto'|'cache-api'|'indexeddb'} 用户偏好的后端 */
+            /** @type {'auto'|'cache-api'|'indexeddb'|'native'} 用户偏好的后端 */
             this.preference = 'auto';
             /** @type {string} 实际使用的后端名称 */
             this.activeBackend = '';
+            /** 桌面端由原生会话文件层接管，不接触 Cache API / IndexedDB */
+            this.native = !!(window.DesktopBridge && window.DesktopBridge.isDesktop);
+            /** @type {Map<string, string>} 当前应用会话内已知的键与 MIME 类型 */
+            this.nativeTypes = new Map();
             this.ready = this._init();
         }
 
@@ -26,6 +30,17 @@
          * @param {boolean} [logSelection=true] 是否记录最终选中的存储后端
          */
         async _init(logSelection = true) {
+            if (this.native) {
+                this.preference = 'native';
+                this.activeBackend = 'native';
+                if (logSelection) logDebug(t('log.storage.label'), t('log.storage.usingNative'));
+                setTimeout(() => {
+                    updateCacheIndicator('Native');
+                    updateCacheSelectOptions();
+                }, 100);
+                return;
+            }
+
             // 读取用户偏好（直接读 localStorage，避免依赖尚未定义的 loadSetting）
             let saved = null;
             try { saved = localStorage.getItem('cacheBackend'); } catch (e) { /* 忽略 */ }
@@ -100,6 +115,8 @@
          * @param {'auto'|'cache-api'|'indexeddb'} newPreference
          */
         async reinit(newPreference) {
+            // 桌面端的存储由原生会话层决定，网页缓存方案设置不参与迁移。
+            if (this.native) return;
             // 自旋锁：等待上一次 reinit 完成，防止并发调用导致数据迁移竞争
             if (this._reinitializing) {
                 try { await this._reinitializing; } catch (e) { /* 前次切换失败，继续尝试 */ }
@@ -250,6 +267,11 @@
         async set(key, blob) {
             await this.ready;
             try {
+                if (this.native) {
+                    await /** @type {any} */ (window.DesktopBridge).writeTemp(key, blob);
+                    this.nativeTypes.set(key, blob.type || '');
+                    return;
+                }
                 if (this.backend) {
                     const response = new Response(blob, {
                         headers: { 'Content-Type': blob.type || 'image/png' }
@@ -278,6 +300,11 @@
          */
         async get(key) {
             await this.ready;
+            if (this.native) {
+                const bytes = await /** @type {any} */ (window.DesktopBridge).readStorageKey(key);
+                if (!bytes) return null;
+                return new Blob([bytes], { type: this.nativeTypes.get(key) || '' });
+            }
             if (this.backend) {
                 const response = await this.backend.match(key);
                 if (!response) return null;
@@ -285,6 +312,17 @@
             } else {
                 return this._dbTransaction('readonly', store => store.get(key));
             }
+        }
+
+        /**
+         * 桌面端原图文件已由 Rust 按图片 ID 登记，这里只记录界面读取所需的 MIME。
+         * 网页端不会调用此方法。
+         * @param {string} imageId
+         * @param {string} mime
+         */
+        async registerOriginal(imageId, mime) {
+            if (!this.native) throw new Error(t('desktop.unsupportedInBrowser'));
+            this.nativeTypes.set(`original_${imageId}`, mime || '');
         }
 
         /**
@@ -304,6 +342,11 @@
          */
         async delete(key) {
             await this.ready;
+            if (this.native) {
+                await /** @type {any} */ (window.DesktopBridge).deleteStorageKey(key);
+                this.nativeTypes.delete(key);
+                return;
+            }
             if (this.backend) {
                 await this.backend.delete(key);
             } else {
@@ -313,6 +356,11 @@
 
         async clear() {
             await this.ready;
+            if (this.native) {
+                await /** @type {any} */ (window.DesktopBridge).clearSession();
+                this.nativeTypes.clear();
+                return;
+            }
             if (this.backend) {
                 try {
                     await caches.delete(this.cacheName);
@@ -362,7 +410,13 @@
          * @param {string} id
          */
         async deleteImageData(id) {
-            if (this.backend) {
+            if (this.native) {
+                await /** @type {any} */ (window.DesktopBridge).deleteImage(id);
+                this.nativeTypes.delete(`original_${id}`);
+                this.nativeTypes.delete(`current_${id}`);
+                this.nativeTypes.delete(`thumb_${id}`);
+                return;
+            } else if (this.backend) {
                 // Cache API：三路并发删除安全
                 await Promise.all([
                     this.delete(`original_${id}`),

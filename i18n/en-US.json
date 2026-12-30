@@ -33,7 +33,8 @@
         "import": "Import",
         "encrypt": "Obfuscate",
         "restore": "Restore",
-        "save": "Save"
+        "save": "Save",
+        "desktopStorageUsed": "Session temporary files {size}"
     },
     "common": {
         "encrypt": "Obfuscate",
@@ -199,7 +200,8 @@
         "unavailable": "Unavailable",
         "indicatorCacheApi": "Currently using Cache API storage (better performance)",
         "indicatorIndexedDb": "Currently using IndexedDB storage",
-        "switchTargetAuto": "Auto (neither Cache API nor IndexedDB available)"
+        "switchTargetAuto": "Auto (neither Cache API nor IndexedDB available)",
+        "indicatorNative": "Original files referenced in place; processed results last for this session"
     },
     "log": {
         "title": "Logs",
@@ -276,7 +278,8 @@
             "indexedDbFallbackFailed": "IndexedDB fallback failed: {msg}",
             "clearNoBackend": "No backend available, cannot run cleanup",
             "deleteNoBackend": "No backend available when deleting image {id}; cache residue may remain",
-            "readTimeout": "Storage read timeout"
+            "readTimeout": "Storage read timeout",
+            "usingNative": "Using desktop original references and session temporary files"
         },
         "localStorage": {
             "label": "localStorage",
@@ -402,6 +405,32 @@
         "viewFull": "View full license",
         "ccViewFull": "View the full CC BY-NC-SA 4.0 license",
         "loadFailed": "Failed to load license file"
+    },
+    "desktop": {
+        "label": "Desktop Files",
+        "pickImportTitle": "Choose images or archives",
+        "importFilter": "Images and archives",
+        "pickExportFolder": "Choose batch export folder",
+        "saveAsTitle": "Save As",
+        "confirmTitle": "Confirm",
+        "confirmOk": "OK",
+        "confirmCancel": "Cancel",
+        "outputFilter": "{ext} File",
+        "sourceUnavailable": "The original file was moved, deleted, or cannot be read: {name}",
+        "fileUnavailable": "The file cannot be read: {name}",
+        "originalMissing": "The original file reference does not exist",
+        "dialogUnavailable": "The system file dialog is unavailable",
+        "tempFailed": "Failed to read or write session temporary files: {msg}",
+        "saveFailed": "Failed to save the file: {msg}",
+        "invalidImage": "The file is not a recognized image: {name}",
+        "importFailed": "Import failed: {msg}",
+        "dragUnavailable": "Native file drag and drop is unavailable: {msg}",
+        "unsupportedInBrowser": "Original file path references are only available in the desktop app",
+        "extractingArchive": "Extracting archive...",
+        "noImagesInArchive": "No supported images found in the archive",
+        "archiveEngineFailed": "7z.dll is unavailable: {msg}",
+        "archiveFailed": "Failed to extract the archive: {msg}",
+        "archiveCacheFailed": "Failed to write to the .cache folder next to the program: {msg}"
     },
     "zip": {
         "fileNamePrefix": "obfuscated-images",

@@ -431,10 +431,10 @@
 
         const removeBtn = document.getElementById('lang-remove-btn');
         if (removeBtn) {
-            removeBtn.addEventListener('click', function () {
+            removeBtn.addEventListener('click', async function () {
                 const lang = findLanguage(I18n.langId);
                 if (!lang || lang.builtin) return;
-                if (!confirm(t('i18n.removeConfirm', { name: lang.name }))) return;
+                if (!(await confirmDangerousAction(t('i18n.removeConfirm', { name: lang.name })))) return;
                 void removeLanguage(I18n.langId).catch(function (e) {
                     alert(t('i18n.invalidFile', { msg: e && e.message ? e.message : e }));
                 });
@@ -460,7 +460,7 @@
                         continue;
                     }
                     // 覆盖已存在的自定义语言
-                    if (!confirm(t('i18n.replaceConfirm', { name: existing.name }))) continue;
+                    if (!(await confirmDangerousAction(t('i18n.replaceConfirm', { name: existing.name })))) continue;
                 }
 
                 const entry = { id: id, name: parsed.meta.name, author: parsed.meta.author, json: text };

@@ -29,9 +29,9 @@ function updateCacheIndicator(cacheType) {
         indicator.textContent = cacheType;
         indicator.style.display = 'block';
         // 设置气泡提示数据
-        const tooltipText = cacheType === 'Cache API'
-            ? t('storage.indicatorCacheApi')
-            : t('storage.indicatorIndexedDb');
+        const tooltipText = cacheType === 'Native'
+            ? t('storage.indicatorNative')
+            : (cacheType === 'Cache API' ? t('storage.indicatorCacheApi') : t('storage.indicatorIndexedDb'));
         indicator.setAttribute('data-tooltip', tooltipText);
         indicator.removeAttribute('title');
 
@@ -367,8 +367,12 @@ function revokeBlobUrls(container) {
  * 触发浏览器下载 Blob
  * @param {Blob | MediaSource} blob
  * @param {string} fileName
+ * @returns {Promise<boolean>} 桌面端返回是否已保存；网页端始终返回 true
  */
 function downloadBlob(blob, fileName) {
+    if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
+        return window.DesktopBridge.saveBlob(/** @type {Blob} */ (blob), fileName);
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.download = fileName;
@@ -377,6 +381,26 @@ function downloadBlob(blob, fileName) {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 100);
+    return Promise.resolve(true);
+}
+
+/**
+ * 高危操作确认：桌面端使用原生确认框，网页端沿用浏览器 confirm()。
+ * 无法弹出确认框时按取消处理，避免清除配置等操作在用户未确认时执行。
+ * @param {string} message
+ * @returns {Promise<boolean>}
+ */
+async function confirmDangerousAction(message) {
+    const bridge = window.DesktopBridge;
+    if (bridge && bridge.isDesktop && typeof bridge.confirmAction === 'function') {
+        try {
+            return await bridge.confirmAction(message);
+        } catch (error) {
+            console.error('原生确认对话框不可用', error);
+            return false;
+        }
+    }
+    return confirm(message);
 }
 
 /**

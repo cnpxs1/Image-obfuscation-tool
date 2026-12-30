@@ -33,7 +33,8 @@
         "import": "导入",
         "encrypt": "混淆",
         "restore": "还原",
-        "save": "保存"
+        "save": "保存",
+        "desktopStorageUsed": "会话临时文件 {size}"
     },
     "common": {
         "encrypt": "混淆",
@@ -199,7 +200,8 @@
         "unavailable": "不可用",
         "indicatorCacheApi": "当前使用 Cache API 存储(性能更优)",
         "indicatorIndexedDb": "当前使用 IndexedDB 存储",
-        "switchTargetAuto": "自动选择（Cache API / IndexedDB 均不可用）"
+        "switchTargetAuto": "自动选择（Cache API / IndexedDB 均不可用）",
+        "indicatorNative": "原图直接引用，处理结果保存在本次会话"
     },
     "log": {
         "title": "日志",
@@ -276,7 +278,8 @@
             "indexedDbFallbackFailed": "IndexedDB 回退失败: {msg}",
             "clearNoBackend": "所有后端均不可用，无法执行清理操作",
             "deleteNoBackend": "删除图片 {id} 时无可用后端，可能产生缓存残留",
-            "readTimeout": "存储读取超时"
+            "readTimeout": "存储读取超时",
+            "usingNative": "使用桌面原图引用与会话临时文件"
         },
         "localStorage": {
             "label": "localStorage",
@@ -402,6 +405,32 @@
         "viewFull": "查看完整许可证",
         "ccViewFull": "查看 CC BY-NC-SA 4.0 协议全文",
         "loadFailed": "许可证文件加载失败"
+    },
+    "desktop": {
+        "label": "桌面文件",
+        "pickImportTitle": "选择图片或压缩包",
+        "importFilter": "图片和压缩包",
+        "pickExportFolder": "选择批量导出目录",
+        "saveAsTitle": "另存为",
+        "confirmTitle": "请确认",
+        "confirmOk": "确定",
+        "confirmCancel": "取消",
+        "outputFilter": "{ext} 文件",
+        "sourceUnavailable": "原始文件已移动、删除或无法读取：{name}",
+        "fileUnavailable": "文件无法读取：{name}",
+        "originalMissing": "原图引用不存在",
+        "dialogUnavailable": "系统文件对话框不可用",
+        "tempFailed": "会话临时文件读写失败：{msg}",
+        "saveFailed": "保存文件失败：{msg}",
+        "invalidImage": "文件不是可识别的图片：{name}",
+        "importFailed": "导入失败：{msg}",
+        "dragUnavailable": "原生文件拖放不可用：{msg}",
+        "unsupportedInBrowser": "只有桌面端支持原图路径引用",
+        "extractingArchive": "正在解压压缩包...",
+        "noImagesInArchive": "压缩包中未找到支持的图片",
+        "archiveEngineFailed": "7z.dll 不可用：{msg}",
+        "archiveFailed": "压缩包解压失败：{msg}",
+        "archiveCacheFailed": "无法写入程序目录下的 .cache：{msg}"
     },
     "zip": {
         "fileNamePrefix": "混淆图片",

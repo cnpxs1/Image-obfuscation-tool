@@ -161,8 +161,8 @@ function guardEmptySelection() {
 /**
  * 批量遍历目标图片的通用循环骨架，消除 processBatch / saveImages 中的重复代码
  * @param {string} actionVerbKey - 动作动词的翻译键（action.process / action.save ...）
- * @param {Function} processorFn - (imageData, imageId) => Promise<void>
- * @returns {Promise<{successCount: number, failureCount: number}|null>}
+ * @param {Function} processorFn - (imageData, imageId) => Promise<void|boolean>；返回 false 表示用户取消
+ * @returns {Promise<{successCount: number, failureCount: number, cancelled?: boolean}|null>}
  */
 async function forEachTargetImage(actionVerbKey, processorFn) {
     const targetIds = guardEmptySelection();
@@ -183,7 +183,9 @@ async function forEachTargetImage(actionVerbKey, processorFn) {
         }
 
         try {
-            await processorFn(imageData, imageId, i);
+            const result = await processorFn(imageData, imageId, i);
+            // 原生“另存为”被取消不算失败，也不再继续后续图片。
+            if (result === false) return { successCount, failureCount, cancelled: true };
             successCount++;
         } catch (error) {
             failureCount++;
@@ -223,18 +225,33 @@ async function processBatch(operation) {
  * @param {string} format
  */
 async function saveImages(format) {
+    let nativeBatchStarted = false;
     try {
         const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
+        if (window.DesktopBridge && window.DesktopBridge.isDesktop && !zipToggle?.checked) {
+            const ready = await window.DesktopBridge.beginImageSaveBatch(getTargetImageIds().length);
+            if (!ready) return;
+            nativeBatchStarted = true;
+        }
         if (zipToggle?.checked) {
-            await saveImagesAsZip(format);
+            if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
+                await window.DesktopBridge.saveImagesAsZip(format);
+            } else {
+                await saveImagesAsZip(format);
+            }
         } else {
-            await forEachTargetImage('action.save', async (/** @type {any} */ imageData) => {
-                await saveImageInFormat(imageData, format);
+            const result = await forEachTargetImage('action.save', async (/** @type {any} */ imageData) => {
+                return await saveImageInFormat(imageData, format);
             });
+            if (result && result.cancelled && batchStatusEl) batchStatusEl.innerHTML = '';
         }
     } catch (error) {
         logError(t('log.batchSave'), t('log.common.failed', { msg: error.message || t('error.unknown') }));
         showTempStatus(t('toast.saveFailed'));
+    } finally {
+        if (nativeBatchStarted) {
+            await window.DesktopBridge.endImageSaveBatch();
+        }
     }
 }
 
@@ -242,6 +259,7 @@ async function saveImages(format) {
  * 保存图片到本地（公共函数）
  * @param {AppImageData} imageData
  * @param {string} format
+ * @returns {Promise<boolean>} 用户取消原生保存对话框时返回 false
  */
 async function saveImageInFormat(imageData, format) {
     const blob = await storage.getCurrent(imageData.id);
@@ -256,7 +274,8 @@ async function saveImageInFormat(imageData, format) {
     const ext = getOutputExtension(targetFormat);
     const statusSuffix = getStatusInfo(imageData.scrambleLevel).suffix;
     const fileName = `${imageData.name.replace(/\.[^/.]+$/, '').replace(/[\\/:*?"<>|]/g, '_')}_${statusSuffix}.${ext}`;
-    downloadBlob(outputBlob, fileName);
+    const saved = await downloadBlob(outputBlob, fileName);
+    return saved !== false;
 }
 
 // =============================================

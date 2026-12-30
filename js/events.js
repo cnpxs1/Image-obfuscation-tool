@@ -544,6 +544,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 缓存方案下拉菜单
     bindSelect('cache-backend-select', 'cacheBackend', async (v) => {
+        // 桌面端由原生会话文件层接管，不执行浏览器缓存方案迁移。
+        if (storage.native) return;
         if (images.length > 0) {
             const effective = v === 'auto'
                 ? (BrowserSupport.isAvailable('cacheApi') ? 'cache-api' : (BrowserSupport.isAvailable('indexedDb') ? 'indexeddb' : ''))
@@ -551,7 +553,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const label = v === 'auto'
                 ? t('storage.auto') + '（' + (effective === 'cache-api' ? t('storage.cacheApi') : effective === 'indexeddb' ? t('storage.indexeddb') : t('storage.unavailable')) + '）'
                 : (v === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb'));
-            if (!confirm(t('confirm.migrateCache', { n: images.length, label: label }))) {
+            if (!(await confirmDangerousAction(t('confirm.migrateCache', { n: images.length, label: label })))) {
                 const el = /** @type {HTMLSelectElement | null} */ (document.getElementById('cache-backend-select'));
                 if (el) el.value = storage.preference;
                 saveSetting('cacheBackend', storage.preference);
@@ -571,8 +573,8 @@ document.addEventListener('DOMContentLoaded', function() {
     bindToggle('timer-toggle', 'processingTimer', (v) => { timerEnabled = v; });
 
     // 清除 localStorage 按钮
-    document.getElementById('clear-localstorage-btn')?.addEventListener('click', () => {
-        if (!confirm(t('confirm.clearLocalStorage'))) return;
+    document.getElementById('clear-localstorage-btn')?.addEventListener('click', async () => {
+        if (!(await confirmDangerousAction(t('confirm.clearLocalStorage')))) return;
         try {
             localStorage.clear();
             saveSetting('localStorageEnabled', 'true');
@@ -611,7 +613,9 @@ document.addEventListener('DOMContentLoaded', function() {
         updateImageCounter();
         for (const img of images) updateImageInfo(img.id);
         if (storage && storage.activeBackend) {
-            updateCacheIndicator(storage.activeBackend === 'cache-api' ? 'Cache API' : 'IndexedDB');
+            updateCacheIndicator(storage.activeBackend === 'native'
+                ? 'Native'
+                : (storage.activeBackend === 'cache-api' ? 'Cache API' : 'IndexedDB'));
         }
         if (logPanelVisible) renderLogPanel(currentFilter);
     });

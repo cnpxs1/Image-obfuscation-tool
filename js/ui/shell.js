@@ -404,7 +404,9 @@
         I18n.getReferenceJson().then(function (text) {
             let blob = new Blob([text], { type: 'application/json;charset=utf-8' });
             if (typeof downloadBlob === 'function') {
-                downloadBlob(blob, 'i18n-template.json');
+                void downloadBlob(blob, 'i18n-template.json').catch(function (error) {
+                    alert(t('i18n.invalidFile', { msg: error && error.message ? error.message : error }));
+                });
             }
         }).catch(function (err) {
             alert(t('i18n.invalidFile', { msg: err && err.message ? err.message : err }));
@@ -678,6 +680,19 @@
         let textEl = document.getElementById('storageUsage');
         let barEl = document.getElementById('storage-bar');
         if (!textEl) return;
+        if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
+            // 桌面端不使用浏览器缓存：只展示本次会话临时文件的实际占用。
+            if (barEl) barEl.style.width = '0%';
+            window.DesktopBridge.getSessionUsage().then(function (usage) {
+                textEl.textContent = t('shell.desktopStorageUsed', {
+                    size: formatFileSize(usage && usage.bytes ? usage.bytes : 0)
+                });
+                if (barEl) barEl.style.width = '0%';
+            }).catch(function () {
+                textEl.textContent = t('shell.storageUnavailable');
+            });
+            return;
+        }
         if (!navigator.storage || typeof navigator.storage.estimate !== 'function') {
             textEl.textContent = t('shell.storageUnavailable');
             return;

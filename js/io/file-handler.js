@@ -214,7 +214,17 @@
      * @returns {Promise<AppImageData>} imageData 对象（含 id、尺寸、格式等）
      */
     async function prepareImageData(file) {
-        const id = Date.now().toString(36) + (_batchIdCounter++).toString(36) + Math.random().toString(36).substring(2);
+        // 桌面端由 Rust 在登记文件时分配图片 ID，保证会话记录与界面图片使用同一主键。
+        const desktopEntry = /** @type {any} */ (file).__desktopFile;
+        const id = desktopEntry && desktopEntry.imageId
+            ? desktopEntry.imageId
+            : Date.now().toString(36) + (_batchIdCounter++).toString(36) + Math.random().toString(36).substring(2);
+
+        // 桌面端普通图片只登记原生路径引用；不读取/复制整张原图，也不写入浏览器缓存。
+        if (/** @type {any} */ (file).__desktopFile && window.DesktopBridge) {
+            return window.DesktopBridge.prepareImageReference(id, file);
+        }
+
         let blob;
         let originalFormat = file.type.split('/')[1]?.toUpperCase() || 'UNKNOWN';
         // file.slice 得到同字节的纯 Blob（零拷贝），省掉一次 arrayBuffer 读取与全量拷贝；

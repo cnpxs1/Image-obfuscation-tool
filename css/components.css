@@ -1458,3 +1458,8 @@ body.is-marquee-selecting {
         transform: translateX(18px);
     }
 }
+
+/* Windows 桌面端由原生会话文件层接管，隐藏不适用的浏览器缓存方案设置 */
+html[data-native-desktop="true"] .desktop-hide {
+    display: none !important;
+}
