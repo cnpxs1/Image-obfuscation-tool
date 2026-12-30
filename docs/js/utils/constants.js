@@ -1,1 +1,0 @@
-const MAX_LOGS=100,LEVEL_ORDER=["error","warn","info","log"],LOG_LEVEL_HIERARCHY=["off","error","warn","info","log"],MIME_MAP={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",gif:"image/gif",webp:"image/webp",bmp:"image/bmp"},VALID_EXTENSIONS=Object.keys(MIME_MAP),VALID_MIME_TYPES=[...new Set(Object.values(MIME_MAP))];

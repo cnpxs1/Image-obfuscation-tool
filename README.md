@@ -224,7 +224,6 @@ Image-obfuscation-tool/
 │   ├── build-entry.js             # Vite 构建占位入口
 │   ├── build-single.mjs           # 生成完全自包含的单文件 HTML
 │   └── zip-static.mjs             # 调用 7-Zip 打包静态站点
-├── docs/                          # 旧版 Pages 分支发布产物（不再由 CI 更新）
 ├── dist/                          # 本地构建产物（不入库）
 ├── server.py                      # 支持 gzip / no-cache 的本地静态服务器
 ├── sw.js                          # Service Worker
@@ -241,7 +240,7 @@ Image-obfuscation-tool/
 └── .gitignore                     # Git 忽略规则
 ```
 
-`assets/`、`js/i18n/builtin-langs.js`、`dist/` 与 `dev-docs/` 为生成或本地内容，不进入版本库；`docs/` 保留为旧版分支部署产物，当前 Actions 部署流程不再更新它。
+`assets/`、`js/i18n/builtin-langs.js`、`dist/` 与 `dev-docs/` 为生成或本地内容，不进入版本库。
 
 ## 开发与构建
 
@@ -297,7 +296,7 @@ pnpm build --langs=zh-CN,en-US
 ### CI 与部署
 
 - 推送到 `main` 或手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
-- 仓库的 Pages 来源必须设为 **GitHub Actions**（`Settings → Pages → Build and deployment → Source`）；`docs/` 不再由 CI 更新。
+- 仓库的 Pages 来源必须设为 **GitHub Actions**（`Settings → Pages → Build and deployment → Source`），发布内容来自 Actions 上传的 Pages artifact，不写入仓库。
 - CI 只构建多文件静态站点，不构建单文件 HTML、ZIP 或 7z；这两类产物需要在本地运行 `pnpm build` 生成。
 - `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
 
