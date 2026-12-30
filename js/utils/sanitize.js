@@ -44,12 +44,12 @@ function clearOverlays() {
         });
 
         if (cleanedCount > 0) {
-            logLog(t('log.msg.overlaysCleaned', { n: cleanedCount }));
+            logDebug(t('log.overlay.label'), t('log.overlay.cleaned', { n: cleanedCount }));
         }
 
         return cleanedCount;
     } catch (error) {
-        logError(t('log.category.overlay'), t('log.msg.overlayCleanFailed', { msg: error.message || error }));
+        logError(t('log.overlay.label'), t('log.overlay.cleanFailed', { msg: error.message || error }));
         return 0;
     }
 }

@@ -8,6 +8,7 @@
 // ---- 早期日志存根 ----
 // 使用隐式全局赋值（无 var/let/const），避免跨文件重复声明 SyntaxError
 logLog = function(...args) { console.log(...args); };
+logDebug = function(fileName, reason, metadata) { console.log('[LOG] ' + fileName + ' - ' + reason, metadata || {}); };
 logInfo = function(fileName, reason, metadata) { console.info('[INFO] ' + fileName + ' - ' + reason, metadata || {}); };
 logWarn = function(fileName, reason, metadata) { console.warn('[WARN] ' + fileName + ' - ' + reason, metadata || {}); };
 logError = function(fileName, reason, metadata) { console.error('[ERROR] ' + fileName + ' - ' + reason, metadata || {}); };
@@ -28,19 +29,22 @@ let INLINE_ASSETS = window.__INLINE_ASSETS__ || {};
  */
 function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, onAllFailed) {
     /**
-     * @param {string} failedUrl
      * @param {number} nextIndex
      */
-    function tryNext(failedUrl, nextIndex) {
-        console.warn('[WARN] ' + globalName + ' - 加载失败: ' + failedUrl);
+    function tryNext(nextIndex) {
         stateObj.loading = false;
         if (nextIndex < fallbackUrls.length) {
             load(fallbackUrls[nextIndex], nextIndex + 1);
         } else {
             stateObj.failed = true;
             if (typeof stateObj._reject === 'function') { stateObj._reject(new Error(globalName + ' 所有源均加载失败')); }
-            console.error('[ERROR] ' + globalName + ' - 所有源均加载失败');
-            if (onAllFailed) onAllFailed();
+            if (onAllFailed) {
+                onAllFailed();
+            } else if (typeof t === 'function') {
+                logError(globalName, t('log.common.sourcesFailed'));
+            } else {
+                console.error('[ERROR] ' + globalName + ' - 所有源均加载失败');
+            }
         }
     }
 
@@ -58,7 +62,6 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
             stateObj.loading = false;
             stateObj.loadedUrl = 'inline';
             if (typeof stateObj._resolve === 'function') { stateObj._resolve(); }
-            console.log(globalName + ' 使用内联降级资源');
             return;
         }
 
@@ -72,15 +75,13 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
                 stateObj.loading = false;
                 stateObj.loadedUrl = cdnUrl;
                 if (typeof stateObj._resolve === 'function') { stateObj._resolve(); }
-                console.log(globalName + ' 加载成功:', cdnUrl);
             } else {
-                console.warn('[WARN] ' + globalName + ' - 脚本加载但未定义，视为失败');
-                tryNext(cdnUrl, index);
+                tryNext(index);
             }
         };
         // 传入当前失败项的下标，tryNext 会从 fallbackUrls[index] 开始尝试，
         // 避免跳过第一个备选 CDN（原 index + 1 会导致 off-by-one）
-        script.onerror = function() { tryNext(cdnUrl, index); };
+        script.onerror = function() { tryNext(index); };
         document.head.appendChild(script);
     }
     load(primaryUrl, 0);
@@ -130,25 +131,24 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
         if (INLINE_ASSETS.viewer && window.Viewer) {
             if (isCss) viewerRes.cssLoaded = true; else viewerRes.jsLoaded = true;
             viewerRes.currentCDN = 'inline';
-            console.log('Viewer.js 使用内联降级资源 (' + type.toUpperCase() + ')');
             viewerRes._notifyReady();
             return;
         }
 
         let url = './assets/viewerjs/viewer.min.' + (isCss ? 'css' : 'js');
-        console.warn('[WARN] Viewer.js - CDN 加载失败，尝试本地 ' + type.toUpperCase());
+        logWarn('Viewer.js', (typeof t === 'function')
+            ? t('log.viewer.usingLocalFallback', { type: type.toUpperCase() })
+            : 'CDN 加载失败，改用本地 ' + type.toUpperCase());
 
         window.createViewerFallback(isCss ? 'link' : 'script', url,
             function() {
                 if (isCss) viewerRes.cssLoaded = true; else viewerRes.jsLoaded = true;
                 viewerRes.currentCDN = 'local';
-                console.log('本地 Viewer.js ' + type.toUpperCase() + ' 加载成功');
                 viewerRes._notifyReady();
             },
             function() {
-                console.error('[ERROR] Viewer.js - 本地 ' + type.toUpperCase() + ' 加载失败');
                 viewerRes.localFallback = true;
-                viewerRes._notifyFailed((typeof t === 'function') ? t('log.msg.viewerLoadFailedDetail') : 'Viewer.js 资源加载失败');
+                viewerRes._notifyFailed((typeof t === 'function') ? t('log.viewer.loadFailedDetail') : 'Viewer.js 资源加载失败');
                 if (!viewerRes.promptShown) {
                     viewerRes.promptShown = true;
                     setTimeout(function() {
@@ -159,23 +159,20 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
         );
     };
     window.loadCDNFallback = function(resourceType, failedCDN) {
-        console.warn('[WARN] Viewer.js - ' + failedCDN + ' ' + resourceType + ' 加载失败，降级');
         if (resourceType === 'css') {
             if (failedCDN === 'bootcdn') {
-                console.log('尝试 cdnjs CSS');
                 window.createViewerFallback('link',
                     'https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.15.2/viewer.min.css',
-                    function() { viewerRes.cssLoaded = true; viewerRes.currentCDN = 'cdnjs'; console.log('cdnjs CSS 加载成功'); viewerRes._notifyReady(); },
-                    function() { console.warn('[WARN] Viewer.js - cdnjs CSS 加载失败'); window.loadLocalViewerResource('css'); }
+                    function() { viewerRes.cssLoaded = true; viewerRes.currentCDN = 'cdnjs'; viewerRes._notifyReady(); },
+                    function() { window.loadLocalViewerResource('css'); }
                 );
             } else { window.loadLocalViewerResource('css'); }
         } else if (resourceType === 'js') {
             if (failedCDN === 'bootcdn') {
-                console.log('尝试 cdnjs JS');
                 window.createViewerFallback('script',
                     'https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.15.2/viewer.min.js',
-                    function() { viewerRes.jsLoaded = true; viewerRes.currentCDN = 'cdnjs'; console.log('cdnjs JS 加载成功'); viewerRes._notifyReady(); },
-                    function() { console.warn('[WARN] Viewer.js - cdnjs JS 加载失败'); window.loadLocalViewerResource('js'); }
+                    function() { viewerRes.jsLoaded = true; viewerRes.currentCDN = 'cdnjs'; viewerRes._notifyReady(); },
+                    function() { window.loadLocalViewerResource('js'); }
                 );
             } else { window.loadLocalViewerResource('js'); }
         }
@@ -188,6 +185,8 @@ window.pickrResources.promise = new Promise(function(resolve, reject) {
     window.pickrResources._resolve = resolve;
     window.pickrResources._reject = reject;
 });
+// 调用方可能稍后才等待该 Promise；先标记失败已处理，避免被全局 unhandledrejection 重复记录
+window.pickrResources.promise.catch(function() {});
 try {
     if (localStorage.getItem('pickrJs') !== 'false') {
         loadScriptWithFallback(
@@ -197,7 +196,7 @@ try {
                 'https://unpkg.com/@simonwep/pickr@1.10.3/dist/pickr.min.js',
                 './assets/pickr/pickr.min.js'
             ],
-            function() { logError('Pickr', (typeof t === 'function') ? t('log.msg.allSourcesFailed', { name: 'Pickr' }) : '所有源均加载失败，颜色选择器功能将不可用'); }
+            function() { logError('Pickr', (typeof t === 'function') ? t('log.common.sourcesFailed') : '所有源均加载失败，相关功能不可用'); }
         );
     } else {
         window.pickrResources._reject(new Error('Pickr 已被用户禁用'));
@@ -214,12 +213,13 @@ window.fflateResources.promise = new Promise(function(resolve, reject) {
     window.fflateResources._resolve = resolve;
     window.fflateResources._reject = reject;
 });
+window.fflateResources.promise.catch(function() {});
 
 function disableZipToggle() {
     let zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
     if (zipToggle) {
         zipToggle.disabled = true;
-        zipToggle.title = (typeof t === 'function') ? t('i18n.zipUnavailable') : 'fflate 库加载失败，ZIP 功能不可用';
+        zipToggle.title = (typeof t === 'function') ? t('zip.packUnavailable') : 'ZIP 打包功能不可用（fflate 库未加载）';
     }
 }
 
@@ -231,7 +231,7 @@ loadScriptWithFallback(
         './assets/fflate/fflate.js'
     ],
     function() {
-        logError('fflate', (typeof t === 'function') ? t('log.msg.allSourcesFailed', { name: 'fflate' }) : '所有源均加载失败，ZIP 功能将不可用');
+        logError('fflate', (typeof t === 'function') ? t('log.common.sourcesFailed') : '所有源均加载失败，相关功能不可用');
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', disableZipToggle);
         } else {
@@ -252,14 +252,13 @@ function getViewerLoadPromise() {
 
     window.viewerLoadPromise = new Promise(function(resolve, reject) {
         if (viewerRes.jsLoaded && viewerRes.cssLoaded && window.Viewer) { resolve(); return; }
-        if (viewerRes.localFallback) { reject(new Error((typeof t === 'function') ? t('log.msg.viewerLoadFailedDetail') : 'Viewer.js 资源加载失败')); return; }
+        if (viewerRes.localFallback) { reject(new Error((typeof t === 'function') ? t('log.viewer.loadFailedDetail') : 'Viewer.js 资源加载失败')); return; }
 
         viewerRes._resolve = resolve;
         viewerRes._reject = reject;
 
         viewerRes._timeout = setTimeout(function() {
-            logError('Viewer.js', (typeof t === 'function') ? t('log.msg.loadTimeout', { sec: 5 }) : '加载超时 (5s)');
-            reject(new Error((typeof t === 'function') ? t('log.msg.loadTimeout', { sec: 5 }) : 'Viewer.js 加载超时'));
+            reject(new Error((typeof t === 'function') ? t('log.viewer.loadTimeout', { sec: 5 }) : 'Viewer.js 加载超时'));
             viewerRes._resolve = viewerRes._reject = null;
         }, 5000);
     }).catch(function(err) {

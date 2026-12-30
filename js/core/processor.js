@@ -5,12 +5,17 @@
 
 /**
  * 发送给像素 Worker 的任务对象
- * @typedef {{mode?: 'pixel', srcBuffer: ArrayBuffer, curve: PackedCurve, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
+ * @typedef {{mode?: 'pixel', srcBuffer: ArrayBuffer, curve: CurveData, offset: number, key: string, encrypt: boolean, totalPixels: number}} PixelTask
+ */
+
+/**
+ * 交给图像 Worker 一并生成缩略图的参数（尺寸为像素，含布局键）
+ * @typedef {{ maxWidth: number, maxHeight: number, mime: string, quality: number, layoutKey: string }} ThumbTask
  */
 
 /**
  * 发送给 Worker 的 OffscreenCanvas 完整图像处理任务
- * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean}} ImageTask
+ * @typedef {{mode: 'image', blob: Blob, width: number, height: number, curve: CurveData, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} ImageTask
  */
 
     // ---- Worker 池并发处理 ----
@@ -18,10 +23,15 @@
     // 每个 Worker 只常驻最近一条展开后的曲线；紧凑编码只在尺寸变化时传入并解码一次。
     // 复用缓冲的上限（只保留一块）：超过此值不再缓存，避免大图长期占住内存
     const MAX_SPARE_BYTES = 256 * 1024 * 1024;
+    // 大图并发阈值（像素）：大图占 2 个槽位（一个完整 Worker 槽位），
+    // 这样每个 Worker 只保留一张大图在途，不再额外预取第二张，避免内存与 GC 压力；
+    // 小图仍占 1 个槽位，保持 2×Worker 的 I/O 预取并发。
+    const LARGE_TASK_PIXELS = 10000000;
 
-    /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用 permutePixelsByCurve/unpackCurve 的同一份源码） */
+    /** 像素置换 / OffscreenCanvas 完整处理 Worker 内联代码（复用置换与两种曲线还原函数的同一份源码） */
     const PIXEL_WORKER_CODE = `
         const permutePixelsByCurve = ${permutePixelsByCurve.toString()};
+        const unpackTemplateCurve = ${unpackTemplateCurve.toString()};
         const unpackCurve = ${unpackCurve.toString()};
 
         // 曲线按尺寸缓存，主线程只传紧凑编码，同一尺寸只在 Worker 内解包一次
@@ -96,7 +106,28 @@
                 permutePixelsByCurve(srcU32, dstU32, curveForTask, offsetForTask, data.encrypt);
                 ctx.putImageData(outImageData, 0, 0);
                 var blob = await canvas.convertToBlob({ type: 'image/png' });
-                self.postMessage({ blob: blob });
+                // 缩略图直接从处理完成的画布生成，避免主线程把刚编码的整图 PNG 再解码一遍。
+                // 任何失败都只返回 thumbBlob=null，由主线程回退到常规缩略图路径。
+                var thumbBlob = null;
+                if (data.thumb && data.thumb.maxWidth > 0 && data.thumb.maxHeight > 0) {
+                    try {
+                        var thumbScale = Math.min(data.thumb.maxWidth / width, data.thumb.maxHeight / height, 1);
+                        var thumbWidth = Math.max(1, Math.round(width * thumbScale));
+                        var thumbHeight = Math.max(1, Math.round(height * thumbScale));
+                        var thumbCanvas = new OffscreenCanvas(thumbWidth, thumbHeight);
+                        var thumbCtx = thumbCanvas.getContext('2d', { premultipliedAlpha: false });
+                        if (thumbCtx) {
+                            thumbCtx.drawImage(canvas, 0, 0, thumbWidth, thumbHeight);
+                            thumbBlob = await thumbCanvas.convertToBlob({
+                                type: data.thumb.mime || 'image/webp',
+                                quality: data.thumb.quality
+                            });
+                        }
+                    } catch (_) {
+                        thumbBlob = null;
+                    }
+                }
+                self.postMessage({ blob: blob, thumbBlob: thumbBlob });
             } catch (err) {
                 releaseImageResources();
                 self.postMessage({ error: String((err && err.message) || err), code: (err && err.code) || '' });
@@ -153,16 +184,55 @@
         /**
          * @param {number} max
          */
-        constructor(max) { this.max = max; this.count = 0; this.queue = []; }
-        acquire() {
-            if (this.count < this.max) { this.count++; return Promise.resolve(); }
-            return new Promise(function(/** @type {any} */ resolve) { this.queue.push(resolve); }.bind(this));
+        constructor(max) {
+            this.max = max;
+            this.count = 0;
+            /** @type {Array<{weight: number, resolve: (value?: any) => void}>} */
+            this.queue = [];
         }
-        release() {
-            this.count--;
-            const next = this.queue.shift();
-            if (next) { this.count++; next(); }
+        /**
+         * @param {number} [weight=1]
+         */
+        acquire(weight = 1) {
+            const w = Math.min(this.max, Math.max(1, Math.floor(weight) || 1));
+            if (this.queue.length === 0 && this.count + w <= this.max) {
+                this.count += w;
+                return Promise.resolve();
+            }
+            const self = this;
+            return new Promise(function(resolve) {
+                self.queue.push({ weight: w, resolve: resolve });
+                self._drain();
+            });
         }
+        /**
+         * @param {number} [weight=1]
+         */
+        release(weight = 1) {
+            const w = Math.min(this.max, Math.max(1, Math.floor(weight) || 1));
+            this.count = Math.max(0, this.count - w);
+            this._drain();
+        }
+        _drain() {
+            while (this.queue.length > 0) {
+                const next = this.queue[0];
+                if (this.count + next.weight > this.max) break;
+                this.queue.shift();
+                this.count += next.weight;
+                next.resolve();
+            }
+        }
+    }
+
+    /**
+     * 计算批处理任务占用的并发槽位。
+     * @param {{width: number, height: number}} imageData
+     * @param {number} maxSlots
+     * @returns {number}
+     */
+    function getBatchTaskWeight(imageData, maxSlots) {
+        const pixels = imageData.width * imageData.height;
+        return Math.min(maxSlots, pixels > LARGE_TASK_PIXELS ? 2 : 1);
     }
 
     // =============================================
@@ -257,6 +327,11 @@
             this._spare = { bytes: buffer.byteLength, buffer: buffer };
         }
 
+        /** 释放主线程复用的输出像素缓冲。 */
+        releaseSpareBuffer() {
+            this._spare = null;
+        }
+
         _init() {
             this._failed = false;
             if (!BrowserSupport.canTry('base')) {
@@ -318,14 +393,15 @@
                     self._dispatch(idle, task, resolve, reject);
                 } else {
                     self.queue.push({ task: task, resolve: resolve, reject: reject });
+                    self._processQueue();
                 }
             });
         }
 
         /**
          * 提交 OffscreenCanvas 完整图像处理任务到空闲 Worker，无空闲时排队。
-         * @param {{blob: Blob, width: number, height: number, curve: PackedCurve, offset: number, key: string, encrypt: boolean}} task
-         * @returns {Promise<Blob>}
+         * @param {{blob: Blob, width: number, height: number, curve: CurveData, offset: number, key: string, encrypt: boolean, thumb?: ThumbTask | null}} task
+         * @returns {Promise<{blob: Blob, thumbBlob: Blob | null}>}
          */
         processImage(task) {
             const self = this;
@@ -336,6 +412,7 @@
                     self._dispatch(idle, imageTask, resolve, reject);
                 } else {
                     self.queue.push({ task: imageTask, resolve: resolve, reject: reject });
+                    self._processQueue();
                 }
             });
         }
@@ -352,7 +429,7 @@
 
             entry.worker.onmessage = function(/** @type {MessageEvent} */ e) {
                 entry.busy = false;
-                const message = /** @type {{ dstBuffer?: ArrayBuffer, blob?: Blob, error?: string, code?: string }} */ (e.data);
+                const message = /** @type {{ dstBuffer?: ArrayBuffer, blob?: Blob, thumbBlob?: Blob | null, error?: string, code?: string }} */ (e.data);
                 if (message && message.error) {
                     const error = /** @type {Error & { code?: string }} */ (new Error(message.error));
                     error.code = message.code || '';
@@ -360,7 +437,7 @@
                     reject(error);
                 } else if (task.mode === 'image') {
                     entry.imageCache = true;
-                    resolve(message.blob);
+                    resolve({ blob: message.blob, thumbBlob: message.thumbBlob || null });
                 } else {
                     resolve(message.dstBuffer);
                 }
@@ -380,6 +457,7 @@
                 reject(err);
                 // 尝试重建 Worker 替代崩溃的实例，避免池容量持续缩减
                 self._tryRecreateWorker();
+                if (self.workers.length === 0) self._failed = true;
                 self._processQueue();
             };
 
@@ -394,7 +472,8 @@
                     width: task.width,
                     height: task.height,
                     encrypt: task.encrypt,
-                    key: task.key
+                    key: task.key,
+                    thumb: (/** @type {ImageTask} */ (task)).thumb || null
                 }
                 : {
                     srcBuffer: task.srcBuffer,
@@ -430,6 +509,7 @@
                 reject(e);
                 // 尝试重建 Worker 替代崩溃的实例
                 self._tryRecreateWorker();
+                if (self.workers.length === 0) self._failed = true;
                 self._processQueue();
             }
         }
@@ -468,10 +548,14 @@
             // 所有 Worker 均崩溃时，排空队列并 reject 全部等待任务，防止 Promise 永久 pending
             // 使用 while 循环 + try/catch 确保单个 reject 异常不影响后续任务处理
             if (this.workers.length === 0) {
+                // 仍有可用重建机会时先补建一个 Worker；重建也失败则标记池不可用，
+                // 后续批次直接走串行降级，避免每个任务都重复尝试创建 Worker。
+                if (!this._failed) this._tryRecreateWorker();
+                if (this.workers.length === 0) this._failed = true;
                 while (this.queue.length > 0) {
                     const item = this.queue.shift();
                     try {
-                        item.reject(new Error(t('log.msg.workerPoolExhausted')));
+                        item.reject(new Error(t('log.worker.poolExhausted')));
                     } catch (_) {
                         // reject 不应抛异常，但防御性捕获确保后续任务仍被处理
                     }
@@ -522,6 +606,8 @@
 
     /** Worker 池全局单例（懒初始化） */
     let _workerPool = null;
+    /** Worker 池不可用并已降级为串行时，仅提示一次 */
+    let workerFallbackWarned = false;
 
     /**
      * 获取 Worker 池单例
@@ -536,12 +622,16 @@
     }
 
     /**
-     * 处理线程数变化后：仅在 Worker 池空闲且大小不匹配时销毁，
-     * 下一次批处理/单张处理会按新线程数重建。
+     * 处理线程数变化或运行期 Worker 池失效后：仅在池空闲且需要重建时销毁，
+     * 下一次批处理/单张处理会按当前配置重建，避免临时故障后永久退回串行。
      */
     function refreshWorkerPoolForThreadCount() {
         if (!_workerPool) return;
-        if (_workerPool.size === getWorkerThreadCount()) return;
+        const wanted = getWorkerThreadCount();
+        const sizeChanged = _workerPool.size !== wanted;
+        const failedRecoverable = wanted > 0 && _workerPool.failed &&
+            _workerPool.workers.length === 0 && BrowserSupport.canTry('base');
+        if (!sizeChanged && !failedRecoverable) return;
         for (const entry of _workerPool.workers) {
             if (entry.busy) return;
         }
@@ -578,7 +668,7 @@
                     blob: testBlob,
                     width: 2,
                     height: 2,
-                    curve: packCurve(new Uint32Array([0, 1, 2, 3]), 2, 2),
+                    curve: hilbert2DPacked(2, 2),
                     offset: 0,
                     encrypt: false,
                     key: '2x2'
@@ -615,11 +705,13 @@
      * 处理完成后的统一收尾：写入当前 Blob → 更新元数据 → 刷新缩略图与信息展示
      * 串行降级路径与 Worker 并发路径共用，避免两处元数据记账逻辑漂移
      * @param {AppImageData} imageData - 图片数据对象
-     * @param {HTMLCanvasElement|null} canvas - 已写入处理后像素的画布；OffscreenCanvas 路径为 null，缩略图会从 Blob 重建
+     * @param {HTMLCanvasElement|null} canvas - 已写入处理后像素的画布；OffscreenCanvas 路径为 null，
+     *   未预生成缩略图时会从 Blob 重建
      * @param {Blob} newBlob - 已编码的 PNG
      * @param {string} operation - 'encrypt' | 'decrypt'
+     * @param {{ blob: Blob, layoutKey: string, maxWidth: number, maxHeight: number } | null} [thumbInfo] - 图像 Worker 预生成的缩略图
      */
-    async function commitProcessedResult(imageData, canvas, newBlob, operation) {
+    async function commitProcessedResult(imageData, canvas, newBlob, operation, thumbInfo) {
         await storage.set(`current_${imageData.id}`, newBlob);
 
         // 仅在存储成功后更新元数据，避免写入失败时级别与实际 Blob 错位
@@ -627,8 +719,17 @@
         imageData.format = 'PNG';
         imageData.size = newBlob.size;
 
-        // 复用 canvas 生成缩略图，避免二次解码
-        await updateThumbnail(imageData.id, newBlob, canvas);
+        // Worker 已同时生成缩略图时直接写缓存并绘制小图，避免主线程再解码整张结果 PNG；
+        // 布局在任务期间发生变化、或 Worker 未生成缩略图时，回退到常规路径。
+        let thumbApplied = false;
+        if (thumbInfo && thumbInfo.blob && typeof applyPrecomputedThumbnail === 'function') {
+            try {
+                thumbApplied = await applyPrecomputedThumbnail(imageData.id, thumbInfo.blob, thumbInfo);
+            } catch (_) {
+                thumbApplied = false;
+            }
+        }
+        if (!thumbApplied) await updateThumbnail(imageData.id, newBlob, canvas);
         updateImageInfo(imageData.id);
     }
 
@@ -652,30 +753,57 @@
         if (!sourceBlob) return false;
 
         const width = imageData.width, height = imageData.height;
-        let newBlob;
+        // 网格模式下把缩略图目标尺寸一并交给 Worker，省掉结果 PNG 的整图二次解码；列表模式无缩略图可生成。
+        /** @type {ThumbTask | null} */
+        let thumbTask = null;
+        if (typeof currentViewMode !== 'undefined' && currentViewMode !== 'list' &&
+            typeof getThumbnailTarget === 'function' && typeof getThumbnailEncodeParams === 'function') {
+            try {
+                const target = getThumbnailTarget(imageData.id);
+                if (target && target.maxWidth > 0 && target.maxHeight > 0) {
+                    const [mime, quality] = await getThumbnailEncodeParams();
+                    thumbTask = {
+                        maxWidth: target.maxWidth,
+                        maxHeight: target.maxHeight,
+                        mime: mime,
+                        quality: quality,
+                        layoutKey: target.metrics.key
+                    };
+                }
+            } catch (_) {
+                thumbTask = null;
+            }
+        }
+
+        let result;
         try {
             const { curve, offset } = await getCachedCurveAsync(width, height);
-            newBlob = await pool.processImage({
+            result = await pool.processImage({
                 blob: sourceBlob,
                 width: width,
                 height: height,
                 curve: curve,
                 offset: offset,
                 key: width + 'x' + height,
-                encrypt: operation === 'encrypt'
+                encrypt: operation === 'encrypt',
+                thumb: thumbTask
             });
         } catch (error) {
             // 尺寸不一致只影响当前图片；其他异常（能力不支持、Worker 崩溃等）后续直接回退
             if (!error || error.code !== 'SIZE_MISMATCH') BrowserSupport.disable('offscreen');
             return false;
         }
+        const newBlob = result && result.blob;
         if (!(newBlob instanceof Blob)) {
             BrowserSupport.disable('offscreen');
             return false;
         }
         BrowserSupport.markAvailable('offscreen');
 
-        await commitProcessedResult(imageData, null, newBlob, operation);
+        const thumbInfo = thumbTask && result.thumbBlob instanceof Blob
+            ? { blob: result.thumbBlob, layoutKey: thumbTask.layoutKey, maxWidth: thumbTask.maxWidth, maxHeight: thumbTask.maxHeight }
+            : null;
+        await commitProcessedResult(imageData, null, newBlob, operation, thumbInfo);
         return true;
     }
 
@@ -748,6 +876,20 @@
         }
     }
 
+    /** Worker 池失效后的主线程回退队列，避免多个大图同时在主线程解码/编码。 */
+    let serialFallbackTail = Promise.resolve();
+
+    /**
+     * @param {AppImageData} imageData
+     * @param {string} operation
+     * @returns {Promise<void>}
+     */
+    function processSingleImageSerialized(imageData, operation) {
+        const run = serialFallbackTail.then(() => processSingleImage(imageData, operation));
+        serialFallbackTail = run.catch(() => {});
+        return run;
+    }
+
     /**
      * 并发单张图片处理（Worker 池版本）
      * 优先使用 Worker 内 OffscreenCanvas 完成完整图像管线；不可用或失败时回退主线程路径。
@@ -761,6 +903,11 @@
     async function processOneImageConcurrent(imageData, operation, pool) {
         if (operation === 'restore') { await restoreImageData(imageData); return; }
         if (await tryProcessImageOffscreen(imageData, operation, pool)) return;
+        // 批处理期间 Worker 池可能因崩溃且重建失败而失效，剩余任务改走串行路径。
+        if (pool.failed) {
+            await processSingleImageSerialized(imageData, operation);
+            return;
+        }
 
         // 曲线生成与图片解码并行；尺寸异常时再用解码后的真实尺寸重新取曲线。
         const metaWidth = imageData.width, metaHeight = imageData.height;
@@ -867,12 +1014,20 @@
 
         // Worker 池不可用（如 file:// 协议下 Chrome 拒绝 Worker），降级到串行处理
         const useSerial = pool.failed;
-        if (useSerial && getWorkerThreadCount() > 0) {
-            logWarn(t('log.category.worker'), t('log.msg.workerUnavailableSerial'));
+        if (useSerial && getWorkerThreadCount() > 0 && !workerFallbackWarned) {
+            workerFallbackWarned = true;
+            logWarn(t('log.worker.label'), t('log.worker.unavailableSerial'));
+        }
+
+        // 并行批处理采用最长任务优先（LPT）：按像素面积降序启动，避免最大图片排在最后拖尾。
+        // 大图占满一个 Worker 槽位但不再额外预取第二张，保持全部 Worker 参与且限制内存峰值。
+        if (!useSerial) {
+            tasks.sort((a, b) => (b.width * b.height) - (a.width * a.height));
         }
 
         // 并发限制：Worker 数量的 2 倍（Worker 跑像素时，主线程可预读/编码下一张）
-        const semaphore = useSerial ? null : new Semaphore(Math.max(1, pool.size * 2));
+        const maxSlots = Math.max(1, pool.size * 2);
+        const semaphore = useSerial ? null : new Semaphore(maxSlots);
         let successCount = 0, failureCount = 0;
         let completed = 0;
         const progressThrottle = createProgressThrottleState();
@@ -881,25 +1036,26 @@
         const runTask = async function(/** @type {AppImageData} */ imageData) {
             const item = getImageItemEl(imageData.id);
             const overlay = item ? showProcessingOverlay(item) : null;
-            let acquired = false;
+            let acquiredWeight = 0;
             try {
                 if (semaphore) {
-                    await semaphore.acquire();
-                    acquired = true;
+                    const weight = getBatchTaskWeight(imageData, maxSlots);
+                    await semaphore.acquire(weight);
+                    acquiredWeight = weight;
                 }
                 if (useSerial) await processSingleImage(imageData, operation);
                 else await processOneImageConcurrent(imageData, operation, pool);
                 successCount++;
             } catch (error) {
                 failureCount++;
-                logError(imageData.name, t('log.msg.processFailedDetail', { msg: error.message || t('error.unknown') }));
+                logError(imageData.name, t('log.common.processFailed', { msg: error.message || t('error.unknown') }));
             } finally {
                 if (overlay) overlay.remove();
                 completed++;
                 try {
                     await updateProgressStatusThrottled(batchStatusEl, completed, tasks.length, 'action.process', progressThrottle);
                 } finally {
-                    if (acquired) semaphore.release();
+                    if (acquiredWeight > 0) semaphore.release(acquiredWeight);
                 }
             }
         };

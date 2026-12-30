@@ -372,12 +372,8 @@ document.addEventListener('DOMContentLoaded', function() {
         clearAllCanvasPools();
 
         window.viewerLoadPromise = null;
-        logLog(t('log.msg.unloadResetViewer'));
 
-        const cleanedOverlays = clearOverlays();
-        if (cleanedOverlays > 0) {
-            logLog(t('log.msg.unloadClearedOverlays', { n: cleanedOverlays }));
-        }
+        clearOverlays();
 
         if (cacheIndicatorTouchListeners) {
             document.removeEventListener('touchstart', cacheIndicatorTouchListeners);
@@ -400,7 +396,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 URL.revokeObjectURL(img.src);
             }
             basicViewer.remove();
-            logLog(t('log.msg.unloadCleanedBasicViewer'));
         }
 
         try {
@@ -412,8 +407,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 caches.delete('image-obfuscation-cache-v1').catch(() => {});
             }
         } catch (e) { /* 忽略异常 */ }
-        logLog(t('log.msg.unloadClearedCache'));
-        logLog(t('log.msg.unloadAutoRecycle'));
     });
 
     // ---- 页面可见性变化处理 ----
@@ -421,10 +414,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (document.hidden) {
             smartClearCanvasPools();
             clearOverlays();
-            logLog(t('log.msg.hiddenCanvasCleanup'));
         } else {
             preCreateCommonCanvases();
-            logLog(t('log.msg.visibleCanvasPrecreate'));
         }
     });
 
@@ -533,7 +524,11 @@ document.addEventListener('DOMContentLoaded', function() {
     // bindToggle 恢复 checked 时不会触发 change，需显式同步一次开关文字
     refreshZipToggleText();
     bindSelect('save-format-select', 'saveFormat');
-    bindSelect('log-level-select', 'logLevel', (v) => { logLevel = v; });
+    bindSelect('log-level-select', 'logLevel', (v) => {
+        if (LOG_LEVEL_HIERARCHY.includes(v)) {
+            logLevel = /** @type {'off'|'error'|'warn'|'info'|'log'} */ (v);
+        }
+    });
     bindToggle('viewerjs-toggle', 'viewerJs', (v) => { useViewerJs = v; });
     bindToggle('pickr-toggle', 'pickrJs', (v) => {
         usePickr = v;
@@ -566,11 +561,11 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             await storage.reinit(/** @type {'auto'|'cache-api'|'indexeddb'} */ (v));
             const effectiveLabel = v === 'auto'
-                ? t('storage.auto') + ' (' + t('log.msg.actualBackend', { backend: storage.activeBackend === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb') }) + ')'
+                ? t('storage.auto') + ' (' + t('log.storage.actualBackend', { backend: storage.activeBackend === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb') }) + ')'
                 : (v === 'cache-api' ? t('storage.cacheApi') : t('storage.indexeddb'));
-            logLog(t('log.msg.cacheBackendSwitched', { label: effectiveLabel }));
+            logInfo(t('log.storage.label'), t('log.storage.cacheBackendSwitched', { label: effectiveLabel }));
         } catch (e) {
-            logWarn(t('log.category.storage'), t('log.msg.switchFailed', { msg: e.message || e }));
+            logWarn(t('log.storage.label'), t('log.storage.switchFailed', { msg: e.message || e }));
         }
     });
     bindToggle('timer-toggle', 'processingTimer', (v) => { timerEnabled = v; });
@@ -585,7 +580,7 @@ document.addEventListener('DOMContentLoaded', function() {
         localStorageEnabled = true;
         const lsToggleEl = /** @type {HTMLInputElement | null} */ (document.getElementById('localstorage-toggle'));
         if (lsToggleEl) lsToggleEl.checked = true;
-        logInfo(t('log.category.localStorage'), t('log.msg.localStorageCleared'));
+        logInfo(t('log.localStorage.label'), t('log.localStorage.cleared'));
         location.reload();
     });
 

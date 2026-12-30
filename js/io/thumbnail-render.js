@@ -70,7 +70,8 @@
                 await drawThumbnailFromBlob(canvas, thumbBlob, thumbnailContainer);
             }
         } catch (e) {
-            logWarn(t('log.category.image'), t('log.msg.thumbDrawFailed', { msg: e.message }));
+            // 单张缩略图失败只影响当前占位图，避免批量渲染时刷屏
+            logDebug(t('log.thumbnail.label'), t('log.thumbnail.drawFailed', { msg: e.message }));
             // 即使失败，若 Canvas 已有内容也会返回
         }
 
@@ -106,6 +107,8 @@
         // 列表模式只显示占位符，无需预生成；且此时量到的 60×60 会在切回网格时被丢弃。
         // 跳过也避免了「删除旧缓存 → 重建」之间插入一次列表尺寸写入的竞态
         if (typeof currentViewMode === 'string' && currentViewMode === 'list') return true;
+        // 批处理进行中不做后台缩略图预取，避免整图解码与图片 Worker 争用 CPU/内存
+        if (typeof isProcessing !== 'undefined' && isProcessing) return false;
         if (isLazyLoaderBusy()) return false;
         if (!hasPrefetchBudget(deadline)) return false;
 
@@ -166,7 +169,10 @@
      */
     async function runNextPrefetch(deadline) {
         if (prefetchRunning || prefetchQueue.length === 0) return;
-        if (isLazyLoaderBusy() || !hasPrefetchBudget(deadline)) {
+        // 批处理进行中暂停后台缩略图预取，让 CPU/内存让给真正的图片处理；结束后再继续
+        if (isLazyLoaderBusy() ||
+            (typeof isProcessing !== 'undefined' && isProcessing) ||
+            !hasPrefetchBudget(deadline)) {
             schedulePrefetchIdle(16);
             return;
         }
@@ -273,8 +279,35 @@
      * @param {string} layoutKey
      */
     async function saveThumbCache(imageId, blob, layoutKey) {
+        const imageExists = function() {
+            return typeof images !== 'undefined' && images.some(function(item) { return item.id === imageId; });
+        };
+        if (!imageExists()) return false;
         await storage.set(`thumb_${imageId}`, blob);
+        // 生成缩略图期间图片可能已被删除；此时补删刚写入的缓存，避免残留 thumb_ 键。
+        if (!imageExists()) {
+            thumbLayoutKeys.delete(imageId);
+            try {
+                await storage.delete(`thumb_${imageId}`);
+            } catch (_) { /* 图片已删除，忽略清理失败 */ }
+            return false;
+        }
         thumbLayoutKeys.set(imageId, layoutKey);
+        return true;
+    }
+
+    /**
+     * 删除图片时清理缩略图相关的内存状态，并补删可能仍在途写入的缓存。
+     * @param {string} imageId
+     */
+    function forgetThumbnailCacheState(imageId) {
+        thumbLayoutKeys.delete(imageId);
+        prefetchQueuedIds.delete(imageId);
+        if (prefetchQueue.length > 0) {
+            prefetchQueue = prefetchQueue.filter(function(item) { return !item || item.id !== imageId; });
+        }
+        // 与 saveThumbCache 的写后校验配合，避免在途写入在删除完成后留下 thumb_ 键。
+        void storage.delete(`thumb_${imageId}`).catch(function() {});
     }
 
     /**
@@ -380,6 +413,37 @@
     }
 
     /**
+     * 使用图像 Worker 预生成的缩略图 Blob 写缓存并刷新显示，跳过整张结果 PNG 的二次解码。
+     * 布局（视图模式、DPR、容器尺寸）在任务执行期间发生变化时返回 false，由调用方回退常规路径。
+     * @param {string} imageId
+     * @param {Blob} thumbBlob - Worker 内按同一目标尺寸生成的缩略图
+     * @param {{ layoutKey: string, maxWidth: number, maxHeight: number }} expected - 提交任务时记录的布局与目标尺寸
+     * @returns {Promise<boolean>}
+     */
+    async function applyPrecomputedThumbnail(imageId, thumbBlob, expected) {
+        if (currentViewMode === 'list') {
+            invalidateThumbCache(imageId);
+            return true;
+        }
+        const { container, metrics, maxWidth, maxHeight } = getThumbnailTarget(imageId);
+        if (!expected || metrics.key !== expected.layoutKey ||
+            Math.abs(maxWidth - expected.maxWidth) > 0.5 ||
+            Math.abs(maxHeight - expected.maxHeight) > 0.5) {
+            return false;
+        }
+        await saveThumbCache(imageId, thumbBlob, metrics.key);
+        if (currentViewMode !== 'list' && container) {
+            const canvas = /** @type {HTMLCanvasElement | null} */ (container.querySelector('.thumbnail-canvas'));
+            if (canvas) {
+                // 只解码小尺寸缩略图，不再创建整图 ImageBitmap
+                await drawThumbnailFromBlob(canvas, thumbBlob, container);
+                updateImageInfo(imageId);
+            }
+        }
+        return true;
+    }
+
+    /**
      * 更新缩略图显示。列表模式不显示缩略图，只作废旧缓存并跳过生成；
      * 切回网格后由懒加载器按当前网格尺寸重建。
      * @param {string} imageId - 图片 ID
@@ -418,7 +482,8 @@
                 }
             }
         } catch (e) {
-            logWarn(t('log.category.image'), t('log.msg.thumbUpdateFailed', { msg: e.message || e }));
+            // 缩略图按需重建且可重试，细节归入排障日志
+            logDebug(t('log.thumbnail.label'), t('log.thumbnail.updateFailed', { msg: e.message || e }));
         } finally {
             // 只关闭自己创建的 ImageBitmap
             if (ownsBitmap) (/** @type {ImageBitmap} */ (bitmap))?.close();

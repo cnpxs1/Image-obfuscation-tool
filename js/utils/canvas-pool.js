@@ -10,6 +10,10 @@
  */
 const canvasPoolBySize = new Map();
 const recentCanvasSizes = new Map(); // key: "WxH", value: 最近使用次数
+/** Canvas 池清空代际：清空前借出的 Canvas 归还时直接销毁，避免清空后又被放回池中。 */
+let canvasPoolEpoch = 0;
+/** @type {WeakMap<HTMLCanvasElement, number>} */
+const canvasPoolEpochs = new WeakMap();
 
 /**
  * 取得指定尺寸的 Canvas 池，不存在时创建
@@ -36,6 +40,7 @@ function createPooledCanvas(width, height) {
     canvas.width = width;
     canvas.height = height;
     canvas.getContext('2d', { willReadFrequently: true, premultipliedAlpha: false });
+    canvasPoolEpochs.set(canvas, canvasPoolEpoch);
     return canvas;
 }
 
@@ -71,7 +76,7 @@ function getCanvasFromPool(width, height) {
         if (canvas.width > 0 && canvas.height > 0) {
             return canvas;
         }
-        logWarn(t('log.category.canvas'), t('log.msg.discardedCanvas', { w: canvas.width, h: canvas.height, key: key }));
+        logWarn(t('log.canvas.label'), t('log.canvas.discarded', { w: canvas.width, h: canvas.height, key: key }));
     }
 
     // 池为空时创建新Canvas并设置尺寸，初始化上下文避免后续getContext属性不匹配
@@ -86,6 +91,11 @@ function getCanvasFromPool(width, height) {
  * 每个尺寸组限制最大容量为5个对象
  */
 function releaseCanvasToPool(canvas) {
+    // 池被整体清空后，此前借出的 Canvas 不再放回，直接释放位图。
+    if (canvasPoolEpochs.get(canvas) !== canvasPoolEpoch) {
+        disposeCanvas(canvas);
+        return;
+    }
     // 使用Canvas的实际尺寸作为键
     const key = `${canvas.width}x${canvas.height}`;
 
@@ -119,14 +129,11 @@ function smartClearCanvasPools() {
                 // 保留指定数量的Canvas
                 pool.length = 0;
                 pool.push(...canvasesToKeep);
-                logLog(t('log.msg.retainedCanvas', { key: key, n: canvasesToKeep.length }));
             }
         } else {
             // 非常用尺寸完全清理
             pool.forEach(disposeCanvas);
-            const cleanedCount = pool.length;
             pool.length = 0;
-            logLog(t('log.msg.cleanedUnusedCanvas', { key: key, n: cleanedCount }));
         }
     });
 
@@ -137,7 +144,6 @@ function smartClearCanvasPools() {
         }
     }
 
-    logLog(t('log.msg.smartCleanDone'));
 }
 
 /**
@@ -163,7 +169,6 @@ function preCreateCommonCanvases() {
         }
     });
 
-    logLog(t('log.msg.precreateDone', { n: topSizes.length }));
 }
 
 /**
@@ -172,11 +177,11 @@ function preCreateCommonCanvases() {
  * 在页面卸载时调用，完全释放所有Canvas资源
  */
 function clearAllCanvasPools() {
+    canvasPoolEpoch++;
     canvasPoolBySize.forEach((pool) => {
         pool.forEach(disposeCanvas);
         pool.length = 0;
     });
     canvasPoolBySize.clear();
     recentCanvasSizes.clear();
-    logLog(t('log.msg.allCanvasCleared'));
 }

@@ -38,7 +38,7 @@ Image-obfuscation-tool 是一个完全在浏览器本地运行的图像工具。
 
 ### 本地运行
 
-需要 Node.js（`>= 20.19` 或 `>= 22.12`）和 pnpm。项目在 `package.json` 中声明的 pnpm 版本为 `pnpm@12.15.0`。
+需要 Node.js（`>= 22.12.0`）和 pnpm。项目在 `package.json` 中声明的 pnpm 版本为 `pnpm@12.31.0`。
 
 ```bash
 git clone https://github.com/cnpxs1/Image-obfuscation-tool.git
@@ -61,7 +61,7 @@ pnpm preview
 | 路径 | 说明 |
 | --- | --- |
 | `dist/static/` | 多文件静态站点，可直接部署到任意静态服务器 |
-| `dist/single/index.html` | 完全自包含的单文件 HTML，第三方库、样式与图标均已内联 |
+| `dist/single/index.html` | 完全自包含的单文件 HTML，第三方库、样式与图标均已内联（项目图标为内联 SVG） |
 | `dist/image-obfuscation-tool-static.zip` | `dist/static` 的 ZIP 压缩包（包根目录附带 `server.py`，兼容性优先） |
 | `dist/image-obfuscation-tool-static.7z` | `dist/static` 的 7z 压缩包（包根目录附带 `server.py`，体积更小） |
 
@@ -121,7 +121,7 @@ python server.py
 
 - 顶栏提供浅色 / 深色主题切换、界面语言菜单和高级设置入口。
 - 高级设置中可调整日志级别、处理计时、Viewer.js / Pickr 加载开关、存储后端以及清除本地配置。
-- 日志窗口支持搜索、级别过滤、时间戳、自动滚动、复制和停靠到底部；默认级别为 `warn`，调到 `log` 时会将 `logLog` 的 console 日志一并记入面板；仅有 `log` 级别时不显示悬浮提示按钮。移动端级别筛选位于日志面板底部，搜索框保留在顶部工具栏。
+- 日志按 `error`（操作失败或核心能力不可用）、`warn`（可恢复降级、部分失败）、`info`（关键状态与批量汇总，含处理计时）、`log`（排障明细）分级。默认级别为 `warn`，调到 `log` 时才记录 `logLog` 排障日志；未捕获异常与未处理的 Promise 拒绝按 `error` 记录。日志数据按帧合并刷新界面，窗口支持搜索、级别过滤、时间戳、自动滚动、复制和停靠到底部；仅有 `log` 级别时不显示悬浮提示按钮。移动端级别筛选位于日志面板底部，搜索框保留在顶部工具栏。
 
 ## 技术实现
 
@@ -184,6 +184,7 @@ python server.py
 
 - `meta.name` 必填，用于在语言菜单中显示；`meta.id` 缺省时使用文件名。
 - 嵌套键会展开为「段.键」形式；缺失的键会回退到 `zh-CN`。
+- 日志文案按「功能 > 类型 > 动作」组织为 `log.<类型>.<动作>`；各类型的中文名放在 `label`，跨类型复用的文案放在 `log.common`。
 - `{n}`、`{name}` 等占位符由程序替换，翻译时请保留占位符并调整语序。
 - `js/i18n/builtin-langs.js` 是由 `i18n/*.json` 生成的构建文件，不入库；`pnpm gen-langs`、`pnpm dev`、`pnpm typecheck` 与 `pnpm build` 会自动生成。单文件与 `file://` 场景会使用该快照。
 
@@ -287,7 +288,7 @@ pnpm build --langs=zh-CN,en-US
 ### 构建说明
 
 - 多文件静态站点保留原目录结构，`js/`、`css/` 由 esbuild 压缩，`index.html` 由 html-minifier-terser 处理；第三方库的版权注释会保留。
-- 单文件构建会把样式、脚本、图标与第三方库内联到一个 HTML 文件，并移除 PWA 注册、manifest 与 apple-touch-icon。
+- 单文件构建会把样式、脚本、图标与第三方库内联到一个 HTML 文件，并移除 PWA 注册、manifest 与 apple-touch-icon。项目自身的图标、空状态插画和失败占位使用内联 SVG；favicon 与第三方 Pickr/Viewer 样式自带的图标仍以 data URI 内嵌。
 - 静态站点打包依赖本机 7-Zip；脚本会探测常见安装位置，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe`。
 - `assets/` 是生成目录，不要手工修改；`pnpm dev` 与 `pnpm build` 会自动执行同步。
 - 项目使用经典脚本而非 ES Module，`index.html` 底部的脚本加载顺序不可随意调整。

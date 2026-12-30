@@ -7,14 +7,16 @@ declare function t(key: string, params?: Record<string, unknown>): string;
 
 // 日志函数在 cdn.js 中是控制台存根，在 logger.js 中被重新赋值为接管后的实现。
 declare var logLog: (...args: unknown[]) => void;
+declare var logDebug: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logInfo: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logWarn: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logError: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 
 declare function loadCDNFallback(resourceType: 'css' | 'js', failedCDN: string): void;
 
-// 曲线的紧凑编码：2 bit/步 + 稀疏异常表，Worker 内再还原为 Uint32Array。
+// 小图曲线的紧凑编码：2 bit/步 + 稀疏异常表，Worker 内再还原为 Uint32Array。
 interface PackedCurve {
+    format?: 'packed';
     packed: Uint8Array;
     exceptions: number[];
     first: number;
@@ -23,10 +25,34 @@ interface PackedCurve {
     totalPixels: number;
 }
 
+// 大尺寸曲线的模板命令缓存：模板字典用 2bit 局部方向码保存，
+// Worker 消费前先按命令还原成完整 Uint32Array，置换热路径与 2bit 格式完全相同。
+interface TemplateCurve {
+    format: 'template';
+    width: number;
+    height: number;
+    totalPixels: number;
+    origins: Int32Array;
+    commandLengths: Uint32Array;
+    templateIds: Int16Array;
+    stepCodes: Uint8Array;
+    templateFirst: Int32Array;
+    templateLengths: Uint32Array;
+    templateCodeOffsets: Uint32Array;
+    templateCodes: Uint8Array;
+    templateExceptionOffsets: Uint32Array;
+    templateExceptions: Int32Array;
+}
+
+type CurveData = PackedCurve | TemplateCurve;
+
 // 曲线异步获取（js/core/hilbert.js）：同尺寸请求复用，Worker 失败时同步回退。
-declare function getCachedCurveAsync(width: number, height: number): Promise<{ curve: PackedCurve; offset: number }>;
+declare function getCachedCurveAsync(width: number, height: number): Promise<{ curve: CurveData; offset: number }>;
 declare function getCachedCurve(width: number, height: number): { curve: Uint32Array; offset: number };
-declare function prewarmCurvesForImages(imageList: Array<{ width: number; height: number }>): void;
+declare function prewarmCurvesForImages(
+    imageList: Array<{ width: number; height: number }>,
+    onProgress?: (completed: number, total: number) => void
+): Promise<{ total: number; completed: number; failed: number }>;
 
 // 处理线程数设置（js/core/processor.js）：数值包含主线程，Worker 数 = 值 - 1。
 declare function getDefaultThreadCount(): number;
@@ -37,6 +63,10 @@ declare function refreshWorkerPoolForThreadCount(): void;
 
 // 自定义数字步进按钮（js/utils/dom.js）。
 declare function initNumberStepper(input: HTMLInputElement): void;
+
+// 图标标记/元素（js/utils/dom.js）：单文件构建下为内联 SVG，其余沿用 CSS mask 图标。
+declare function getIconHtml(name: string): string;
+declare function createIconElement(name: string): Element;
 
 interface I18nLanguage {
     id: string;

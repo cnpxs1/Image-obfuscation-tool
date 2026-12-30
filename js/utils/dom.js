@@ -238,6 +238,41 @@ function initNumberStepper(input) {
 }
 
 /**
+ * 生成图标标记。多文件构建沿用 CSS mask 图标；单文件构建使用内联 SVG，
+ * 引用构建时注入的图标精灵，避免再向单文件写入图标 data URI。
+ * @param {string} name - 图标名称（对应 img/icons/{name}.svg）
+ * @returns {string}
+ */
+function getIconHtml(name) {
+    const className = 'icon icon-' + name;
+    if (!window.__SINGLE_FILE__) {
+        return '<span class="' + className + '" aria-hidden="true"></span>';
+    }
+    if (name === 'theme') {
+        return '<svg class="' + className + '" aria-hidden="true" focusable="false">'
+            + '<use class="icon-theme-dark-use" href="#iot-icon-theme-dark"></use>'
+            + '<use class="icon-theme-light-use" href="#iot-icon-theme-light"></use>'
+            + '</svg>';
+    }
+    return '<svg class="' + className + '" aria-hidden="true" focusable="false">'
+        + '<use href="#iot-icon-' + name + '"></use>'
+        + '</svg>';
+}
+
+/**
+ * 创建动态图标元素，供预览、设置等模块直接挂载到按钮中。
+ * @param {string} name - 图标名称
+ * @returns {Element}
+ */
+function createIconElement(name) {
+    const template = document.createElement('template');
+    template.innerHTML = getIconHtml(name);
+    const icon = template.content.firstElementChild;
+    if (!icon) throw new Error('无法创建图标：' + name);
+    return icon;
+}
+
+/**
  * 根据图片 ID 获取对应的 DOM 元素（消除重复的 [data-id] 查询）
  * @param {string} id - 图片 ID
  * @returns {HTMLElement|null}
@@ -453,6 +488,7 @@ function cleanupImageFromUi(imageId, skipUI = false) {
     if (imageLazyLoader) imageLazyLoader.unobserve(imageId);
     images = images.filter(item => item.id !== imageId);
     selectedImages.delete(imageId);
+    if (typeof forgetThumbnailCacheState === 'function') forgetThumbnailCacheState(imageId);
     if (!skipUI) {
         updateSaveButtonText();
         updateImageCounter();
