@@ -11,6 +11,9 @@
         ? tauri.core.invoke.bind(tauri.core)
         : null;
     const isDesktop = !!invoke;
+    const mediaBase = typeof window.__DESKTOP_MEDIA_BASE__ === 'string'
+        ? window.__DESKTOP_MEDIA_BASE__
+        : '';
 
     /** 当前批量导出选中的目录 token；仅在连续保存多张图片期间有效。 */
     let activeSaveFolderToken = null;
@@ -112,11 +115,33 @@
     async function readStorageKey(key) {
         const target = parseStorageKey(key);
         if (!target) throw new Error(t('error.unknown'));
+        if (mediaBase) {
+            try {
+                const response = await fetch(
+                    mediaBase + '/' + target.kind + '?id=' + encodeURIComponent(target.imageId),
+                    { cache: 'no-store' }
+                );
+                if (response.ok) return await response.arrayBuffer();
+                if (response.status === 404 && target.kind !== 'original') return null;
+            } catch (_) {
+                // 回环服务不可用时回退到 Tauri IPC，保持原有错误语义。
+            }
+        }
         const value = target.kind === 'original'
             ? await call('desktop_read_image_original', { imageId: target.imageId })
             : await call('desktop_read_image_derived', { imageId: target.imageId, kind: target.kind });
         const bytes = toArrayBuffer(value);
         return bytes.byteLength > 0 ? bytes : null;
+    }
+
+    /**
+     * 读取原图的轻量校验戳（大小 + 修改时间），用于校验内存预取是否仍是最新内容。
+     * @param {string[]} imageIds
+     * @returns {Promise<Record<string, string | null>>}
+     */
+    async function getOriginalStamps(imageIds) {
+        if (!isDesktop || !Array.isArray(imageIds) || imageIds.length === 0) return {};
+        return await call('desktop_original_stamps', { imageIds: imageIds });
     }
 
     /**
@@ -296,11 +321,29 @@
             }
         }
 
-        if (files.length > 0) {
-            await handleFiles(files);
-        } else if (emptyArchiveCount > 0) {
-            if (batchStatusEl) batchStatusEl.innerHTML = '';
-            showTempStatus(t('desktop.noImagesInArchive'), 3000);
+        // 在 handleFiles 建立界面状态的同时预取原图，导入完成后首次批量处理无需再等整图传输。
+        const prefetchTargets = [];
+        for (const file of files) {
+            const source = /** @type {any} */ (file).__desktopFile;
+            if (!source || !source.imageId) continue;
+            prefetchTargets.push({
+                id: source.imageId,
+                size: Number(source.size) || 0,
+                mime: source.mime || file.type || ''
+            });
+        }
+        const prefetchPromise = prefetchTargets.length > 0 && typeof storage !== 'undefined' && storage.native
+            ? storage.prefetchOriginals(prefetchTargets).catch(function () {})
+            : Promise.resolve();
+        try {
+            if (files.length > 0) {
+                await handleFiles(files);
+            } else if (emptyArchiveCount > 0) {
+                if (batchStatusEl) batchStatusEl.innerHTML = '';
+                showTempStatus(t('desktop.noImagesInArchive'), 3000);
+            }
+        } finally {
+            await prefetchPromise;
         }
     }
 
@@ -588,6 +631,7 @@
         pickAndImport,
         prepareImageReference,
         readStorageKey,
+        getOriginalStamps,
         writeTemp,
         deleteStorageKey,
         deleteImage,

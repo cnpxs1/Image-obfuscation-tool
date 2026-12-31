@@ -583,6 +583,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const lsToggleEl = /** @type {HTMLInputElement | null} */ (document.getElementById('localstorage-toggle'));
         if (lsToggleEl) lsToggleEl.checked = true;
         logInfo(t('log.localStorage.label'), t('log.localStorage.cleared'));
+        const configStorage = /** @type {any} */ (window).__desktopConfigStorage;
+        if (configStorage && typeof configStorage.flush === 'function') {
+            // 桌面端配置写入 config.json，刷新前等待写入完成，避免清除结果丢失。
+            await configStorage.flush();
+        }
         location.reload();
     });
 

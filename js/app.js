@@ -206,7 +206,12 @@ async function processBatch(operation) {
     if (isProcessing) return;
     isProcessing = true;
     showActivePreviewLoading();
+    const pauseNativePersistence = storage.native;
     try {
+        if (pauseNativePersistence) {
+            storage.beginNativeBatch();
+            await storage.prepareNativeOriginalBatch(getTargetImageIds());
+        }
         const timerStarted = await processBatchConcurrent(operation);
         if (timerStarted) stopProcessingTimer();
         await refreshActivePreviewAfterChange();
@@ -217,6 +222,10 @@ async function processBatch(operation) {
     } finally {
         hideActivePreviewLoading();
         isProcessing = false;
+        if (pauseNativePersistence) {
+            storage.endNativeOriginalBatch();
+            storage.endNativeBatch();
+        }
     }
 }
 
@@ -226,7 +235,12 @@ async function processBatch(operation) {
  */
 async function saveImages(format) {
     let nativeBatchStarted = false;
+    let nativePersistencePaused = false;
     try {
+        if (storage.native) {
+            storage.beginNativeBatch();
+            nativePersistencePaused = true;
+        }
         const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
         if (window.DesktopBridge && window.DesktopBridge.isDesktop && !zipToggle?.checked) {
             const ready = await window.DesktopBridge.beginImageSaveBatch(getTargetImageIds().length);
@@ -252,6 +266,7 @@ async function saveImages(format) {
         if (nativeBatchStarted) {
             await window.DesktopBridge.endImageSaveBatch();
         }
+        if (nativePersistencePaused) storage.endNativeBatch();
     }
 }
 

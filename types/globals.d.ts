@@ -144,6 +144,7 @@ interface DesktopBridgeApi {
     pickAndImport(): Promise<void>;
     prepareImageReference(id: string, file: File): Promise<AppImageData>;
     readStorageKey(key: string): Promise<ArrayBuffer | null>;
+    getOriginalStamps(imageIds: string[]): Promise<Record<string, string | null>>;
     writeTemp(key: string, blob: Blob): Promise<void>;
     deleteStorageKey(key: string): Promise<void>;
     deleteImage(imageId: string): Promise<void>;
@@ -206,6 +207,8 @@ interface Window {
         core?: { invoke: Function };
         event?: { listen: (event: string, handler: (event: { payload: any }) => void) => Promise<Function> };
     };
+    /** 桌面端只读本机媒体服务基础地址；普通浏览器中不存在。 */
+    __DESKTOP_MEDIA_BASE__?: string;
     DesktopBridge: DesktopBridgeApi;
 
     // 由 js/ui/*.js 挂到 window 上的 UI 入口

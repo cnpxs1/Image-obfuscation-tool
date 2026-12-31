@@ -1467,7 +1467,9 @@ version = "1.0.0"
 dependencies = [
  "libloading 0.8.9",
  "percent-encoding",
+ "rand",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

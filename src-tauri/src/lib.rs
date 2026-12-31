@@ -1,7 +1,8 @@
+mod media_server;
 mod sevenzip;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs::{self, File},
     io::Read,
     path::{Component, Path, PathBuf},
@@ -23,6 +24,8 @@ const STALE_SESSION_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const WEB_DIR_NAME: &str = "web";
 const WEB_PROTOCOL: &str = "iotweb";
 const WEB_ENTRY_URL: &str = "http://iotweb.localhost/index.html";
+const CONFIG_FILE_NAME: &str = "config.json";
+const WEBVIEW_DATA_DIR_NAME: &str = ".webview2";
 const REQUIRED_WEB_FILES: [&str; 3] = ["index.html", "js/app.js", "js/desktop/bridge.js"];
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "bmp", "webp"];
 const ARCHIVE_EXTENSIONS: [&str; 29] = [
@@ -140,6 +143,7 @@ struct SessionState {
     root: PathBuf,
     zip_cache_base: PathBuf,
     zip_cache_root: PathBuf,
+    config_path: PathBuf,
     inner: Mutex<SessionInner>,
 }
 
@@ -157,10 +161,16 @@ impl SessionState {
             .as_nanos();
         let zip_cache_root =
             zip_cache_base.join(format!("session-{}-{:x}", std::process::id(), nonce));
+        let config_path = zip_cache_base
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(&root)
+            .join(CONFIG_FILE_NAME);
         Self {
             root,
             zip_cache_base,
             zip_cache_root,
+            config_path,
             inner: Mutex::new(SessionInner {
                 nonce,
                 ..SessionInner::default()
@@ -344,6 +354,22 @@ impl SessionState {
         fs::read(&path).map_err(|_| format!("SOURCE_UNAVAILABLE:{name}"))
     }
 
+    /// 原图轻量校验戳：文件大小 + 修改时间。用于确认内存预取内容是否仍是最新版本。
+    fn original_stamp(&self, image_id: &str) -> Option<String> {
+        let path = {
+            let inner = self.lock().ok()?;
+            inner.images.get(image_id)?.source.path().to_path_buf()
+        };
+        let metadata = fs::metadata(path).ok()?;
+        let modified = metadata
+            .modified()
+            .ok()?
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        Some(format!("{}:{modified}", metadata.len()))
+    }
+
     /// 写入图片的当前版本或缩略图，并替换旧的派生文件。
     fn write_image_derived(
         &self,
@@ -351,19 +377,22 @@ impl SessionState {
         kind: DerivedKind,
         bytes: &[u8],
     ) -> Result<(), String> {
-        let mut inner = self.lock()?;
-        if !inner.images.contains_key(image_id) {
-            return Err(format!("FILE_UNAVAILABLE:{image_id}"));
-        }
-        let path = self
-            .root
-            .join(format!("{}-{}.bin", kind.label(), inner.next_id("d")));
+        // 只在分配路径和发布新路径时短暂持锁，磁盘写入不阻塞其他图片的并发读写。
+        let path = {
+            let mut inner = self.lock()?;
+            if !inner.images.contains_key(image_id) {
+                return Err(format!("FILE_UNAVAILABLE:{image_id}"));
+            }
+            self.root
+                .join(format!("{}-{}.bin", kind.label(), inner.next_id("d")))
+        };
         fs::write(&path, bytes).map_err(|error| format!("TEMP_WRITE_FAILED:{error}"))?;
         let previous = {
-            let image = inner
-                .images
-                .get_mut(image_id)
-                .ok_or_else(|| format!("FILE_UNAVAILABLE:{image_id}"))?;
+            let mut inner = self.lock()?;
+            let Some(image) = inner.images.get_mut(image_id) else {
+                let _ = fs::remove_file(&path);
+                return Err(format!("FILE_UNAVAILABLE:{image_id}"));
+            };
             match kind {
                 DerivedKind::Current => image.current.replace(path.clone()),
                 DerivedKind::Thumb => image.thumb.replace(path.clone()),
@@ -405,13 +434,15 @@ impl SessionState {
 
     /// 删除单个派生缓存。图片已经被删除时按幂等处理，允许清理在途缩略图任务。
     fn delete_image_derived(&self, image_id: &str, kind: DerivedKind) -> Result<(), String> {
-        let mut inner = self.lock()?;
-        let Some(image) = inner.images.get_mut(image_id) else {
-            return Ok(());
-        };
-        let path = match kind {
-            DerivedKind::Current => image.current.take(),
-            DerivedKind::Thumb => image.thumb.take(),
+        let path = {
+            let mut inner = self.lock()?;
+            let Some(image) = inner.images.get_mut(image_id) else {
+                return Ok(());
+            };
+            match kind {
+                DerivedKind::Current => image.current.take(),
+                DerivedKind::Thumb => image.thumb.take(),
+            }
         };
         if let Some(path) = path {
             remove_file_if_exists(&path)?;
@@ -471,7 +502,43 @@ impl SessionState {
     }
 
     fn session_usage(&self) -> Result<Usage, String> {
-        directory_usage(&self.root)
+        let mut usage = directory_usage(&self.root)?;
+        let archive_usage = directory_usage(&self.zip_cache_root)?;
+        usage.bytes = usage.bytes.saturating_add(archive_usage.bytes);
+        usage.files = usage.files.saturating_add(archive_usage.files);
+        Ok(usage)
+    }
+
+    /// 读取 EXE 同级的 JSON 配置。文件不存在或格式无效时使用空配置。
+    fn read_config(&self) -> BTreeMap<String, String> {
+        let Ok(bytes) = fs::read(&self.config_path) else {
+            return BTreeMap::new();
+        };
+        serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+            eprintln!("读取配置失败，将使用默认配置：{error}");
+            BTreeMap::new()
+        })
+    }
+
+    /// 以格式化 JSON 原子替换 EXE 同级的配置文件。
+    fn save_config(&self, config: BTreeMap<String, String>) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(&config)
+            .map_err(|error| format!("CONFIG_WRITE_FAILED:{error}"))?;
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let temporary = self.config_path.with_file_name(format!(
+            ".{CONFIG_FILE_NAME}.{}-{nonce}.tmp",
+            std::process::id(),
+        ));
+        fs::write(&temporary, format!("{json}\n"))
+            .map_err(|error| format!("CONFIG_WRITE_FAILED:{error}"))?;
+        if let Err(error) = replace_file_atomically(&temporary, &self.config_path) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("CONFIG_WRITE_FAILED:{error}"));
+        }
+        Ok(())
     }
 
     fn create_save_target(&self, path: PathBuf) -> Result<SaveTarget, String> {
@@ -998,24 +1065,18 @@ fn cleanup_stale_sessions(base: &Path) {
     }
 }
 
-fn create_session(app: &AppHandle) -> Result<SessionState, String> {
-    let base = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| format!("无法确定应用数据目录：{error}"))?
-        .join("sessions");
-    fs::create_dir_all(&base).map_err(|error| format!("无法创建会话目录：{error}"))?;
-    cleanup_stale_sessions(&base);
-    let root = base.join(format!("session-{}-{}", std::process::id(), now_millis()));
-    fs::create_dir_all(&root).map_err(|error| format!("无法创建会话目录：{error}"))?;
+fn create_session() -> Result<SessionState, String> {
     let executable =
         std::env::current_exe().map_err(|error| format!("无法确定程序位置：{error}"))?;
     let executable_dir = executable
         .parent()
         .ok_or_else(|| "无法确定程序所在目录。".to_string())?;
-    let zip_cache_base = executable_dir.join(".cache");
-    cleanup_stale_sessions(&zip_cache_base);
-    Ok(SessionState::with_roots(root, zip_cache_base))
+    let cache_base = executable_dir.join(".cache");
+    fs::create_dir_all(&cache_base).map_err(|error| format!("无法创建会话目录：{error}"))?;
+    cleanup_stale_sessions(&cache_base);
+    let root = cache_base.join(format!("session-{}-{}", std::process::id(), now_millis()));
+    fs::create_dir_all(&root).map_err(|error| format!("无法创建会话目录：{error}"))?;
+    Ok(SessionState::with_roots(root, cache_base))
 }
 
 fn raw_header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
@@ -1205,7 +1266,7 @@ async fn desktop_extract_archive(
     .map_err(|error| format!("ARCHIVE_EXTRACT_FAILED:{error}"))?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn desktop_read_image_original(
     image_id: String,
     session: State<'_, SessionState>,
@@ -1213,7 +1274,20 @@ fn desktop_read_image_original(
     Ok(Response::new(session.read_original(&image_id)?))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
+fn desktop_original_stamps(
+    image_ids: Vec<String>,
+    session: State<'_, SessionState>,
+) -> Result<HashMap<String, Option<String>>, String> {
+    let mut stamps = HashMap::with_capacity(image_ids.len());
+    for image_id in image_ids {
+        let stamp = session.original_stamp(&image_id);
+        stamps.insert(image_id, stamp);
+    }
+    Ok(stamps)
+}
+
+#[tauri::command(async)]
 fn desktop_write_image_derived(
     request: Request<'_>,
     session: State<'_, SessionState>,
@@ -1223,7 +1297,7 @@ fn desktop_write_image_derived(
     session.write_image_derived(image_id, kind, raw_body(&request)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn desktop_read_image_derived(
     image_id: String,
     kind: String,
@@ -1236,7 +1310,7 @@ fn desktop_read_image_derived(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn desktop_delete_image_derived(
     image_id: String,
     kind: String,
@@ -1245,19 +1319,27 @@ fn desktop_delete_image_derived(
     session.delete_image_derived(&image_id, DerivedKind::parse(&kind)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn desktop_delete_image(image_id: String, session: State<'_, SessionState>) -> Result<(), String> {
     session.delete_image(&image_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn desktop_clear_session(session: State<'_, SessionState>) -> Result<(), String> {
     session.clear_session()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn desktop_session_usage(session: State<'_, SessionState>) -> Result<Usage, String> {
     session.session_usage()
+}
+
+#[tauri::command]
+fn desktop_save_config(
+    config: BTreeMap<String, String>,
+    session: State<'_, SessionState>,
+) -> Result<(), String> {
+    session.save_config(config)
 }
 
 #[tauri::command]
@@ -1459,7 +1541,11 @@ async fn desktop_pick_save_folder(
     Ok(Some(session.create_folder_target(path)?))
 }
 
-fn create_main_window(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+fn create_main_window(
+    app: &mut tauri::App,
+    initial_config: &BTreeMap<String, String>,
+    media_base: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let url = if tauri::is_dev() {
         let dev_url = app
             .config()
@@ -1474,13 +1560,28 @@ fn create_main_window(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Er
         )
     };
 
+    let executable = std::env::current_exe()?;
+    let executable_dir = executable
+        .parent()
+        .ok_or_else(|| std::io::Error::other("无法确定程序所在目录"))?;
+    let webview_data_dir = executable_dir.join(WEBVIEW_DATA_DIR_NAME);
+    std::fs::create_dir_all(&webview_data_dir)?;
+    let config_script = format!(
+        "window.__DESKTOP_MEDIA_BASE__ = {};\nwindow.__DESKTOP_INITIAL_CONFIG__ = {};\n{}",
+        serde_json::to_string(media_base)?,
+        serde_json::to_string(initial_config)?,
+        include_str!("config_shim.js")
+    );
+
     let mut builder = tauri::WebviewWindowBuilder::new(&*app, "main", url)
         .title("图片混淆工具")
         .inner_size(1360.0, 860.0)
         .min_inner_size(900.0, 620.0)
         .center()
         .resizable(true)
-        .fullscreen(false);
+        .fullscreen(false)
+        .data_directory(webview_data_dir)
+        .initialization_script(config_script);
     #[cfg(windows)]
     {
         builder = builder.drag_and_drop(true);
@@ -1531,21 +1632,33 @@ pub fn run() {
                 app.handle().exit(1);
                 return Ok(());
             }
-            let session = create_session(app.handle()).map_err(std::io::Error::other)?;
+            let session = create_session().map_err(std::io::Error::other)?;
+            let config = session.read_config();
+            if !session.config_path.exists() {
+                session
+                    .save_config(config.clone())
+                    .map_err(std::io::Error::other)?;
+            }
             app.manage(session);
-            create_main_window(app)?;
+            let media_base = media_server::start(app.handle().clone()).unwrap_or_else(|error| {
+                eprintln!("本机媒体读取服务启动失败，将回退到 IPC：{error}");
+                String::new()
+            });
+            create_main_window(app, &config, &media_base)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             desktop_inspect_paths,
             desktop_extract_archive,
             desktop_read_image_original,
+            desktop_original_stamps,
             desktop_write_image_derived,
             desktop_read_image_derived,
             desktop_delete_image_derived,
             desktop_delete_image,
             desktop_clear_session,
             desktop_session_usage,
+            desktop_save_config,
             desktop_confirm,
             desktop_export_begin,
             desktop_export_stage,
@@ -1610,9 +1723,16 @@ mod tests {
         assert_eq!(entries[0].mime, "image/png");
         let image_id = entries[0].image_id.clone();
         assert!(entries[0].token.is_empty());
+        let first_stamp = session
+            .original_stamp(&image_id)
+            .expect("first original stamp");
 
         // 原图没有被复制进会话目录，修改原文件后读取到的是新内容。
         fs::write(&source, b"\x89PNG\r\n\x1a\nsecond").expect("replace source");
+        let second_stamp = session
+            .original_stamp(&image_id)
+            .expect("updated original stamp");
+        assert_ne!(first_stamp, second_stamp);
         assert_eq!(
             session.read_original(&image_id).expect("read original"),
             b"\x89PNG\r\n\x1a\nsecond"
@@ -1624,6 +1744,7 @@ mod tests {
             .read_original(&image_id)
             .expect_err("missing source should fail")
             .starts_with("SOURCE_UNAVAILABLE:"));
+        assert!(session.original_stamp(&image_id).is_none());
         session.cleanup();
         let _ = fs::remove_dir_all(root);
     }
@@ -1713,6 +1834,45 @@ mod tests {
             unique_save_path(&root, "demo.png"),
             root.join("demo (1).png")
         );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn config_json_round_trips_beside_local_cache_directory() {
+        let root = temp_dir("config");
+        let session_root = root.join("session");
+        let cache_base = root.join("portable").join(".cache");
+        fs::create_dir_all(&session_root).expect("create session directory");
+        fs::create_dir_all(&cache_base).expect("create cache directory");
+        let session = SessionState::with_roots(session_root, cache_base);
+        assert_eq!(
+            session.config_path,
+            root.join("portable").join(CONFIG_FILE_NAME)
+        );
+
+        let mut config = BTreeMap::new();
+        config.insert("ui-theme".to_string(), "dark".to_string());
+        config.insert(
+            "i18n.custom".to_string(),
+            "[{\"id\":\"demo\",\"name\":\"演示\"}]".to_string(),
+        );
+        session
+            .save_config(config.clone())
+            .expect("save config JSON");
+        assert_eq!(session.read_config(), config);
+        let text = fs::read_to_string(&session.config_path).expect("read config JSON");
+        assert!(text.contains("\"ui-theme\": \"dark\""));
+        assert!(text.ends_with('\n'));
+
+        let mut updated = config;
+        updated.insert("imageQuality".to_string(), "88".to_string());
+        session
+            .save_config(updated.clone())
+            .expect("replace config JSON");
+        assert_eq!(session.read_config(), updated);
+
+        fs::write(&session.config_path, b"{invalid").expect("write invalid config");
+        assert!(session.read_config().is_empty());
         let _ = fs::remove_dir_all(root);
     }
 
@@ -2004,9 +2164,10 @@ mod tests {
     #[test]
     fn export_session_stages_and_packs_with_7zip_then_cleans_staging() {
         let root = temp_dir("native-export");
-        let session_root = root.join("session");
+        let cache_base = root.join("portable").join(".cache");
+        let session_root = cache_base.join("session-test");
         fs::create_dir_all(&session_root).expect("create session directory");
-        let session = SessionState::with_root(session_root);
+        let session = SessionState::with_roots(session_root, cache_base.clone());
         let first_source = root.join("first.png");
         let second_source = root.join("second.png");
         fs::write(&first_source, b"\x89PNG\r\n\x1a\nfirst-output").expect("write first source");
@@ -2052,6 +2213,7 @@ mod tests {
                 .directory
                 .clone()
         };
+        assert!(staging_directory.starts_with(&cache_base));
         assert!(staging_directory.is_dir());
         assert_eq!(
             fs::read_dir(&staging_directory)
