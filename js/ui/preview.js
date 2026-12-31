@@ -125,7 +125,7 @@ function hideActivePreviewLoading() {
 
 /** 同步 ViewerJS 加载环中心与工具栏图标缩放 */
 function syncViewerLoadingCenter() {
-    const root = /** @type {HTMLElement | null} */ (document.querySelector('.main-area > .viewer-container.viewer-content-area'));
+    const root = /** @type {HTMLElement | null} */ (document.querySelector('.viewer-container.viewer-backdrop.viewer-fixed'));
     const toolbar = root?.querySelector('.viewer-toolbar');
     if (!toolbar) return;
     const bottomInset = Math.max(0, root.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().top);
@@ -133,6 +133,58 @@ function syncViewerLoadingCenter() {
     root.style.setProperty('--viewer-loading-shift', `${bottomInset / 2}px`);
     const action = toolbar.querySelector('ul > li:not(.viewer-large)');
     if (action) root.style.setProperty('--viewer-action-scale', String(action.getBoundingClientRect().width / 24));
+}
+
+let viewerListSyncFrame = 0;
+
+/** 让缩略图渲染窗口按可见宽度增加 overscan，并在可见范围将要溢出时重新居中 */
+function syncViewerListWindow() {
+    const viewer = viewerInstance;
+    if (!viewer || !viewer.options || !viewer.viewed || !viewer.navbar || !Array.isArray(viewer.items) || !viewer.list) return;
+    const index = viewer.index;
+    const length = viewer.length;
+    if (typeof index !== 'number' || typeof length !== 'number' || length <= 0 || viewer.items.length === 0) return;
+
+    const item = viewer.items[0];
+    const first = Number(item.dataset.index);
+    const last = Number(viewer.items[viewer.items.length - 1].dataset.index);
+    if (!Number.isFinite(first) || !Number.isFinite(last)) return;
+    // 图库较小时 ViewerJS 已渲染全部缩略图，无需再次重建窗口
+    if (first === 0 && last === length - 1) return;
+
+    const next = viewer.items[1] || item;
+    const gutter = parseFloat(window.getComputedStyle(next).marginLeft) || 0;
+    const itemSize = item.getBoundingClientRect().width + gutter;
+    const visibleWidth = viewer.navbar.clientWidth;
+    if (!(itemSize > 0) || !(visibleWidth > 0)) return;
+
+    const visibleCount = Math.max(1, Math.min(length, Math.floor(visibleWidth / itemSize)));
+    const overscan = Math.max(2, Math.ceil(visibleCount / 4));
+    const renderCount = Math.min(length, visibleCount + overscan * 2);
+    const navbarOptions = typeof viewer.options.navbar === 'object'
+        ? viewer.options.navbar : null;
+    const currentRenderCount = navbarOptions && typeof navbarOptions.visibleItemCount === 'number'
+        ? navbarOptions.visibleItemCount : null;
+
+    const halfBefore = Math.floor(visibleCount / 2);
+    const halfAfter = Math.ceil(visibleCount / 2) - 1;
+    const needsPositionSync = (first > 0 && index - first < halfBefore) ||
+        (last < length - 1 && last - index < halfAfter);
+    const needsSizeSync = currentRenderCount !== renderCount;
+    if (!needsPositionSync && !needsSizeSync) return;
+    if (typeof viewer.initList !== 'function' || typeof viewer.renderList !== 'function') return;
+
+    viewer.options.navbar = { ...(navbarOptions || {}), visibleItemCount: renderCount };
+    viewer.initList(index);
+    viewer.renderList();
+}
+
+function scheduleViewerListSync() {
+    if (viewerListSyncFrame) return;
+    viewerListSyncFrame = requestAnimationFrame(() => {
+        viewerListSyncFrame = 0;
+        syncViewerListWindow();
+    });
 }
 
     // getViewerLoadPromise 已在 js/lib/cdn.js 中定义，此处直接使用
@@ -160,8 +212,8 @@ function syncViewerLoadingCenter() {
             position: absolute; inset: 0; width: 100%; height: 100%;
             background: var(--overlay); display: flex; align-items: center;
             justify-content: center; z-index: 60; cursor: zoom-out; overflow: hidden;
-            -webkit-backdrop-filter: blur(16px) saturate(1.1);
-            backdrop-filter: blur(16px) saturate(1.1);
+            -webkit-backdrop-filter: var(--backdrop-filter);
+            backdrop-filter: var(--backdrop-filter);
             opacity: 0; transition: opacity 0.2s ease;
         ` : `
             position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
@@ -628,6 +680,7 @@ function syncViewerLoadingCenter() {
 
                 // 生命周期事件
                 shown() {
+                    syncViewerLoadingCenter();
                     // 统计加载成功和失败的图片
                     const viewerImages = container.querySelectorAll('img');
                     let loadedCount = 0;
@@ -667,6 +720,7 @@ function syncViewerLoadingCenter() {
                     if (!currentImage.complete || currentImage.naturalWidth === 0) {
                         logWarn(t('log.viewer.label'), t('log.viewer.currentImageNotLoaded'));
                     }
+                    scheduleViewerListSync();
                 },
 
                 hidden() {
@@ -773,6 +827,7 @@ function syncViewerLoadingCenter() {
                 try {
                     viewerInstance.update();
                     syncViewerLoadingCenter();
+                    scheduleViewerListSync();
                 } catch (_) { /* viewer 可能在定时器触发前已销毁 */ }
             }
         }, 150);

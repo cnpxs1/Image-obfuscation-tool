@@ -46,8 +46,15 @@ let hasImportedFiles = false;
  * @property {function(): void} show - 显示查看器
  * @property {function(number): void} view - 切换到指定索引的图片
  * @property {function(): void} [update] - 更新查看器状态
+ * @property {function(number): void} [initList] - 重建指定索引附近的缩略图窗口
+ * @property {function(): void} [renderList] - 居中当前缩略图窗口
  * @property {HTMLImageElement[]} [images] - 图片元素列表（运行时由 Viewer.js 提供）
+ * @property {HTMLElement[]} [items] - 缩略图列表项（运行时由 Viewer.js 提供）
+ * @property {HTMLElement} [list] - 缩略图列表容器（运行时由 Viewer.js 提供）
+ * @property {HTMLElement} [navbar] - 缩略图可见容器（运行时由 Viewer.js 提供）
+ * @property {{ navbar?: boolean | { show?: boolean, visibleItemCount?: number } }} [options] - 运行时配置
  * @property {number} [index] - 当前显示的图片索引
+ * @property {number} [length] - 图片数量（运行时由 Viewer.js 提供）
  * @property {boolean} [viewed] - 当前图片是否已加载完成
  */
 

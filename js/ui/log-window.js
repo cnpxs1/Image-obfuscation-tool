@@ -23,6 +23,7 @@
     let mobileMedia = window.matchMedia('(max-width: 767px)');
 
     let panel = null;
+    let bottombar = null;
     let header = null;
     let mainArea = null;
     let dockPreview = null;
@@ -40,6 +41,18 @@
 
     function isMobile() {
         return mobileMedia.matches;
+    }
+
+    /**
+     * 平板日志停靠时，用面板实际高度抬高悬浮操作岛
+     * @param {number} [height] 拖动停靠高度时已知的目标高度，避免强制读取布局
+     */
+    function syncDockClearance(height) {
+        let offset = 0;
+        if (panel && !isMobile() && panel.matches('.is-open.docked')) {
+            offset = typeof height === 'number' ? height : panel.offsetHeight;
+        }
+        if (bottombar) bottombar.style.setProperty('--bottombar-dock-offset', offset + 'px');
     }
 
     /**
@@ -176,6 +189,7 @@
             panel.style.setProperty('--log-mobile-h', mobileHeight + 'px');
             panel.style.setProperty('--log-mobile-max-h', metrics.maxHeight + 'px');
             showResizeHandles('none');
+            syncDockClearance();
             return;
         }
 
@@ -237,6 +251,7 @@
         let label = typeof t === 'function' ? t(key) : (minimized ? '展开' : '最小化');
         minimizeBtn.setAttribute('title', label);
         minimizeBtn.setAttribute('aria-label', label);
+        syncDockClearance();
     }
 
     /**
@@ -621,6 +636,7 @@
             height: r.height,
             docked: mode === 'dock'
         };
+        if (resizeState.docked) document.body.classList.add('is-log-resizing');
         document.addEventListener('pointermove', onResizeMove);
         document.addEventListener('pointerup', onResizeEnd);
         document.addEventListener('pointercancel', onResizeEnd);
@@ -637,8 +653,10 @@
 
         if (resizeState.docked) {
             let nextH = clamp(resizeState.height - dy, DOCK_MIN_H, Math.round(vp.h * 0.6));
+            let nextHeight = Math.round(nextH);
             dockHeight = nextH;
-            panel.style.setProperty('--log-dock-h', Math.round(nextH) + 'px');
+            panel.style.setProperty('--log-dock-h', nextHeight + 'px');
+            syncDockClearance(nextHeight);
             return;
         }
 
@@ -671,6 +689,7 @@
         document.removeEventListener('pointercancel', onResizeEnd);
         if (resizeState.docked) {
             saveState();
+            syncDockClearance();
         } else {
             let r = panel.getBoundingClientRect();
             rect = clampRect({ left: r.left, top: r.top, width: r.width, height: r.height });
@@ -678,6 +697,7 @@
             saveState();
         }
         resizeState = null;
+        document.body.classList.remove('is-log-resizing');
     }
 
     // ==================== 生命周期 ====================
@@ -710,8 +730,10 @@
             document.removeEventListener('pointercancel', onResizeEnd);
             resizeState = null;
         }
+        document.body.classList.remove('is-log-resizing');
         panel.classList.remove('is-dragging');
         panel.classList.remove('is-close-armed');
+        syncDockClearance();
     }
 
     function onBreakpointChange() {
@@ -729,6 +751,7 @@
 
     function init() {
         panel = document.getElementById('logPanel');
+        bottombar = document.querySelector('.bottombar');
         header = document.getElementById('logDragHandle');
         mainArea = document.getElementById('mainArea');
         dockPreview = document.getElementById('logDockPreview');
@@ -747,6 +770,11 @@
         panel.addEventListener('pointerdown', startResize);
         if (dockBtn) dockBtn.addEventListener('click', toggleDock);
         if (minimizeBtn) minimizeBtn.addEventListener('click', toggleMinimize);
+        if (typeof ResizeObserver === 'function') {
+            new ResizeObserver(function () {
+                if (!resizeState || !resizeState.docked) syncDockClearance();
+            }).observe(panel);
+        }
 
         mobileMedia.addEventListener('change', onBreakpointChange);
 
@@ -776,8 +804,7 @@
 
     window.LogWindow = {
         onOpen: onOpen,
-        onClose: onClose,
-        isMobile: isMobile
+        onClose: onClose
     };
 
     if (document.readyState === 'loading') {
