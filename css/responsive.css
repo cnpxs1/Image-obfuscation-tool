@@ -25,7 +25,7 @@
         bottom: 0;
         left: 0;
         z-index: var(--z-drawer);
-        width: min(86vw, 320px);
+        width: 280px;
         border-right: 1px solid var(--border);
         box-shadow: var(--shadow-3);
         transform: translateX(-100%);
