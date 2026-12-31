@@ -1370,6 +1370,152 @@ async fn desktop_confirm(
         .ok_or_else(|| "DIALOG_UNAVAILABLE:确认对话框不可用".to_string())
 }
 
+fn validate_external_url(url: &str) -> Result<tauri::Url, String> {
+    let parsed = tauri::Url::parse(url)
+        .map_err(|error| format!("OPEN_EXTERNAL_FAILED:链接格式无效：{error}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("OPEN_EXTERNAL_FAILED:仅支持 http/https 链接".to_string());
+    }
+    Ok(parsed)
+}
+
+fn parse_color_ref(value: &str) -> Result<u32, String> {
+    let hex = value
+        .trim()
+        .strip_prefix('#')
+        .ok_or_else(|| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("WINDOW_THEME_FAILED:颜色格式无效".to_string());
+    }
+    let red = u32::from_str_radix(&hex[0..2], 16)
+        .map_err(|_| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+    let green = u32::from_str_radix(&hex[2..4], 16)
+        .map_err(|_| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+    let blue = u32::from_str_radix(&hex[4..6], 16)
+        .map_err(|_| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+    Ok(red | (green << 8) | (blue << 16))
+}
+
+#[cfg(windows)]
+fn open_system_browser(url: &str) -> Result<(), String> {
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut std::ffi::c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show_cmd: i32,
+        ) -> isize;
+    }
+    let operation: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+    let target: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if result > 32 {
+        Ok(())
+    } else {
+        Err(format!(
+            "OPEN_EXTERNAL_FAILED:系统浏览器打开失败（{result}）"
+        ))
+    }
+}
+
+#[cfg(not(windows))]
+fn open_system_browser(url: &str) -> Result<(), String> {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("OPEN_EXTERNAL_FAILED:{error}"))
+}
+
+#[tauri::command]
+fn desktop_open_external(url: String) -> Result<(), String> {
+    let parsed = validate_external_url(&url)?;
+    open_system_browser(parsed.as_str())
+}
+
+#[cfg(windows)]
+fn apply_windows_title_bar_colors(
+    window: &tauri::WebviewWindow,
+    background: u32,
+    foreground: u32,
+    border: u32,
+) -> Result<(), String> {
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: *mut std::ffi::c_void,
+            attribute: u32,
+            value: *const std::ffi::c_void,
+            size: u32,
+        ) -> i32;
+    }
+    let hwnd = window
+        .hwnd()
+        .map_err(|error| format!("WINDOW_THEME_FAILED:{error}"))?
+        .0;
+    // Windows 11 支持自定义标题栏/边框/文字颜色；Windows 10 会忽略这些属性，
+    // 此时窗口仍由 set_theme 切换亮暗标题栏。
+    for (attribute, color) in [(35u32, background), (36, foreground), (34, border)] {
+        let value = color;
+        let _ = unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                attribute,
+                (&value as *const u32).cast(),
+                std::mem::size_of::<u32>() as u32,
+            )
+        };
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn desktop_set_window_theme(
+    app: AppHandle,
+    theme: String,
+    background: String,
+    foreground: String,
+    border: String,
+) -> Result<(), String> {
+    let window_theme = match theme.as_str() {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        "system" => None,
+        _ => return Err("WINDOW_THEME_FAILED:未知主题".to_string()),
+    };
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "WINDOW_THEME_FAILED:主窗口不存在".to_string())?;
+    window
+        .set_theme(window_theme)
+        .map_err(|error| format!("WINDOW_THEME_FAILED:{error}"))?;
+    let background = parse_color_ref(&background)?;
+    let foreground = parse_color_ref(&foreground)?;
+    let border = parse_color_ref(&border)?;
+    #[cfg(windows)]
+    apply_windows_title_bar_colors(&window, background, foreground, border)?;
+    #[cfg(not(windows))]
+    let _ = (background, foreground, border);
+    Ok(())
+}
+
 #[tauri::command]
 fn desktop_export_begin(
     save_token: String,
@@ -1541,6 +1687,19 @@ async fn desktop_pick_save_folder(
     Ok(Some(session.create_folder_target(path)?))
 }
 
+#[cfg(windows)]
+fn webview_browser_args() -> String {
+    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+        let extra = extra.trim();
+        if !extra.is_empty() {
+            args.push(' ');
+            args.push_str(extra);
+        }
+    }
+    args
+}
+
 fn create_main_window(
     app: &mut tauri::App,
     initial_config: &BTreeMap<String, String>,
@@ -1572,6 +1731,11 @@ fn create_main_window(
         serde_json::to_string(initial_config)?,
         include_str!("config_shim.js")
     );
+    let initial_theme = match initial_config.get("ui-theme").map(String::as_str) {
+        Some("dark") => Some(tauri::Theme::Dark),
+        Some("light") => Some(tauri::Theme::Light),
+        _ => None,
+    };
 
     let mut builder = tauri::WebviewWindowBuilder::new(&*app, "main", url)
         .title("图片混淆工具")
@@ -1580,11 +1744,15 @@ fn create_main_window(
         .center()
         .resizable(true)
         .fullscreen(false)
+        .theme(initial_theme)
         .data_directory(webview_data_dir)
         .initialization_script(config_script);
     #[cfg(windows)]
     {
-        builder = builder.drag_and_drop(true);
+        let browser_args = webview_browser_args();
+        builder = builder
+            .additional_browser_args(&browser_args)
+            .drag_and_drop(true);
     }
     if let Some(icon) = app.default_window_icon().cloned() {
         builder = builder.icon(icon)?;
@@ -1660,6 +1828,8 @@ pub fn run() {
             desktop_session_usage,
             desktop_save_config,
             desktop_confirm,
+            desktop_open_external,
+            desktop_set_window_theme,
             desktop_export_begin,
             desktop_export_stage,
             desktop_export_finish,
@@ -1697,6 +1867,37 @@ mod tests {
         ));
         fs::create_dir_all(&path).expect("create test directory");
         path
+    }
+
+    #[test]
+    fn external_links_allow_only_http_and_https() {
+        assert_eq!(
+            validate_external_url("https://github.com/cnpxs1/Image-obfuscation-tool")
+                .expect("https link")
+                .scheme(),
+            "https"
+        );
+        assert_eq!(
+            validate_external_url("http://example.com/license")
+                .expect("http link")
+                .scheme(),
+            "http"
+        );
+        for invalid in [
+            "javascript:alert(1)",
+            "file:///C:/Windows/win.ini",
+            "not a url",
+        ] {
+            assert!(validate_external_url(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn titlebar_colors_parse_as_colorref() {
+        assert_eq!(parse_color_ref("#FF8000").expect("parse color"), 0x0080ff);
+        assert_eq!(parse_color_ref("#151a21").expect("parse color"), 0x211a15);
+        assert!(parse_color_ref("#fff").is_err());
+        assert!(parse_color_ref("white").is_err());
     }
 
     fn owned_image_path(session: &SessionState, image_id: &str) -> PathBuf {

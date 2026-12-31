@@ -145,6 +145,8 @@ interface DesktopBridgeApi {
     prepareImageReference(id: string, file: File): Promise<AppImageData>;
     readStorageKey(key: string): Promise<ArrayBuffer | null>;
     getOriginalStamps(imageIds: string[]): Promise<Record<string, string | null>>;
+    openExternal(url: string): Promise<void>;
+    setWindowTheme(theme: 'light' | 'dark' | 'system', background: string, foreground: string, border: string): Promise<void>;
     writeTemp(key: string, blob: Blob): Promise<void>;
     deleteStorageKey(key: string): Promise<void>;
     deleteImage(imageId: string): Promise<void>;

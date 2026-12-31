@@ -14,6 +14,10 @@
     const mediaBase = typeof window.__DESKTOP_MEDIA_BASE__ === 'string'
         ? window.__DESKTOP_MEDIA_BASE__
         : '';
+    if (isDesktop) {
+        // 在首屏样式生效前标记桌面端，避免品牌区域在样式加载后闪一下。
+        document.documentElement.dataset.nativeDesktop = 'true';
+    }
 
     /** 当前批量导出选中的目录 token；仅在连续保存多张图片期间有效。 */
     let activeSaveFolderToken = null;
@@ -142,6 +146,35 @@
     async function getOriginalStamps(imageIds) {
         if (!isDesktop || !Array.isArray(imageIds) || imageIds.length === 0) return {};
         return await call('desktop_original_stamps', { imageIds: imageIds });
+    }
+
+    /**
+     * 用系统默认浏览器打开外部链接。
+     * @param {string} url
+     */
+    async function openExternal(url) {
+        if (!isDesktop) {
+            window.open(url, '_blank', 'noopener');
+            return;
+        }
+        await call('desktop_open_external', { url: url });
+    }
+
+    /**
+     * 同步原生标题栏的亮暗模式与颜色。
+     * @param {'light'|'dark'|'system'} theme
+     * @param {string} background
+     * @param {string} foreground
+     * @param {string} border
+     */
+    async function setWindowTheme(theme, background, foreground, border) {
+        if (!isDesktop) return;
+        await call('desktop_set_window_theme', {
+            theme: theme,
+            background: background,
+            foreground: foreground,
+            border: border,
+        });
     }
 
     /**
@@ -587,7 +620,41 @@
      */
     async function init() {
         if (!isDesktop) return;
-        document.documentElement.dataset.nativeDesktop = 'true';
+
+        // 桌面端屏蔽网页右键菜单。
+        document.addEventListener('contextmenu', function (event) {
+            event.preventDefault();
+        }, true);
+
+        /**
+         * 外部 http/https 链接交给系统默认浏览器，避免在桌面窗口内打开新页面。
+         * @param {MouseEvent} event
+         */
+        function handleExternalLink(event) {
+            if (event.type === 'auxclick' && event.button !== 1) return;
+            const target = event.target instanceof Element ? event.target : null;
+            const anchor = target
+                ? /** @type {HTMLAnchorElement | null} */ (target.closest('a[href]'))
+                : null;
+            if (!anchor) return;
+            let url;
+            try {
+                url = new URL(anchor.href);
+            } catch (error) {
+                return;
+            }
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+            // 同源锚点（如仅用于触发页内逻辑的 href="#"）不是外链，交还页面自己的处理器。
+            if (url.origin === window.location.origin) return;
+            event.preventDefault();
+            event.stopPropagation();
+            void openExternal(url.href).catch(function (error) {
+                logError(t('desktop.label'), error.message || String(error));
+            });
+        }
+
+        document.addEventListener('click', handleExternalLink, true);
+        document.addEventListener('auxclick', handleExternalLink, true);
 
         // 捕获阶段阻止隐藏 file input 的浏览器选择器，改用带真实路径的原生对话框。
         document.addEventListener('click', function (event) {
@@ -632,6 +699,8 @@
         prepareImageReference,
         readStorageKey,
         getOriginalStamps,
+        openExternal,
+        setWindowTheme,
         writeTemp,
         deleteStorageKey,
         deleteImage,
