@@ -74,7 +74,11 @@
 
     /* ---- 字体 ---- */
     --font: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    --font-mono: "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+    /* 拉丁等宽字体优先；中文显式回退到等宽 CJK 字体或系统 UI 字体，避免落到 NSimSun */
+    --font-mono:
+        "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono",
+        "Sarasa Mono SC", "Noto Sans Mono CJK SC", "Microsoft YaHei UI", "Microsoft YaHei",
+        "PingFang SC", "Noto Sans CJK SC", monospace;
     --fs-12: 12px;
     --fs-13: 13px;
     --fs-14: 14px;

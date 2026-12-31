@@ -832,7 +832,11 @@
             const zipBlob = new Blob(zipChunks, { type: 'application/zip' });
             zipChunks.length = 0;
             const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-            downloadBlob(zipBlob, t('zip.fileNamePrefix') + '_' + timestamp + '.zip');
+            const saved = await downloadBlob(zipBlob, t('zip.fileNamePrefix') + '_' + timestamp + '.zip');
+            if (!saved) {
+                batchStatusEl.innerHTML = '';
+                return;
+            }
 
             showTempStatus(t('zip.packDone', { n: successCount, extra: failureCount ? t('zip.packFailedPart', { n: failureCount }) : '' }), 3000);
 
