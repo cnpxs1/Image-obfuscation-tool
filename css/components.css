@@ -810,6 +810,17 @@ body.is-checkbox-dragging {
     backdrop-filter: var(--backdrop-filter);
 }
 
+.viewer-container .viewer-list > li {
+    width: 50px;
+    height: 50px;
+}
+
+.viewer-container .viewer-list > li img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .basic-viewer-close {
     background-color: rgba(0, 0, 0, 0.5);
     color: #fff;

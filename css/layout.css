@@ -15,7 +15,6 @@
         "sidebar main";
     background: var(--bg);
     color: var(--text);
-    isolation: isolate;
 }
 
 @supports (height: 100dvh) {
