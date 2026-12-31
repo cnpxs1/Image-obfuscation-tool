@@ -125,7 +125,7 @@ function hideActivePreviewLoading() {
 
 /** 同步 ViewerJS 加载环中心与工具栏图标缩放 */
 function syncViewerLoadingCenter() {
-    const root = /** @type {HTMLElement | null} */ (document.querySelector('.main-area > .viewer-container.viewer-content-area'));
+    const root = /** @type {HTMLElement | null} */ (document.querySelector('.viewer-container.viewer-backdrop.viewer-fixed'));
     const toolbar = root?.querySelector('.viewer-toolbar');
     if (!toolbar) return;
     const bottomInset = Math.max(0, root.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().top);
@@ -628,6 +628,7 @@ function syncViewerLoadingCenter() {
 
                 // 生命周期事件
                 shown() {
+                    syncViewerLoadingCenter();
                     // 统计加载成功和失败的图片
                     const viewerImages = container.querySelectorAll('img');
                     let loadedCount = 0;
