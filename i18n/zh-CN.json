@@ -3,7 +3,32 @@
         "id": "zh-CN",
         "name": "简体中文",
         "lang": "zh-CN",
-        "author": ""
+        "author": "",
+        "fonts": {
+            "ui": [
+                "Segoe UI Variable Text",
+                "Segoe UI",
+                "system-ui",
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "PingFang SC",
+                "Noto Sans CJK SC",
+                "sans-serif"
+            ],
+            "mono": [
+                "Sarasa Mono SC",
+                "Noto Sans Mono CJK SC",
+                "SFMono-Regular",
+                "Cascadia Code",
+                "Consolas",
+                "Liberation Mono",
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "PingFang SC",
+                "Noto Sans CJK SC",
+                "monospace"
+            ]
+        }
     },
     "app": {
         "title": "图片混淆工具",
@@ -389,6 +414,7 @@
         "invalidFile": "无法解析语言文件：{msg}",
         "reservedId": "语言标识 \"{id}\" 已被内置语言占用，请修改 [meta] id",
         "missingMeta": "语言文件缺少 [meta] 段或 name 字段",
+        "invalidFonts": "语言文件的 [meta] fonts 配置无效（ui/mono 必须是非空的字体族名称数组）",
         "removeConfirm": "确定要删除自定义语言“{name}”吗？"
     },
     "license": {

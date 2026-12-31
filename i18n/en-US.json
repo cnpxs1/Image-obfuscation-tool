@@ -3,7 +3,32 @@
         "id": "en-US",
         "name": "English",
         "lang": "en-US",
-        "author": ""
+        "author": "",
+        "fonts": {
+            "ui": [
+                "Segoe UI Variable Text",
+                "Segoe UI",
+                "system-ui",
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "PingFang SC",
+                "Noto Sans CJK SC",
+                "sans-serif"
+            ],
+            "mono": [
+                "SFMono-Regular",
+                "Cascadia Code",
+                "Consolas",
+                "Liberation Mono",
+                "Sarasa Mono SC",
+                "Noto Sans Mono CJK SC",
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "PingFang SC",
+                "Noto Sans CJK SC",
+                "monospace"
+            ]
+        }
     },
     "app": {
         "title": "Image Obfuscation Tool",
@@ -389,6 +414,7 @@
         "invalidFile": "Could not parse language file: {msg}",
         "reservedId": "Language id \"{id}\" is reserved by a built-in language. Change [meta] id",
         "missingMeta": "Language file is missing a [meta] section or name field",
+        "invalidFonts": "Invalid [meta] fonts configuration (ui/mono must be non-empty arrays of font family names)",
         "removeConfirm": "Remove custom language \"{name}\"?"
     },
     "license": {
