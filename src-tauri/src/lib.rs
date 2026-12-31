@@ -1740,7 +1740,7 @@ fn create_main_window(
     let mut builder = tauri::WebviewWindowBuilder::new(&*app, "main", url)
         .title("图片混淆工具")
         .inner_size(1360.0, 860.0)
-        .min_inner_size(900.0, 620.0)
+        .min_inner_size(1024.0, 620.0)
         .center()
         .resizable(true)
         .fullscreen(false)
