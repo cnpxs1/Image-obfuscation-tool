@@ -2,7 +2,7 @@
 /* 图片混淆工具 — 响应式布局
  *
  * 断点：<768 移动 / 768–1023 平板 / ≥1024 桌面 / ≥1440 宽屏
- * 只有一份 DOM：侧栏在 <1024 变抽屉，底部条在 <768 出现。
+ * 只有一份 DOM：侧栏在 <1024 变抽屉；手机使用底部条，平板使用悬浮操作岛。
  */
 
 /* ==================== 平板与窄桌面：侧栏转抽屉 ==================== */
@@ -116,12 +116,77 @@
     }
 }
 
-/* ==================== 移动：底部操作条 + 单列 ==================== */
-@media (max-width: 767px) {
-    .app[data-keyboard="true"] .bottombar {
+/* ==================== 平板：底部操作条改为悬浮操作岛 ==================== */
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 501px) {
+    .topbar {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    /* 主操作已由底部操作岛承载，顶栏不再重复展示 */
+    .topbar-actions {
         display: none;
     }
 
+    .bottombar {
+        position: fixed;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom) + var(--bottombar-island-gap));
+        z-index: var(--z-topbar);
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        width: fit-content;
+        max-width: calc(100vw - var(--sp-6));
+        padding: var(--bottombar-island-pad);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        background: var(--surface-translucent);
+        box-shadow: var(--shadow-2);
+        -webkit-backdrop-filter: var(--backdrop-filter);
+        backdrop-filter: var(--backdrop-filter);
+        /* 用合成层位移动画，避免拖动日志停靠高度时反复触发布局 */
+        transform: translate3d(-50%, calc(-1 * var(--bottombar-dock-offset)), 0);
+        transition: transform var(--dur-2) var(--ease);
+        will-change: transform;
+    }
+
+    /* 手动调整停靠高度时直接跟手，不再产生过渡延迟 */
+    .is-log-resizing .bottombar {
+        transition: none;
+    }
+
+    .bottom-action {
+        flex-direction: row;
+        gap: var(--sp-2);
+        height: var(--bottombar-island-action-h);
+        padding: 0 var(--sp-3);
+        border-radius: var(--r-md);
+        font-size: var(--fs-13);
+        white-space: nowrap;
+    }
+
+    .bottom-action .icon {
+        width: 20px;
+        height: 20px;
+    }
+
+    /* 为悬浮操作岛留出可滚动空间，最后一行内容不会被遮挡 */
+    .main-scroll {
+        padding-bottom: calc(
+            var(--sp-6) + var(--bottombar-island-h) + var(--bottombar-island-gap) + env(safe-area-inset-bottom)
+        );
+    }
+
+    /* 日志悬浮按钮同样避让操作岛，停在岛的上方 */
+    .log-fab {
+        bottom: calc(
+            env(safe-area-inset-bottom) + var(--bottombar-island-h) + var(--bottombar-island-gap) + var(--sp-3)
+        );
+    }
+}
+
+/* ==================== 移动：底部操作条 + 单列 ==================== */
+@media (max-width: 767px) {
     .topbar {
         gap: var(--sp-2);
         padding: 0 var(--sp-2);
@@ -142,38 +207,6 @@
 
     .topbar-tools {
         gap: var(--sp-2);
-    }
-
-    .bottom-action {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 2px;
-        height: var(--bottombar-h);
-        min-width: 0;
-        color: var(--text-muted);
-        font-size: 12px;
-        line-height: 1.2;
-        transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
-    }
-
-    .bottom-action .icon {
-        width: 22px;
-        height: 22px;
-    }
-
-    .bottom-action:active,
-    .bottom-action:focus-visible {
-        color: var(--accent);
-        background: var(--accent-soft);
-    }
-
-    .bottom-action span:last-child {
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .main-scroll {
@@ -550,23 +583,32 @@
     }
 }
 
-/* ==================== 移动端图片预览 ==================== */
-@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
-    /* ViewerJS 保持原关闭按钮和原播放全屏逻辑，仅把模态框挂进主内容区 */
+/* ==================== 移动与平板图片预览 ==================== */
+@media (max-width: 767px),
+       (min-width: 768px) and (max-width: 1023px) and (min-height: 501px),
+       (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    /* 平板预览仍挂载到 body，移动端挂到主区，背景统一使用主题遮罩与模糊 */
+    .viewer-container.viewer-backdrop.viewer-fixed {
+        background-color: var(--overlay);
+        -webkit-backdrop-filter: var(--backdrop-filter);
+        backdrop-filter: var(--backdrop-filter);
+    }
+
+    html:fullscreen .viewer-container.viewer-backdrop.viewer-fixed {
+        background-color: rgba(0, 0, 0, 0.5);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    /* 移动端保持原关闭按钮和原播放全屏逻辑，仅把模态框挂进主内容区 */
     .main-area > .viewer-container.viewer-content-area.viewer-fixed {
         position: absolute;
-        background-color: var(--overlay);
-        -webkit-backdrop-filter: blur(16px) saturate(1.1);
-        backdrop-filter: blur(16px) saturate(1.1);
     }
 
     /* 全屏播放沿用 ViewerJS 原来的全视口表现 */
     html:fullscreen .main-area > .viewer-container.viewer-content-area.viewer-fixed {
         position: fixed;
         z-index: 2015 !important;
-        background-color: rgba(0, 0, 0, 0.5);
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
     }
 
     .viewer-container.viewer-content-area {

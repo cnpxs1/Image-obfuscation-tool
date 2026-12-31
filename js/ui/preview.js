@@ -160,8 +160,8 @@ function syncViewerLoadingCenter() {
             position: absolute; inset: 0; width: 100%; height: 100%;
             background: var(--overlay); display: flex; align-items: center;
             justify-content: center; z-index: 60; cursor: zoom-out; overflow: hidden;
-            -webkit-backdrop-filter: blur(16px) saturate(1.1);
-            backdrop-filter: blur(16px) saturate(1.1);
+            -webkit-backdrop-filter: var(--backdrop-filter);
+            backdrop-filter: var(--backdrop-filter);
             opacity: 0; transition: opacity 0.2s ease;
         ` : `
             position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
