@@ -804,6 +804,12 @@ body.is-checkbox-dragging {
 }
 
 /* ==================== 查看器深色按钮 ==================== */
+.viewer-container .viewer-navbar {
+    background-color: var(--overlay);
+    -webkit-backdrop-filter: var(--backdrop-filter);
+    backdrop-filter: var(--backdrop-filter);
+}
+
 .basic-viewer-close {
     background-color: rgba(0, 0, 0, 0.5);
     color: #fff;
@@ -1437,6 +1443,17 @@ body.is-marquee-selecting {
     .log-tool-btn {
         width: 34px;
         height: 34px;
+    }
+
+    .log-panel-close .icon,
+    .log-tool-btn .icon {
+        width: 18px;
+        height: 18px;
+    }
+
+    /* 时间戳、自动滚动为文字图标，需与复制图标保持同样的触控尺寸 */
+    .log-tool-btn {
+        font-size: var(--fs-18);
     }
 
     .log-stat-btn,
