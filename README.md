@@ -176,13 +176,25 @@ python server.py
 
 ```json
 {
-  "meta": { "id": "my-lang", "name": "我的语言", "lang": "zh-CN", "author": "作者名" },
+  "meta": {
+    "id": "my-lang",
+    "name": "我的语言",
+    "lang": "zh-CN",
+    "author": "作者名",
+    "fonts": {
+      "ui": ["Segoe UI", "Microsoft YaHei UI", "sans-serif"],
+      "mono": ["Cascadia Code", "Microsoft YaHei UI", "monospace"]
+    }
+  },
   "app": { "title": "图片混淆工具" },
   "common": { "encrypt": "混淆" }
 }
 ```
 
 - `meta.name` 必填，用于在语言菜单中显示；`meta.id` 缺省时使用文件名。
+- `meta.lang` 会写入 `<html lang>`，同时影响中文、日文、韩文等 CJK 字形的语言区域选择，请填写正确的 BCP 47 语言代码。
+- `meta.fonts.ui` 和 `meta.fonts.mono` 可选，分别指定该语言的界面字体与等宽字体，值为字体族名称数组，按优先级排列；可使用 `sans-serif`、`monospace`、`system-ui` 等通用族。省略时使用 `css/tokens.css` 中的默认字体栈；配置非法时语言文件会被拒绝导入。
+- 字体顺序按字形逐个匹配，语言文件不会打包字体文件；请只填写系统已安装的字体并保留通用族回退。英文界面也可能显示中文文件名，等宽字体栈建议同时保留 CJK 回退，避免再次回退到 `NSimSun`。
 - 嵌套键会展开为「段.键」形式；缺失的键会回退到 `zh-CN`。
 - 日志文案按「功能 > 类型 > 动作」组织为 `log.<类型>.<动作>`；各类型的中文名放在 `label`，跨类型复用的文案放在 `log.common`。
 - `{n}`、`{name}` 等占位符由程序替换，翻译时请保留占位符并调整语序。

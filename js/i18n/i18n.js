@@ -12,7 +12,13 @@
 //
 // 语言文件结构（JSON，可直接编辑）：
 //   {
-//     "meta": { "id": "my-lang", "name": "显示名称", "lang": "zh-CN", "author": "" },
+//     "meta": {
+//       "id": "my-lang", "name": "显示名称", "lang": "zh-CN", "author": "",
+//       "fonts": {
+//         "ui": ["Segoe UI", "Microsoft YaHei UI", "sans-serif"],
+//         "mono": ["Cascadia Code", "Microsoft YaHei UI", "monospace"]
+//       }
+//     },
 //     "app":  { "title": "..." },
 //     ...
 //   }
@@ -27,6 +33,13 @@
     const DEFAULT_LANG = 'zh-CN';
     /** 当前构建实际包含的默认回退语言：优先 zh-CN，否则取第一个可用内置语言 */
     let fallbackLangId = DEFAULT_LANG;
+    const MAX_FONT_FAMILIES = 20;
+    const MAX_FONT_FAMILY_LENGTH = 64;
+    const GENERIC_FONT_FAMILIES = new Set([
+        'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui',
+        'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'math', 'emoji', 'fangsong'
+    ]);
+    const FONT_FAMILY_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._+-]*$/u;
 
     const I18n = {
         /** @type {Object} 当前语言的扁平字典 */
@@ -37,6 +50,8 @@
         langId: DEFAULT_LANG,
         /** @type {string} 当前语言的 locale（用于日期时间格式化） */
         locale: 'zh-CN',
+        /** @type {{ui?: string[], mono?: string[]} | null} 当前语言指定的字体栈 */
+        fonts: null,
         /** @type {Array<{id: string, name: string, author: string, lang: string, builtin: boolean}>} 语言列表 */
         languages: [],
         /** @type {Array<{id: string, name: string, author: string, json: string}>} 自定义语言（原始 JSON 文本） */
@@ -98,6 +113,63 @@
     }
 
     /**
+     * 校验并规范化 [meta] fonts；只接受字体族名称数组，不接受 CSS 表达式
+     * @param {unknown} rawFonts
+     * @returns {{ui?: string[], mono?: string[]} | null}
+     */
+    function normalizeFonts(rawFonts) {
+        if (rawFonts === undefined || rawFonts === null) return null;
+        if (typeof rawFonts !== 'object' || Array.isArray(rawFonts)) {
+            throw new Error(t('i18n.invalidFonts'));
+        }
+        const source = /** @type {Record<string, unknown>} */ (rawFonts);
+        /** @type {{ui?: string[], mono?: string[]}} */
+        const fonts = {};
+        let hasFonts = false;
+
+        for (const key of Object.keys(source)) {
+            if (key !== 'ui' && key !== 'mono') throw new Error(t('i18n.invalidFonts'));
+            const families = source[key];
+            if (!Array.isArray(families) || families.length === 0 || families.length > MAX_FONT_FAMILIES) {
+                throw new Error(t('i18n.invalidFonts'));
+            }
+            /** @type {string[]} */
+            const normalized = [];
+            for (const family of families) {
+                if (typeof family !== 'string') throw new Error(t('i18n.invalidFonts'));
+                const name = family.trim();
+                if (!name || name.length > MAX_FONT_FAMILY_LENGTH) {
+                    throw new Error(t('i18n.invalidFonts'));
+                }
+                const generic = name.toLowerCase();
+                if (GENERIC_FONT_FAMILIES.has(generic)) {
+                    normalized.push(generic);
+                } else if (FONT_FAMILY_NAME_PATTERN.test(name)) {
+                    normalized.push(name);
+                } else {
+                    throw new Error(t('i18n.invalidFonts'));
+                }
+            }
+            if (key === 'ui') fonts.ui = normalized;
+            else fonts.mono = normalized;
+            hasFonts = true;
+        }
+        return hasFonts ? fonts : null;
+    }
+
+    /**
+     * 将已校验的字体族名称数组转换为 CSS font-family 值
+     * @param {string[]} families
+     */
+    function fontFamilyCss(families) {
+        return families.map(function (name) {
+            const generic = name.toLowerCase();
+            if (GENERIC_FONT_FAMILIES.has(generic)) return generic;
+            return '"' + name.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+        }).join(', ');
+    }
+
+    /**
      * 解析语言 JSON 并校验 [meta]，返回 { dict, meta }，失败抛错
      * @param {string} jsonText
      */
@@ -116,16 +188,18 @@
             : {};
         const rawId = rawMeta.id;
         const rawLang = rawMeta.lang || rawId;
+        const rawName = rawMeta.name;
+        if (!rawName || typeof rawName !== 'string' || rawName.trim() === '') {
+            throw new Error(t('i18n.missingMeta'));
+        }
         const meta = {
             // id/lang 必须是字符串，否则 localStorage 持久化后再读取会因类型不一致而失效
             id: typeof rawId === 'string' ? rawId.trim() : '',
-            name: rawMeta.name,
+            name: rawName,
             lang: typeof rawLang === 'string' ? rawLang.trim() : '',
-            author: typeof rawMeta.author === 'string' ? rawMeta.author : ''
+            author: typeof rawMeta.author === 'string' ? rawMeta.author : '',
+            fonts: normalizeFonts(rawMeta.fonts)
         };
-        if (!meta.name || typeof meta.name !== 'string' || meta.name.trim() === '') {
-            throw new Error(t('i18n.missingMeta'));
-        }
         return { dict: flattenDict(data, '', {}), meta: meta };
     }
 
@@ -178,7 +252,10 @@
                     lang: parsed.meta.lang || parsed.meta.id || id,
                     builtin: true
                 });
-                if (id === fallbackLangId) I18n.fallbackDict = parsed.dict;
+                if (id === fallbackLangId) {
+                    I18n.fallbackDict = parsed.dict;
+                    I18n.fonts = parsed.meta.fonts;
+                }
             } catch (e) {
                 console.warn('[i18n] 内置语言 ' + id + ' 解析失败: ' + e.message);
             }
@@ -242,6 +319,7 @@
             if (!custom) throw new Error('Unknown language: ' + id);
             const parsed = parseLanguageJson(custom.json);
             I18n.locale = parsed.meta.lang || id;
+            I18n.fonts = parsed.meta.fonts;
             return parsed.dict;
         }
 
@@ -273,6 +351,7 @@
         }
         if (!parsed) throw new Error('Language not found: ' + id);
         I18n.locale = parsed.meta.lang || id;
+        I18n.fonts = parsed.meta.fonts;
         return parsed.dict;
     }
 
@@ -284,6 +363,22 @@
         return I18n.dict[key] !== undefined || I18n.fallbackDict[key] !== undefined;
     }
 
+    /** 将当前语言的字体栈同步到根元素 CSS 变量；未配置时退回 CSS 默认值 */
+    function applyLanguageFonts() {
+        const root = document.documentElement;
+        if (!root) return;
+        if (I18n.fonts && I18n.fonts.ui && I18n.fonts.ui.length) {
+            root.style.setProperty('--font', fontFamilyCss(I18n.fonts.ui));
+        } else {
+            root.style.removeProperty('--font');
+        }
+        if (I18n.fonts && I18n.fonts.mono && I18n.fonts.mono.length) {
+            root.style.setProperty('--font-mono', fontFamilyCss(I18n.fonts.mono));
+        } else {
+            root.style.removeProperty('--font-mono');
+        }
+    }
+
     /** 将翻译应用到带 data-i18n 系列属性的 DOM 元素 */
     function applyLanguage() {
         if (!I18n.dict) return;
@@ -291,6 +386,7 @@
         // <html lang>
         const langAttr = I18n.locale || I18n.langId;
         if (document.documentElement) document.documentElement.lang = langAttr;
+        applyLanguageFonts();
         // 页面标题与描述（当前语言缺失时由 t() 回退内置回退语言）
         if (hasTranslation('app.title')) document.title = t('app.title');
         const metaDesc = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="description"]'));
@@ -516,12 +612,15 @@
     function buildReferenceLanguageJson(rawText, referenceId) {
         const data = JSON.parse(rawText);
         const meta = data && data.meta && typeof data.meta === 'object' ? data.meta : {};
-        data.meta = {
+        const referenceFonts = normalizeFonts(meta.fonts);
+        const nextMeta = /** @type {Record<string, any>} */ ({
             id: 'my-lang',
             name: 'My Language',
             lang: meta.lang || referenceId,
             author: 'your name'
-        };
+        });
+        if (referenceFonts) nextMeta.fonts = referenceFonts;
+        data.meta = nextMeta;
         return JSON.stringify(data, null, 4);
     }
 

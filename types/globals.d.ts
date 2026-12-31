@@ -83,11 +83,17 @@ interface I18nCustomLanguage {
     json: string;
 }
 
+interface I18nFonts {
+    ui?: string[];
+    mono?: string[];
+}
+
 interface I18nApi {
     dict: Record<string, string>;
     fallbackDict: Record<string, string>;
     langId: string;
     locale: string;
+    fonts: I18nFonts | null;
     languages: I18nLanguage[];
     customLangs: I18nCustomLanguage[];
     _ready: Promise<unknown> | null;
