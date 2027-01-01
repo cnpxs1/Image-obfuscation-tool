@@ -1544,6 +1544,20 @@ fn desktop_set_window_theme(
 }
 
 #[tauri::command]
+fn desktop_set_window_title(app: AppHandle, title: String) -> Result<(), String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("WINDOW_TITLE_FAILED:empty-title".to_string());
+    }
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "WINDOW_TITLE_FAILED:main-window-missing".to_string())?;
+    window
+        .set_title(title)
+        .map_err(|error| format!("WINDOW_TITLE_FAILED:{error}"))
+}
+
+#[tauri::command]
 fn desktop_export_begin(
     save_token: String,
     compression_method: Option<u32>,
@@ -1856,6 +1870,7 @@ pub fn run() {
             desktop_confirm,
             desktop_open_external,
             desktop_set_window_theme,
+            desktop_set_window_title,
             desktop_export_begin,
             desktop_export_stage,
             desktop_export_finish,

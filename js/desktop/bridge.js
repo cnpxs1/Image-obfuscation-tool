@@ -245,6 +245,17 @@
     }
 
     /**
+     * 同步原生窗口标题。
+     * @param {string} title
+     */
+    async function setWindowTitle(title) {
+        if (!isDesktop) return;
+        const normalized = String(title || '').trim();
+        if (!normalized) return;
+        await call('desktop_set_window_title', { title: normalized });
+    }
+
+    /**
      * @param {string} key
      * @param {Blob} blob
      */
@@ -700,6 +711,19 @@
             event.preventDefault();
         }, true);
 
+        function syncNativeWindowTitle() {
+            if (!document.title) return;
+            void setWindowTitle(document.title).catch(function (error) {
+                logWarn(t('desktop.label'), error.message || String(error));
+            });
+        }
+
+        window.addEventListener('i18n:changed', syncNativeWindowTitle);
+        if (typeof I18n !== 'undefined' && I18n._ready) {
+            I18n._ready.then(syncNativeWindowTitle).catch(function () {});
+        }
+        syncNativeWindowTitle();
+
         /**
          * 外部 http/https 链接交给系统默认浏览器，避免在桌面窗口内打开新页面。
          * @param {MouseEvent} event
@@ -775,6 +799,7 @@
         getOriginalStamps,
         openExternal,
         setWindowTheme,
+        setWindowTitle,
         writeTemp,
         deleteStorageKey,
         deleteImage,
