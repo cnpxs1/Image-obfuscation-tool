@@ -63,7 +63,7 @@ const readme = [
     '- web/：完整的外置网页资源。启动时动态读取同目录 web/，可替换为兼容的新版静态站点。',
     '- README.txt：本说明。',
     '- LICENSE：项目代码的 MIT 许可证。',
-    '- LICENSE-FAVICON.md、LICENSE-CC-BY-NC-SA-4.0：项目图标素材的许可证与协议全文。',
+    '- FAVICON-LICENSE.md、CC-BY-NC-SA-4.0-LICENSE：项目图标素材的许可证与协议全文。',
     '',
     '桌面端行为',
     '- EXE 不内嵌网页；必须与 web 文件夹和 7z.dll 放在同一目录。web 文件夹缺失或缺少必要入口文件时会直接报错退出，不使用内嵌回退。',
@@ -85,7 +85,7 @@ const readme = [
     '',
     '许可证说明',
     '- 项目代码采用 MIT 许可证，详见 LICENSE。',
-    '- 根目录 favicon.svg 与 img/icons/favicon/ 下的图标及 PWA 素材采用 CC BY-NC-SA 4.0，详见 LICENSE-FAVICON.md 与 LICENSE-CC-BY-NC-SA-4.0。',
+    '- 根目录 favicon.svg 与 img/icons/favicon/ 下的图标及 PWA 素材采用 CC BY-NC-SA 4.0，详见 FAVICON-LICENSE.md 与 CC-BY-NC-SA-4.0-LICENSE。',
     '- 7z.dll 由 Igor Pavlov 开发，采用 GNU LGPL（部分代码含 unRAR 限制或 BSD 许可证），详见 7-Zip-LICENSE.txt 与 https://www.7-zip.org/。',
     '- 第三方库的许可证随 web/ 一并分发，见 web/assets/viewerjs/LICENSE、web/assets/fflate/LICENSE、web/assets/pickr/LICENSE。',
     '',
@@ -127,8 +127,8 @@ for (const file of webFiles) {
 
 const licenseFiles = [
     ['LICENSE', 'LICENSE'],
-    ['LICENSE-FAVICON.md', 'LICENSE-FAVICON.md'],
-    ['LICENSE-CC-BY-NC-SA-4.0', 'LICENSE-CC-BY-NC-SA-4.0'],
+    ['FAVICON-LICENSE.md', 'FAVICON-LICENSE.md'],
+    ['CC-BY-NC-SA-4.0-LICENSE', 'CC-BY-NC-SA-4.0-LICENSE'],
 ];
 for (const [sourceRelative, archiveRelative] of licenseFiles) {
     const source = path.join(ROOT, sourceRelative);
