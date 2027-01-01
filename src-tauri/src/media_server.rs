@@ -39,10 +39,10 @@ pub fn start(app: AppHandle) -> Result<String, String> {
 
 fn start_with_loader(loader: Box<MediaLoader>) -> Result<String, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0))
-        .map_err(|error| format!("媒体读取服务启动失败：{error}"))?;
+        .map_err(|error| format!("failed to start media server: {error}"))?;
     let port = listener
         .local_addr()
-        .map_err(|error| format!("媒体读取服务端口不可用：{error}"))?
+        .map_err(|error| format!("media server port unavailable: {error}"))?
         .port();
     let mut token_bytes = [0u8; 32];
     OsRng.fill_bytes(&mut token_bytes);
@@ -66,11 +66,11 @@ fn start_with_loader(loader: Box<MediaLoader>) -> Result<String, String> {
                     .name("iot-media-request".to_string())
                     .spawn(move || handle_connection(stream, &token, loader.as_ref()));
                 if let Err(error) = spawned {
-                    eprintln!("媒体读取请求线程启动失败：{error}");
+                    eprintln!("failed to start media request thread: {error}");
                 }
             }
         })
-        .map_err(|error| format!("媒体读取服务线程启动失败：{error}"))?;
+        .map_err(|error| format!("failed to start media server thread: {error}"))?;
 
     Ok(format!("http://127.0.0.1:{port}/{token}"))
 }

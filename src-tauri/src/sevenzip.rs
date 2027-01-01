@@ -689,9 +689,10 @@ unsafe extern "system" fn extract_get_stream(
         let file = match File::create(&path) {
             Ok(file) => file,
             Err(error) => {
-                state
-                    .errors
-                    .push(format!("无法写入缓存文件 {}：{error}", path.display()));
+                state.errors.push(format!(
+                    "failed to write cache file {}: {error}",
+                    path.display()
+                ));
                 return E_FAIL;
             }
         };
@@ -714,12 +715,12 @@ unsafe extern "system" fn extract_result(pointer: *mut c_void, result: i32) -> H
             if result != 0 {
                 state
                     .errors
-                    .push(format!("条目 {index} 解压失败（代码 {result}）"));
+                    .push(format!("item {index} extraction failed (code {result})"));
             }
         } else if result != 0 {
             state
                 .errors
-                .push(format!("7z.dll 解压失败（代码 {result}）"));
+                .push(format!("7z.dll extraction failed (code {result})"));
         }
         S_OK
     }
@@ -965,7 +966,7 @@ unsafe extern "system" fn update_get_stream(
             Err(error) => {
                 if let Ok(mut errors) = callback.errors.lock() {
                     errors.push(format!(
-                        "无法读取导出暂存文件 {}：{error}",
+                        "failed to read export staging file {}: {error}",
                         entry.path.display()
                     ));
                 }
@@ -983,7 +984,7 @@ unsafe extern "system" fn update_set_operation_result(
         if result != 0 {
             let callback = &mut ComObject::<UpdateCallback>::from_raw(pointer).inner;
             if let Ok(mut errors) = callback.errors.lock() {
-                errors.push(format!("7z.dll 写入条目失败（代码 {result}）"));
+                errors.push(format!("7z.dll failed to write entry (code {result})"));
             }
         }
         S_OK
@@ -1028,8 +1029,9 @@ impl OutArchive {
         }
     }
 
-    /// 通过 ISetProperties 设置 ZIP 的压缩方法：0 = Store，8 = Deflate。
-    fn set_zip_method(&self, method: u32) -> Result<(), String> {
+    /// 通过 ISetProperties 设置 ZIP 的压缩方法（0 = Store，8 = Deflate），
+    /// 并强制以 UTF-8 存储文件名，确保跨平台工具都能正确读取中文名。
+    fn set_zip_properties(&self, method: u32) -> Result<(), String> {
         unsafe {
             let unknown = &**(self.pointer.raw() as *const *const UnknownVtbl);
             let mut properties_pointer = null_mut();
@@ -1040,22 +1042,23 @@ impl OutArchive {
             );
             if result != S_OK || properties_pointer.is_null() {
                 return Err(format!(
-                    "EXPORT_PACK_FAILED:ZIP 处理器不支持设置压缩方法（0x{:08X}）",
+                    "EXPORT_PACK_FAILED:ZIP handler does not support setting compression properties (0x{:08X})",
                     result as u32
                 ));
             }
             let properties = ComPtr(properties_pointer);
             let vtable = &**(properties.raw() as *const *const SetPropertiesVtbl);
-            let name = [b'm' as u16, 0];
-            let names = [name.as_ptr()];
-            let values = [PropVariant::with_u32(method)];
+            let method_name = [b'm' as u16, 0];
+            let utf8_name = [b'c' as u16, b'u' as u16, 0];
+            let names = [method_name.as_ptr(), utf8_name.as_ptr()];
+            let values = [PropVariant::with_u32(method), PropVariant::with_bstr("on")];
             let result =
-                (vtable.set_properties)(properties.raw(), names.as_ptr(), values.as_ptr(), 1);
+                (vtable.set_properties)(properties.raw(), names.as_ptr(), values.as_ptr(), 2);
             if result == S_OK {
                 Ok(())
             } else {
                 Err(format!(
-                    "EXPORT_PACK_FAILED:无法设置 ZIP 压缩方法（0x{:08X}）",
+                    "EXPORT_PACK_FAILED:failed to set ZIP compression method or UTF-8 file names (0x{:08X})",
                     result as u32
                 ))
             }
@@ -1088,11 +1091,11 @@ pub fn pack_zip(
     method: Option<u32>,
 ) -> Result<(), String> {
     if entries.is_empty() {
-        return Err("EXPORT_PACK_FAILED:没有可打包的图片".to_string());
+        return Err("EXPORT_PACK_FAILED:no images to pack".to_string());
     }
     if let Some(value) = method {
         if value != 0 && value != 8 {
-            return Err("EXPORT_PACK_FAILED:不支持的 ZIP 压缩方法".to_string());
+            return Err("EXPORT_PACK_FAILED:unsupported zip compression method".to_string());
         }
     }
     let engine = engine()?;
@@ -1100,22 +1103,22 @@ pub fn pack_zip(
         .formats
         .iter()
         .find(|format| format.name.eq_ignore_ascii_case("zip"))
-        .ok_or_else(|| "EXPORT_PACK_FAILED:7z.dll 未提供 ZIP 写入处理器".to_string())?;
+        .ok_or_else(|| "EXPORT_PACK_FAILED:7z.dll does not provide a ZIP writer".to_string())?;
 
     let mut items = Vec::with_capacity(entries.len());
     for entry in entries {
         if entry.name.trim().is_empty() {
-            return Err("EXPORT_PACK_FAILED:打包条目缺少文件名".to_string());
+            return Err("EXPORT_PACK_FAILED:archive entry is missing a file name".to_string());
         }
         let metadata = std::fs::metadata(&entry.path).map_err(|error| {
             format!(
-                "EXPORT_PACK_FAILED:无法读取导出暂存文件 {}：{error}",
+                "EXPORT_PACK_FAILED:failed to read export staging file {}: {error}",
                 entry.path.display()
             )
         })?;
         if !metadata.is_file() {
             return Err(format!(
-                "EXPORT_PACK_FAILED:导出暂存条目不是文件：{}",
+                "EXPORT_PACK_FAILED:export staging entry is not a file: {}",
                 entry.path.display()
             ));
         }
@@ -1129,7 +1132,7 @@ pub fn pack_zip(
 
     let output_file = File::create(destination).map_err(|error| {
         format!(
-            "EXPORT_PACK_FAILED:无法创建目标归档 {}：{error}",
+            "EXPORT_PACK_FAILED:failed to create target archive {}: {error}",
             destination.display()
         )
     })?;
@@ -1141,7 +1144,7 @@ pub fn pack_zip(
         unsafe { (engine.create_object)(&format.class_id, &IID_IOUT_ARCHIVE, &mut raw_archive) };
     if result != S_OK || raw_archive.is_null() {
         return Err(format!(
-            "EXPORT_PACK_FAILED:无法创建 ZIP 写出处理器（0x{:08X}）",
+            "EXPORT_PACK_FAILED:failed to create ZIP writer (0x{:08X})",
             result as u32
         ));
     }
@@ -1149,7 +1152,7 @@ pub fn pack_zip(
         pointer: ComPtr(raw_archive),
     };
     if let Some(method) = method {
-        archive.set_zip_method(method)?;
+        archive.set_zip_properties(method)?;
     }
 
     let callback = ComPtr::new(UpdateCallback {
@@ -1164,15 +1167,15 @@ pub fn pack_zip(
             .lock()
         {
             Ok(errors) => errors.clone(),
-            Err(_) => vec!["打包回调状态不可用".to_string()],
+            Err(_) => vec!["pack callback state is unavailable".to_string()],
         }
     };
     drop(output_stream);
     if result != S_OK || !errors.is_empty() {
         let detail = if errors.is_empty() {
-            format!("7z.dll 返回 0x{:08X}", result as u32)
+            format!("7z.dll returned 0x{:08X}", result as u32)
         } else {
-            errors.join("；")
+            errors.join("; ")
         };
         return Err(format!("EXPORT_PACK_FAILED:{detail}"));
     }
@@ -1242,7 +1245,7 @@ fn read_handler_property(
 
 fn load_engine() -> Result<SevenZip, String> {
     let candidates = seven_zip_dll_candidates();
-    let mut last_error = String::from("未找到 7z.dll");
+    let mut last_error = String::from("7z.dll was not found");
     let mut loaded: Option<(Library, PathBuf)> = None;
     for candidate in &candidates {
         if !candidate.is_file() {
@@ -1259,36 +1262,30 @@ fn load_engine() -> Result<SevenZip, String> {
         }
     }
     let Some((library, _path)) = loaded else {
-        return Err(format!(
-            "ARCHIVE_ENGINE_MISSING:无法加载 7z.dll（{last_error}）。请确认 7z.dll 与程序 EXE 位于同一目录。"
-        ));
+        return Err(format!("ARCHIVE_ENGINE_MISSING:{last_error}"));
     };
 
     let create_object = unsafe {
         *library
             .get::<CreateObjectFn>(b"CreateObject\0")
-            .map_err(|error| format!("ARCHIVE_ENGINE_FAILED:7z.dll 缺少 CreateObject：{error}"))?
+            .map_err(|error| format!("ARCHIVE_ENGINE_FAILED:CreateObject: {error}"))?
     };
     let get_number_of_formats = unsafe {
         *library
             .get::<GetNumberOfFormatsFn>(b"GetNumberOfFormats\0")
-            .map_err(|error| {
-                format!("ARCHIVE_ENGINE_FAILED:7z.dll 缺少 GetNumberOfFormats：{error}")
-            })?
+            .map_err(|error| format!("ARCHIVE_ENGINE_FAILED:GetNumberOfFormats: {error}"))?
     };
     let get_handler_property = unsafe {
         *library
             .get::<GetHandlerProperty2Fn>(b"GetHandlerProperty2\0")
-            .map_err(|error| {
-                format!("ARCHIVE_ENGINE_FAILED:7z.dll 缺少 GetHandlerProperty2：{error}")
-            })?
+            .map_err(|error| format!("ARCHIVE_ENGINE_FAILED:GetHandlerProperty2: {error}"))?
     };
 
     let mut format_count = 0u32;
     let result = unsafe { get_number_of_formats(&mut format_count) };
     if result != S_OK || format_count == 0 {
         return Err(format!(
-            "ARCHIVE_ENGINE_FAILED:7z.dll 未返回可用格式（HRESULT 0x{:08X}）",
+            "ARCHIVE_ENGINE_FAILED:no formats returned (HRESULT 0x{:08X})",
             result as u32
         ));
     }
@@ -1312,7 +1309,7 @@ fn load_engine() -> Result<SevenZip, String> {
         }
     }
     if formats.is_empty() {
-        return Err("ARCHIVE_ENGINE_FAILED:7z.dll 未提供归档格式".to_string());
+        return Err("ARCHIVE_ENGINE_FAILED:no archive formats available".to_string());
     }
 
     Ok(SevenZip {
@@ -1368,7 +1365,7 @@ fn open_archive(engine: &SevenZip, archive_path: &Path) -> Result<OpenedArchive,
         let file = match File::open(archive_path) {
             Ok(file) => file,
             Err(error) => {
-                return Err(format!("ARCHIVE_OPEN_FAILED:{archive_name}: {error}"));
+                return Err(format!("ARCHIVE_FILE_OPEN_FAILED:{archive_name}: {error}"));
             }
         };
         let stream = ComPtr::new(FileInStream {
@@ -1386,9 +1383,7 @@ fn open_archive(engine: &SevenZip, archive_path: &Path) -> Result<OpenedArchive,
         }
     }
 
-    Err(format!(
-        "ARCHIVE_OPEN_FAILED:{archive_name}：不是受支持的归档、已损坏或需要密码"
-    ))
+    Err(format!("ARCHIVE_OPEN_FAILED:{archive_name}"))
 }
 
 pub struct ExtractedArchiveImage {
@@ -1416,7 +1411,7 @@ pub fn extract_images(
     let opened = open_archive(engine, archive_path)?;
     std::fs::create_dir_all(destination).map_err(|error| {
         format!(
-            "ARCHIVE_CACHE_FAILED:无法创建 {}：{error}",
+            "ARCHIVE_CACHE_FAILED:create {}: {error}",
             destination.display()
         )
     })?;
@@ -1435,9 +1430,7 @@ pub fn extract_images(
             continue;
         }
         if opened.archive.property_bool(index, KPID_ENCRYPTED) {
-            return Err(format!(
-                "ARCHIVE_ENCRYPTED:{archive_name} 中的图片已加密，当前不支持带密码的归档"
-            ));
+            return Err(format!("ARCHIVE_ENCRYPTED:{archive_name}"));
         }
         let path = destination.join(format!("{:05}-{display_name}", selected.len() + 1));
         selected.push(SelectedItem {
@@ -1473,14 +1466,14 @@ pub fn extract_images(
             .lock()
         {
             Ok(state) => state.errors.clone(),
-            Err(_) => vec!["解压回调状态不可用".to_string()],
+            Err(_) => vec!["extraction callback state is unavailable".to_string()],
         }
     };
     if result != S_OK || !errors.is_empty() {
         let detail = if errors.is_empty() {
-            format!("7z.dll 返回 0x{:08X}", result as u32)
+            format!("7z.dll returned 0x{:08X}", result as u32)
         } else {
-            errors.join("；")
+            errors.join("; ")
         };
         return Err(format!("ARCHIVE_EXTRACT_FAILED:{archive_name}: {detail}"));
     }
@@ -1491,7 +1484,7 @@ pub fn extract_images(
             .map_err(|error| format!("ARCHIVE_EXTRACT_FAILED:{}: {error}", item.path.display()))?;
         if !metadata.is_file() || metadata.len() == 0 {
             return Err(format!(
-                "ARCHIVE_EXTRACT_FAILED:{} 未生成有效文件",
+                "ARCHIVE_EXTRACT_FAILED:{}: output file is missing or empty",
                 item.display_name
             ));
         }
@@ -1577,6 +1570,33 @@ mod tests {
                     .compression(),
                 expected_method,
                 "7z.dll 未按请求设置 ZIP 压缩方法：{label}"
+            );
+            let archive_bytes = std::fs::read(&archive).expect("read packed ZIP bytes");
+            let chinese_name = "混淆结果.png".as_bytes();
+            let mut found_utf8_entry = false;
+            for index in 0..archive_bytes.len().saturating_sub(46) {
+                if &archive_bytes[index..index + 4] != b"PK\x01\x02" {
+                    continue;
+                }
+                let flags =
+                    u16::from_le_bytes([archive_bytes[index + 8], archive_bytes[index + 9]]);
+                let name_length =
+                    u16::from_le_bytes([archive_bytes[index + 28], archive_bytes[index + 29]])
+                        as usize;
+                let name_start = index + 46;
+                if archive_bytes.get(name_start..name_start + name_length) == Some(chinese_name) {
+                    assert_ne!(
+                        flags & 0x0800,
+                        0,
+                        "ZIP 条目必须设置 UTF-8 文件名标志：{label}"
+                    );
+                    found_utf8_entry = true;
+                    break;
+                }
+            }
+            assert!(
+                found_utf8_entry,
+                "ZIP 中央目录应直接保存 UTF-8 中文文件名：{label}"
             );
             let destination = root.join(format!("extracted-{label}"));
             let images = extract_images(&archive, &destination).expect("extract packed ZIP");

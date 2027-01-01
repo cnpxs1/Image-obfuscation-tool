@@ -456,7 +456,32 @@
         "noImagesInArchive": "No supported images found in the archive",
         "archiveEngineFailed": "7z.dll is unavailable: {msg}",
         "archiveFailed": "Failed to extract the archive: {msg}",
-        "archiveCacheFailed": "Failed to write to the .cache folder next to the program: {msg}"
+        "archiveCacheFailed": "Failed to write to the .cache folder next to the program: {msg}",
+        "errors": {
+            "archiveOpenFailed": "Failed to open the archive (unsupported, corrupted, or password-protected): {name}",
+            "archiveFileOpenFailed": "Failed to read the archive: {msg}",
+            "archiveEncrypted": "The archive contains encrypted images; password-protected archives are not supported: {name}",
+            "archiveReferenceMissing": "The archive reference is no longer valid",
+            "configWriteFailed": "Failed to write the configuration file: {msg}",
+            "exportPackFailed": "Failed to create the export ZIP: {msg}",
+            "exportReplaceFailed": "Failed to replace the export target: {msg}",
+            "exportStageFailed": "Failed to prepare export content: {msg}",
+            "folderMissing": "The export folder does not exist or is no longer valid",
+            "headerReadFailed": "Failed to read the image header: {msg}",
+            "invalidBody": "Invalid local request body",
+            "invalidFilter": "No file extension was specified for saving",
+            "invalidFolder": "The selected export folder does not exist or is no longer valid",
+            "invalidKind": "Unsupported image cache type",
+            "invalidSavePath": "The save path is invalid or its folder does not exist",
+            "missingHeader": "The request is missing required information: {name}",
+            "openExternalUnsupported": "Only http/https links are supported",
+            "openExternalInvalidUrl": "Invalid URL format: {msg}",
+            "openExternalFailed": "Failed to open the link in the default browser: {msg}",
+            "saveTargetMissing": "The save target is no longer valid",
+            "sessionLocked": "The session file lock is unavailable",
+            "sessionInitFailed": "Failed to initialize the session: {msg}",
+            "windowThemeFailed": "Failed to sync the window theme"
+        }
     },
     "zip": {
         "fileNamePrefix": "obfuscated-images",

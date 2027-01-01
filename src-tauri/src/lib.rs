@@ -84,7 +84,7 @@ impl DerivedKind {
         match value {
             "current" => Ok(Self::Current),
             "thumb" => Ok(Self::Thumb),
-            _ => Err("INVALID_KIND:不支持的图片缓存类型".to_string()),
+            _ => Err("INVALID_KIND:".to_string()),
         }
     }
 
@@ -179,9 +179,7 @@ impl SessionState {
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, SessionInner>, String> {
-        self.inner
-            .lock()
-            .map_err(|_| "SESSION_LOCKED:会话文件锁不可用".to_string())
+        self.inner.lock().map_err(|_| "SESSION_LOCKED:".to_string())
     }
 
     fn inspect_paths(&self, paths: &[String]) -> Result<Vec<ImportEntry>, String> {
@@ -270,7 +268,7 @@ impl SessionState {
             inner
                 .pending_archives
                 .remove(token)
-                .ok_or_else(|| "ARCHIVE_OPEN_FAILED:压缩包引用已失效".to_string())?
+                .ok_or_else(|| "ARCHIVE_REFERENCE_MISSING:".to_string())?
         };
         let extraction_id = {
             let mut inner = self.lock()?;
@@ -347,7 +345,7 @@ impl SessionState {
             let image = inner
                 .images
                 .get(image_id)
-                .ok_or_else(|| "ORIGINAL_MISSING:原图引用不存在".to_string())?;
+                .ok_or_else(|| "ORIGINAL_MISSING:".to_string())?;
             (image.source.path().to_path_buf(), image.name.clone())
         };
         // 每次访问都重新读取原始路径，确保原文件被替换后不会继续显示旧副本。
@@ -473,7 +471,7 @@ impl SessionState {
         if errors.is_empty() {
             Ok(())
         } else {
-            Err(errors.join("；"))
+            Err(errors.join("; "))
         }
     }
 
@@ -515,7 +513,7 @@ impl SessionState {
             return BTreeMap::new();
         };
         serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-            eprintln!("读取配置失败，将使用默认配置：{error}");
+            eprintln!("Failed to read config, using defaults: {error}");
             BTreeMap::new()
         })
     }
@@ -544,9 +542,9 @@ impl SessionState {
     fn create_save_target(&self, path: PathBuf) -> Result<SaveTarget, String> {
         let parent = path
             .parent()
-            .ok_or_else(|| "INVALID_SAVE_PATH:保存路径无效".to_string())?;
+            .ok_or_else(|| "INVALID_SAVE_PATH:".to_string())?;
         if !parent.is_dir() {
-            return Err("INVALID_SAVE_PATH:保存目录不存在".to_string());
+            return Err("INVALID_SAVE_PATH:".to_string());
         }
         let name = path
             .file_name()
@@ -565,7 +563,7 @@ impl SessionState {
             inner
                 .save_targets
                 .remove(token)
-                .ok_or_else(|| "SAVE_TARGET_MISSING:保存目标已失效".to_string())?
+                .ok_or_else(|| "SAVE_TARGET_MISSING:".to_string())?
         };
         fs::write(&path, bytes).map_err(|error| format!("SAVE_FAILED:{error}"))
     }
@@ -578,7 +576,7 @@ impl SessionState {
 
     fn create_folder_target(&self, path: PathBuf) -> Result<String, String> {
         if !path.is_dir() {
-            return Err("INVALID_FOLDER:导出目录不存在".to_string());
+            return Err("INVALID_FOLDER:".to_string());
         }
         let mut inner = self.lock()?;
         let token = inner.next_id("d");
@@ -597,10 +595,10 @@ impl SessionState {
                 .folders
                 .get(folder_token)
                 .cloned()
-                .ok_or_else(|| "FOLDER_MISSING:导出目录已失效".to_string())?
+                .ok_or_else(|| "FOLDER_MISSING:".to_string())?
         };
         if !folder.is_dir() {
-            return Err("FOLDER_MISSING:导出目录不存在".to_string());
+            return Err("FOLDER_MISSING:".to_string());
         }
         let path = unique_save_path(&folder, &sanitize_file_name(file_name));
         self.create_save_target(path)
@@ -616,17 +614,17 @@ impl SessionState {
     fn begin_export(&self, save_token: &str, zip_method: Option<u32>) -> Result<String, String> {
         if let Some(method) = zip_method {
             if method != 0 && method != 8 {
-                return Err("EXPORT_PACK_FAILED:不支持的 ZIP 压缩方法".to_string());
+                return Err("EXPORT_PACK_FAILED:unsupported zip compression method".to_string());
             }
         }
         let mut inner = self.lock()?;
         if !inner.save_targets.contains_key(save_token) {
-            return Err("SAVE_TARGET_MISSING:保存目标已失效".to_string());
+            return Err("SAVE_TARGET_MISSING:".to_string());
         }
         let export_token = inner.next_id("e");
         let directory = self.root.join(format!("export-{export_token}"));
         fs::create_dir_all(&directory)
-            .map_err(|error| format!("EXPORT_STAGE_FAILED:无法创建导出暂存目录：{error}"))?;
+            .map_err(|error| format!("EXPORT_STAGE_FAILED:create staging directory: {error}"))?;
         inner.exports.insert(
             export_token.clone(),
             ExportSession {
@@ -654,12 +652,12 @@ impl SessionState {
         let export = inner
             .exports
             .get_mut(export_token)
-            .ok_or_else(|| "EXPORT_STAGE_FAILED:导出会话已失效".to_string())?;
+            .ok_or_else(|| "EXPORT_STAGE_FAILED:export session unavailable".to_string())?;
         let safe_name = sanitize_file_name(archive_name);
         let index = export.entries.len() + 1;
         let path = export.directory.join(format!("{index:05}-{safe_name}"));
         fs::write(&path, bytes)
-            .map_err(|error| format!("EXPORT_STAGE_FAILED:无法写入暂存文件：{error}"))?;
+            .map_err(|error| format!("EXPORT_STAGE_FAILED:write staging file: {error}"))?;
         export.entries.push(ExportEntry {
             path,
             name: safe_name,
@@ -689,17 +687,17 @@ impl SessionState {
             let export = inner
                 .exports
                 .remove(export_token)
-                .ok_or_else(|| "EXPORT_PACK_FAILED:导出会话已失效".to_string())?;
+                .ok_or_else(|| "EXPORT_PACK_FAILED:export session unavailable".to_string())?;
             let target = inner.save_targets.remove(&export.save_token);
             (export, target)
         };
         let result = (|| -> Result<(), String> {
-            let target = target.ok_or_else(|| "SAVE_TARGET_MISSING:保存目标已失效".to_string())?;
+            let target = target.ok_or_else(|| "SAVE_TARGET_MISSING:".to_string())?;
             let parent = target
                 .parent()
-                .ok_or_else(|| "INVALID_SAVE_PATH:保存路径无效".to_string())?;
+                .ok_or_else(|| "INVALID_SAVE_PATH:".to_string())?;
             if !parent.is_dir() {
-                return Err("INVALID_SAVE_PATH:保存目录不存在".to_string());
+                return Err("INVALID_SAVE_PATH:".to_string());
             }
             let temporary = temporary_sibling_path(&target)?;
             let entries: Vec<sevenzip::PackEntry> = export
@@ -760,7 +758,7 @@ fn directory_usage(root: &Path) -> Result<Usage, String> {
 fn temporary_sibling_path(target: &Path) -> Result<PathBuf, String> {
     let parent = target
         .parent()
-        .ok_or_else(|| "INVALID_SAVE_PATH:保存路径无效".to_string())?;
+        .ok_or_else(|| "INVALID_SAVE_PATH:".to_string())?;
     let name = target
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -775,7 +773,7 @@ fn temporary_sibling_path(target: &Path) -> Result<PathBuf, String> {
             return Ok(candidate);
         }
     }
-    Err("EXPORT_PACK_FAILED:无法分配导出临时文件名".to_string())
+    Err("EXPORT_PACK_FAILED:unable to allocate temporary export file name".to_string())
 }
 
 #[cfg(windows)]
@@ -1066,16 +1064,18 @@ fn cleanup_stale_sessions(base: &Path) {
 }
 
 fn create_session() -> Result<SessionState, String> {
-    let executable =
-        std::env::current_exe().map_err(|error| format!("无法确定程序位置：{error}"))?;
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("SESSION_INIT_FAILED:current executable: {error}"))?;
     let executable_dir = executable
         .parent()
-        .ok_or_else(|| "无法确定程序所在目录。".to_string())?;
+        .ok_or_else(|| "SESSION_INIT_FAILED:executable directory is unavailable".to_string())?;
     let cache_base = executable_dir.join(".cache");
-    fs::create_dir_all(&cache_base).map_err(|error| format!("无法创建会话目录：{error}"))?;
+    fs::create_dir_all(&cache_base)
+        .map_err(|error| format!("SESSION_INIT_FAILED:create session directory: {error}"))?;
     cleanup_stale_sessions(&cache_base);
     let root = cache_base.join(format!("session-{}-{}", std::process::id(), now_millis()));
-    fs::create_dir_all(&root).map_err(|error| format!("无法创建会话目录：{error}"))?;
+    fs::create_dir_all(&root)
+        .map_err(|error| format!("SESSION_INIT_FAILED:create session directory: {error}"))?;
     Ok(SessionState::with_roots(root, cache_base))
 }
 
@@ -1084,22 +1084,49 @@ fn raw_header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str, Strin
         .headers()
         .get(name)
         .and_then(|value| value.to_str().ok())
-        .ok_or_else(|| format!("MISSING_HEADER:缺少 {name}"))
+        .ok_or_else(|| format!("MISSING_HEADER:{name}"))
 }
 
 fn raw_body<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
     match request.body() {
         InvokeBody::Raw(bytes) => Ok(bytes),
-        InvokeBody::Json(_) => Err("INVALID_BODY:需要原始字节请求体".to_string()),
+        InvokeBody::Json(_) => Err("INVALID_BODY:".to_string()),
     }
 }
 
+#[cfg(windows)]
+fn system_prefers_chinese() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    let language = unsafe { GetUserDefaultUILanguage() };
+    (language & 0x03ff) == 0x0004
+}
+
+#[cfg(not(windows))]
+fn system_prefers_chinese() -> bool {
+    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().any(|key| {
+        std::env::var(key)
+            .map(|value| value.to_ascii_lowercase().starts_with("zh"))
+            .unwrap_or(false)
+    })
+}
+
 fn web_root_error(root: &Path, missing: &str) -> String {
-    format!(
-        "未找到有效的 web 网页目录：\n{}\n\n请将 web 文件夹与程序 EXE 放在同一目录，并完整解压便携包后再运行。\n缺少或为空：{}\n外置 Web 模式不使用内嵌回退。",
-        root.display(),
-        missing
-    )
+    if system_prefers_chinese() {
+        format!(
+            "未找到有效的 web 网页目录：\n{}\n\n请将 web 文件夹与程序 EXE 放在同一目录，并完整解压便携包后再运行。\n缺少或为空：{}\n外置 Web 模式不使用内嵌回退。",
+            root.display(),
+            missing
+        )
+    } else {
+        format!(
+            "No valid web directory was found:\n{}\n\nPlace the web folder next to the executable and extract the complete portable package before running.\nMissing or empty: {}\nExternal web mode does not use an embedded fallback.",
+            root.display(),
+            missing
+        )
+    }
 }
 
 fn validate_web_root(root: &Path) -> Result<PathBuf, String> {
@@ -1123,7 +1150,7 @@ fn validate_web_root(root: &Path) -> Result<PathBuf, String> {
 fn resolve_web_root_for_executable(executable: &Path) -> Result<PathBuf, String> {
     let directory = executable
         .parent()
-        .ok_or_else(|| "无法确定程序所在目录。".to_string())?;
+        .ok_or_else(|| "SESSION_INIT_FAILED:executable directory is unavailable".to_string())?;
     validate_web_root(&directory.join(WEB_DIR_NAME))
 }
 
@@ -1367,14 +1394,14 @@ async fn desktop_confirm(
     receiver
         .recv()
         .await
-        .ok_or_else(|| "DIALOG_UNAVAILABLE:确认对话框不可用".to_string())
+        .ok_or_else(|| "DIALOG_UNAVAILABLE:".to_string())
 }
 
 fn validate_external_url(url: &str) -> Result<tauri::Url, String> {
-    let parsed = tauri::Url::parse(url)
-        .map_err(|error| format!("OPEN_EXTERNAL_FAILED:链接格式无效：{error}"))?;
+    let parsed =
+        tauri::Url::parse(url).map_err(|error| format!("OPEN_EXTERNAL_INVALID_URL:{error}"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err("OPEN_EXTERNAL_FAILED:仅支持 http/https 链接".to_string());
+        return Err("OPEN_EXTERNAL_UNSUPPORTED:".to_string());
     }
     Ok(parsed)
 }
@@ -1383,16 +1410,16 @@ fn parse_color_ref(value: &str) -> Result<u32, String> {
     let hex = value
         .trim()
         .strip_prefix('#')
-        .ok_or_else(|| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+        .ok_or_else(|| "WINDOW_THEME_FAILED:invalid-color".to_string())?;
     if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("WINDOW_THEME_FAILED:颜色格式无效".to_string());
+        return Err("WINDOW_THEME_FAILED:invalid-color".to_string());
     }
     let red = u32::from_str_radix(&hex[0..2], 16)
-        .map_err(|_| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+        .map_err(|_| "WINDOW_THEME_FAILED:invalid-color".to_string())?;
     let green = u32::from_str_radix(&hex[2..4], 16)
-        .map_err(|_| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+        .map_err(|_| "WINDOW_THEME_FAILED:invalid-color".to_string())?;
     let blue = u32::from_str_radix(&hex[4..6], 16)
-        .map_err(|_| "WINDOW_THEME_FAILED:颜色格式无效".to_string())?;
+        .map_err(|_| "WINDOW_THEME_FAILED:invalid-color".to_string())?;
     Ok(red | (green << 8) | (blue << 16))
 }
 
@@ -1425,7 +1452,7 @@ fn open_system_browser(url: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "OPEN_EXTERNAL_FAILED:系统浏览器打开失败（{result}）"
+            "OPEN_EXTERNAL_FAILED:ShellExecuteW returned {result}"
         ))
     }
 }
@@ -1498,11 +1525,11 @@ fn desktop_set_window_theme(
         "dark" => Some(tauri::Theme::Dark),
         "light" => Some(tauri::Theme::Light),
         "system" => None,
-        _ => return Err("WINDOW_THEME_FAILED:未知主题".to_string()),
+        _ => return Err("WINDOW_THEME_FAILED:unknown-theme".to_string()),
     };
     let window = app
         .get_webview_window("main")
-        .ok_or_else(|| "WINDOW_THEME_FAILED:主窗口不存在".to_string())?;
+        .ok_or_else(|| "WINDOW_THEME_FAILED:main-window-missing".to_string())?;
     window
         .set_theme(window_theme)
         .map_err(|error| format!("WINDOW_THEME_FAILED:{error}"))?;
@@ -1535,7 +1562,7 @@ fn desktop_export_stage(
     let encoded_name = raw_header(&request, "x-entry-name")?;
     let decoded_name = percent_decode_str(encoded_name)
         .decode_utf8()
-        .map_err(|_| "EXPORT_STAGE_FAILED:导出文件名编码无效".to_string())?;
+        .map_err(|_| "EXPORT_STAGE_FAILED:invalid export entry name encoding".to_string())?;
     session.stage_export(
         export_token,
         image_id,
@@ -1616,7 +1643,7 @@ async fn desktop_pick_import_files(
     let picked = receiver
         .recv()
         .await
-        .ok_or_else(|| "DIALOG_UNAVAILABLE:文件对话框不可用".to_string())?;
+        .ok_or_else(|| "DIALOG_UNAVAILABLE:".to_string())?;
     Ok(picked
         .unwrap_or_default()
         .into_iter()
@@ -1640,7 +1667,7 @@ async fn desktop_pick_save_file(
         .filter(|extension| !extension.is_empty())
         .collect();
     if extensions.is_empty() {
-        return Err("INVALID_FILTER:缺少保存文件扩展名".to_string());
+        return Err("INVALID_FILTER:".to_string());
     }
     let extension_refs: Vec<&str> = extensions.iter().map(String::as_str).collect();
     let (sender, mut receiver) =
@@ -1656,7 +1683,7 @@ async fn desktop_pick_save_file(
     let picked = receiver
         .recv()
         .await
-        .ok_or_else(|| "DIALOG_UNAVAILABLE:保存对话框不可用".to_string())?;
+        .ok_or_else(|| "DIALOG_UNAVAILABLE:".to_string())?;
     let Some(path) = picked.and_then(|path| path.into_path().ok()) else {
         return Ok(None);
     };
@@ -1680,7 +1707,7 @@ async fn desktop_pick_save_folder(
     let picked = receiver
         .recv()
         .await
-        .ok_or_else(|| "DIALOG_UNAVAILABLE:目录对话框不可用".to_string())?;
+        .ok_or_else(|| "DIALOG_UNAVAILABLE:".to_string())?;
     let Some(path) = picked.and_then(|path| path.into_path().ok()) else {
         return Ok(None);
     };
@@ -1705,24 +1732,23 @@ fn create_main_window(
     initial_config: &BTreeMap<String, String>,
     media_base: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let url = if tauri::is_dev() {
-        let dev_url = app
-            .config()
-            .build
-            .dev_url
-            .clone()
-            .ok_or_else(|| std::io::Error::other("开发模式缺少 build.devUrl 配置"))?;
-        tauri::WebviewUrl::External(dev_url)
-    } else {
-        tauri::WebviewUrl::CustomProtocol(
-            tauri::Url::parse(WEB_ENTRY_URL).map_err(std::io::Error::other)?,
-        )
-    };
+    let url =
+        if tauri::is_dev() {
+            let dev_url =
+                app.config().build.dev_url.clone().ok_or_else(|| {
+                    std::io::Error::other("development mode requires build.devUrl")
+                })?;
+            tauri::WebviewUrl::External(dev_url)
+        } else {
+            tauri::WebviewUrl::CustomProtocol(
+                tauri::Url::parse(WEB_ENTRY_URL).map_err(std::io::Error::other)?,
+            )
+        };
 
     let executable = std::env::current_exe()?;
     let executable_dir = executable
         .parent()
-        .ok_or_else(|| std::io::Error::other("无法确定程序所在目录"))?;
+        .ok_or_else(|| std::io::Error::other("executable directory is unavailable"))?;
     let webview_data_dir = executable_dir.join(WEBVIEW_DATA_DIR_NAME);
     std::fs::create_dir_all(&webview_data_dir)?;
     let config_script = format!(
@@ -1768,7 +1794,7 @@ pub fn run() {
         (None, None)
     } else {
         match std::env::current_exe()
-            .map_err(|error| format!("无法确定程序所在路径：{error}"))
+            .map_err(|error| format!("startup: current executable: {error}"))
             .and_then(|executable| resolve_web_root_for_executable(&executable))
         {
             Ok(root) => (Some(root), None),
@@ -1809,7 +1835,7 @@ pub fn run() {
             }
             app.manage(session);
             let media_base = media_server::start(app.handle().clone()).unwrap_or_else(|error| {
-                eprintln!("本机媒体读取服务启动失败，将回退到 IPC：{error}");
+                eprintln!("Failed to start local media server, falling back to IPC: {error}");
                 String::new()
             });
             create_main_window(app, &config, &media_base)?;
@@ -1888,7 +1914,18 @@ mod tests {
             "file:///C:/Windows/win.ini",
             "not a url",
         ] {
-            assert!(validate_external_url(invalid).is_err(), "{invalid}");
+            let error = validate_external_url(invalid).expect_err(invalid);
+            assert!(
+                error == "OPEN_EXTERNAL_UNSUPPORTED:"
+                    || error.starts_with("OPEN_EXTERNAL_INVALID_URL:"),
+                "{invalid}: {error}"
+            );
+            assert!(
+                !error
+                    .chars()
+                    .any(|character| ('\u{4e00}'..='\u{9fff}').contains(&character)),
+                "external URL errors must not embed localized text: {error}"
+            );
         }
     }
 
@@ -2154,7 +2191,10 @@ mod tests {
             resolve_web_root_for_executable(&executable).expect_err("missing index must fail");
         assert!(error.contains("web"));
         assert!(error.contains("index.html"));
-        assert!(error.contains("不使用内嵌回退"));
+        assert!(
+            error.contains("不使用内嵌回退") || error.contains("embedded fallback"),
+            "unexpected web root error: {error}"
+        );
         let _ = fs::remove_dir_all(root);
     }
 
