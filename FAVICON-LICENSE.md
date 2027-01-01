@@ -15,7 +15,7 @@ Copyright © 2026-present cnpxs1
 
 - 协议摘要：<https://creativecommons.org/licenses/by-nc-sa/4.0/>
 - 协议全文：<https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode>
-- 协议全文本地副本：[LICENSE-CC-BY-NC-SA-4.0](LICENSE-CC-BY-NC-SA-4.0)
+- 协议全文本地副本：[CC-BY-NC-SA-4.0-LICENSE](CC-BY-NC-SA-4.0-LICENSE)
 
 在遵守以下条款的前提下，您可以自由地共享和演绎素材：
 

@@ -273,8 +273,8 @@ Image-obfuscation-tool/
 ├── manifest.json                  # PWA 清单
 ├── favicon.svg                    # 网站图标
 ├── LICENSE                        # MIT 许可证
-├── LICENSE-FAVICON.md             # Favicon 素材许可证说明
-├── LICENSE-CC-BY-NC-SA-4.0        # CC BY-NC-SA 4.0 协议全文
+├── FAVICON-LICENSE.md             # Favicon 素材许可证说明
+├── CC-BY-NC-SA-4.0-LICENSE        # CC BY-NC-SA 4.0 协议全文
 ├── README.md                      # 项目说明
 ├── .jscpd.json                    # 重复代码检测的范围与阈值
 ├── tsconfig.json                  # tsc --checkJs 配置（allowJs + checkJs + noEmit）
@@ -370,7 +370,7 @@ pnpm build --langs=zh-CN,en-US
 
 本项目源代码与文档采用 **MIT License**，可自由使用、修改和分发，但需保留原始版权声明。详见 [LICENSE](LICENSE)。
 
-根目录的 `favicon.svg` 以及 `img/icons/favicon/` 下的全部 PNG、ICO、SVG 素材采用 **CC BY-NC-SA 4.0** 协议，详见 [LICENSE-FAVICON.md](LICENSE-FAVICON.md) 与 [协议全文](LICENSE-CC-BY-NC-SA-4.0)。这些素材的授权条款为：
+根目录的 `favicon.svg` 以及 `img/icons/favicon/` 下的全部 PNG、ICO、SVG 素材采用 **CC BY-NC-SA 4.0** 协议，详见 [FAVICON-LICENSE.md](FAVICON-LICENSE.md) 与 [协议全文](CC-BY-NC-SA-4.0-LICENSE)。这些素材的授权条款为：
 
 - **署名（BY）**：需给出适当署名、提供协议链接，并说明是否作出修改。
 - **非商业性使用（NC）**：不得将素材用于商业目的。
