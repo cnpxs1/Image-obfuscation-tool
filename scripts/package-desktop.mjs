@@ -1,4 +1,4 @@
-// 将 Tauri 构建出的 Windows 可执行文件与可编辑的 web/ 目录组装为便携式 ZIP 包
+// 将 Tauri 构建出的 Windows 可执行文件与可编辑的 web/ 目录组装为便携式 ZIP 包与同名解压目录
 // 用法：node scripts/package-desktop.mjs（由 pnpm desktop:build 在 Tauri 构建后调用）
 // 包根目录包含重命名后的 EXE、7z.dll、web/、原样包含的 README.md 与许可证；无需安装即可运行。
 
@@ -43,9 +43,12 @@ for (const required of requiredWebFiles) {
 }
 
 const archiveName = `${packageJson.name}_${version}_x64-portable.zip`;
+const extractName = archiveName.replace(/\.zip$/, '');
 const outputDirectory = path.join(ROOT, 'dist', 'desktop');
 const outputPath = path.join(outputDirectory, archiveName);
 const temporaryPath = outputPath + '.tmp';
+const extractDirectory = path.join(outputDirectory, extractName);
+const temporaryExtractDirectory = extractDirectory + '.tmp';
 
 const sourceReadme = path.join(ROOT, 'README.md');
 if (!fs.existsSync(sourceReadme) || fs.statSync(sourceReadme).size === 0) {
@@ -101,13 +104,36 @@ fs.mkdirSync(outputDirectory, { recursive: true });
 try {
     const archive = zipSync(entries, { level: 9 });
     fs.writeFileSync(temporaryPath, archive);
+
+    // 先在临时目录准备完整解压副本，再整体替换旧目录，避免上次构建的旧文件残留。
+    fs.rmSync(temporaryExtractDirectory, { recursive: true, force: true });
+    fs.mkdirSync(temporaryExtractDirectory, { recursive: true });
+    for (const [relativePath, [data]] of Object.entries(entries)) {
+        const segments = relativePath.split('/');
+        if (segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+            throw new Error(`无效的包内路径：${relativePath}`);
+        }
+        const destination = path.join(temporaryExtractDirectory, ...segments);
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.writeFileSync(destination, data);
+    }
+    try {
+        fs.rmSync(extractDirectory, { recursive: true, force: true });
+        fs.renameSync(temporaryExtractDirectory, extractDirectory);
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`无法更新解压目录 ${path.relative(ROOT, extractDirectory)}（请先关闭正在运行的便携版程序）：${reason}`);
+    }
+
     fs.rmSync(outputPath, { force: true });
     fs.renameSync(temporaryPath, outputPath);
 
     const sha256 = createHash('sha256').update(archive).digest('hex');
     console.log(`[desktop-package] 已生成 ${path.relative(ROOT, outputPath)}（${(archive.byteLength / 1024 / 1024).toFixed(2)} MiB）`);
+    console.log(`[desktop-package] 已生成解压目录 ${path.relative(ROOT, extractDirectory)}（${Object.keys(entries).length} 个文件）`);
     console.log(`[desktop-package] 包内条目：${Object.keys(entries).length} 个（含 ${webFiles.length} 个 web/ 文件）`);
     console.log(`[desktop-package] SHA-256：${sha256}`);
 } finally {
     fs.rmSync(temporaryPath, { force: true });
+    fs.rmSync(temporaryExtractDirectory, { recursive: true, force: true });
 }
