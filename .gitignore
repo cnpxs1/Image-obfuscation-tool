@@ -47,6 +47,10 @@ yarn-error.log*
 .cache/
 __pycache__/
 
+# Windows 便携端在 EXE 同级生成的本机配置与 WebView2 运行数据
+/config.json
+/.webview2/
+
 # 项目文档（开发文档）
 dev-docs/
 .docs/
