@@ -78,7 +78,7 @@ pnpm desktop:test     # 运行 Rust 会话存储、归档解压与 7z.dll 导出
 pnpm desktop:build    # 生成 Windows 前端并打包便携式 ZIP
 ```
 
-便携式压缩包输出到 `dist/desktop/image-obfuscation-tool_<版本>_x64-portable.zip`。压缩包根目录包含 `Image Obfuscation Tool.exe`、完整的 `7z.dll`、`7-Zip-LICENSE.txt`、可见的 `web/` 网页目录、`README.txt` 和项目许可证文件，完整解压后直接运行 EXE 即可，无需安装，也不会生成独立安装程序。EXE 不内嵌网页；启动时动态读取同目录的 `web/`，通过本地 `iotweb` 协议加载。`web/` 缺失或缺少必要入口文件（`index.html`、`js/app.js`、`js/desktop/bridge.js`）时会直接弹出错误并退出，不使用内嵌回退。更新 Web 时用 `pnpm build:static` 的 `dist/static` 内容替换整个 `web/` 后重启程序即可。`7z.dll` 必须与 EXE 保持同级，缺失时导入压缩包会显示 `7z.dll 不可用` 的错误。`pnpm desktop:dev` 开发模式仍由 Vite 提供页面。运行需要 Windows 10/11 x64 与 WebView2 Runtime（Windows 通常已预装，便携包不内置运行时）。应用图标直接复用 `img/icons/favicon/RGBA/Image_obfuscation_tool_alpha.ico`，并复制到 `src-tauri/icons/icon.ico` 供 Tauri 使用。
+便携式压缩包输出到 `dist/desktop/image-obfuscation-tool_<版本>_x64-portable.zip`。压缩包根目录包含 `Image Obfuscation Tool.exe`、完整的 `7z.dll`、`7-Zip-LICENSE.txt`、可见的 `web/` 网页目录、原样包含的 `README.md` 和项目许可证文件，完整解压后直接运行 EXE 即可，无需安装，也不会生成独立安装程序。EXE 不内嵌网页；启动时动态读取同目录的 `web/`，通过本地 `iotweb` 协议加载。`web/` 缺失或缺少必要入口文件（`index.html`、`js/app.js`、`js/desktop/bridge.js`）时会直接弹出错误并退出，不使用内嵌回退。更新 Web 时用 `pnpm build:static` 的 `dist/static` 内容替换整个 `web/` 后重启程序即可。`7z.dll` 必须与 EXE 保持同级，缺失时导入压缩包会显示 `7z.dll 不可用` 的错误。`pnpm desktop:dev` 开发模式仍由 Vite 提供页面。运行需要 Windows 10/11 x64 与 WebView2 Runtime（Windows 通常已预装，便携包不内置运行时）。应用图标直接复用 `img/icons/favicon/RGBA/Image_obfuscation_tool_alpha.ico`，并复制到 `src-tauri/icons/icon.ico` 供 Tauri 使用。
 
 桌面端与网页端的文件行为不同：
 
@@ -105,7 +105,17 @@ python server.py
 
 或使用任意静态服务器托管站点。`server.py` 默认监听 `8080`，支持 gzip、ETag 与 no-cache。仅使用源码根目录部署时，第三方库的本地降级副本需要先通过 `pnpm sync-assets` 生成，内联语言快照需要先通过 `pnpm gen-langs` 生成。
 
-## 使用说明
+## 使用方法
+
+### Windows 便携版
+
+1. 下载并完整解压 `image-obfuscation-tool_<版本>_x64-portable.zip` 到任意可写目录，不要直接在压缩包预览窗口中运行。
+2. 双击根目录的 `Image Obfuscation Tool.exe` 启动。运行需要 Windows 10/11 x64 与 Microsoft Edge WebView2 Runtime；Windows 通常已预装，缺失时请安装 Microsoft 官方 WebView2 Runtime。
+3. 保持 `Image Obfuscation Tool.exe`、`web/`、`7z.dll` 和许可证文件在同一目录，不要单独移动可执行文件或 `7z.dll`。`web/` 缺失、缺少必要入口文件或 `7z.dll` 不可用时，程序会报错退出或无法使用对应功能。
+4. 通过「添加图片」选择文件，或将图片 / 压缩包拖入窗口；然后按下方说明进行筛选、处理、预览和保存。
+5. 首次运行会在程序目录创建 `.cache`、`.webview2` 与 `config.json`，请确保目录可写。导出完成后会清理本次导出暂存，正常退出会清理本次 `.cache` 会话缓存。
+
+以下操作说明同时适用于网页版和 Windows 桌面端。
 
 ### 1. 导入图片
 
@@ -264,7 +274,7 @@ Image-obfuscation-tool/
 │   ├── build.mjs                  # 完整构建入口，解析 --langs 并串联构建步骤
 │   ├── build-entry.js             # Vite 构建占位入口
 │   ├── build-single.mjs           # 生成完全自包含的单文件 HTML
-│   ├── package-desktop.mjs        # 将 Windows EXE、外置 web/ 与项目许可证组装为便携式 ZIP
+│   ├── package-desktop.mjs        # 将 Windows EXE、外置 web/、README.md 与项目许可证组装为便携式 ZIP
 │   └── zip-static.mjs             # 调用 7-Zip 打包静态站点
 ├── dist/                          # 本地构建产物（不入库）
 ├── src-tauri/                     # Tauri 2 Windows 桌面壳、权限、图标、Rust 会话存储与 7z.dll 归档层；empty-web/ 为不内嵌网页的占位 frontendDist
@@ -275,7 +285,7 @@ Image-obfuscation-tool/
 ├── LICENSE                        # MIT 许可证
 ├── FAVICON-LICENSE.md             # Favicon 素材许可证说明
 ├── CC-BY-NC-SA-4.0-LICENSE        # CC BY-NC-SA 4.0 协议全文
-├── README.md                      # 项目说明
+├── README.md                      # 项目说明（便携包内同名原样包含）
 ├── .jscpd.json                    # 重复代码检测的范围与阈值
 ├── tsconfig.json                  # tsc --checkJs 配置（allowJs + checkJs + noEmit）
 ├── types/
@@ -387,7 +397,7 @@ pnpm build --langs=zh-CN,en-US
 | [ViewerJS](https://github.com/fengyuanchen/viewerjs) | 1.15.2 | 图片预览、缩放、旋转、翻转与播放 | MIT |
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | 网页端 ZIP 压缩与解压缩 | MIT |
 | [Pickr](https://github.com/Simonwep/pickr) | 1.10.3 | 颜色选择器 | MIT |
-| [7-Zip](https://www.7-zip.org/)（桌面端 `7z.dll`） | 26.06 | 桌面端归档解压与 ZIP 导出打包 | GNU LGPL 2.1+、unRAR 限制、BSD 3-clause / BSD 2-clause |
+| [7-Zip](https://www.7-zip.org/)（桌面端 `7z.dll`） | 26.07 | 桌面端归档解压与 ZIP 导出打包 | GNU LGPL 2.1+、unRAR 限制、BSD 3-clause / BSD 2-clause |
 
 ### 构建依赖
 
