@@ -4,15 +4,15 @@
     'use strict';
 
     if (window.top !== window) return;
-    var host = window.location && window.location.hostname;
+    const host = window.location && window.location.hostname;
     if (host !== 'iotweb.localhost' && host !== 'localhost') return;
 
-    var RELOAD_CACHE_PREFIX = '__iot_config_reload__:';
-    var initial = window.__DESKTOP_INITIAL_CONFIG__ || {};
+    const RELOAD_CACHE_PREFIX = '__iot_config_reload__:';
+    let initial = window.__DESKTOP_INITIAL_CONFIG__ || {};
     try {
         // 同一次浏览上下文刷新时 window.name 会保留最新值，避免继续使用启动时快照。
         if (window.name && window.name.indexOf(RELOAD_CACHE_PREFIX) === 0) {
-            var cached = JSON.parse(window.name.slice(RELOAD_CACHE_PREFIX.length));
+            const cached = JSON.parse(window.name.slice(RELOAD_CACHE_PREFIX.length));
             if (cached && typeof cached === 'object' && !Array.isArray(cached)) initial = cached;
         }
     } catch (_) { /* 回退到启动时注入的 config.json 内容 */ }
@@ -22,7 +22,7 @@
         window.__DESKTOP_INITIAL_CONFIG__ = null;
     }
 
-    var data = Object.create(null);
+    let data = Object.create(null);
     Object.keys(initial).forEach(function (key) {
         data[String(key)] = String(initial[key]);
     });
@@ -32,7 +32,7 @@
     }
 
     function snapshot() {
-        var result = {};
+        const result = {};
         sortedKeys().forEach(function (key) {
             result[key] = data[key];
         });
@@ -40,8 +40,8 @@
     }
 
     function invokeSave(config) {
-        var tauri = window.__TAURI__;
-        var invoke = tauri && tauri.core && tauri.core.invoke;
+        const tauri = window.__TAURI__;
+        const invoke = tauri && tauri.core && tauri.core.invoke;
         if (typeof invoke !== 'function') return null;
         try {
             return Promise.resolve(invoke('desktop_save_config', { config: config }));
@@ -50,13 +50,13 @@
         }
     }
 
-    var writing = false;
-    var pending = false;
-    var retryTimer = 0;
-    var waiters = [];
+    let writing = false;
+    let pending = false;
+    let retryTimer = 0;
+    const waiters = [];
 
     function settleWaiters(result) {
-        var callbacks = waiters.splice(0);
+        const callbacks = waiters.splice(0);
         callbacks.forEach(function (resolve) { resolve(result); });
     }
 
@@ -64,7 +64,9 @@
         if (retryTimer) return;
         retryTimer = window.setTimeout(function () {
             retryTimer = 0;
-            if (pending) flush();
+            if (pending) {
+                flush().catch(function () {});
+            }
         }, 200);
     }
 
@@ -74,7 +76,7 @@
             return new Promise(function (resolve) { waiters.push(resolve); });
         }
         pending = true;
-        var request = invokeSave(snapshot());
+        const request = invokeSave(snapshot());
         if (!request) {
             scheduleRetry();
             return Promise.resolve(false);
@@ -108,15 +110,15 @@
         try {
             window.name = RELOAD_CACHE_PREFIX + JSON.stringify(snapshot());
         } catch (_) { /* window.name 不可用时仍正常写入 config.json */ }
-        flush();
+        flush().catch(function () {});
     }
 
     function sendFinal() {
-        var request = invokeSave(snapshot());
+        const request = invokeSave(snapshot());
         if (request) request.catch(function () {});
     }
 
-    var shim = {
+    const shim = {
         getItem: function (key) {
             key = String(key);
             return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
@@ -137,8 +139,8 @@
             scheduleSave();
         },
         key: function (index) {
-            var list = sortedKeys();
-            var position = Number(index);
+            const list = sortedKeys();
+            const position = Number(index);
             if (!Number.isInteger(position) || position < 0 || position >= list.length) return null;
             return list[position];
         }
@@ -148,12 +150,12 @@
         get: function () { return sortedKeys().length; }
     });
 
-    var nativeStorage = null;
+    let nativeStorage = null;
     try {
         nativeStorage = window.localStorage;
     } catch (_) { /* localStorage 不可用时仍安装内存配置 */ }
 
-    var installed = false;
+    let installed;
     try {
         Object.defineProperty(window, 'localStorage', {
             configurable: true,
@@ -168,13 +170,13 @@
 
     // 极少数 WebView 版本不允许覆盖 window.localStorage 时，回退为拦截 Storage 原型方法。
     if (!installed && nativeStorage && window.Storage && window.Storage.prototype) {
-        var proto = window.Storage.prototype;
-        var nativeGet = proto.getItem;
-        var nativeSet = proto.setItem;
-        var nativeRemove = proto.removeItem;
-        var nativeClear = proto.clear;
-        var nativeKey = proto.key;
-        var lengthDescriptor = Object.getOwnPropertyDescriptor(proto, 'length');
+        const proto = window.Storage.prototype;
+        const nativeGet = proto.getItem;
+        const nativeSet = proto.setItem;
+        const nativeRemove = proto.removeItem;
+        const nativeClear = proto.clear;
+        const nativeKey = proto.key;
+        const lengthDescriptor = Object.getOwnPropertyDescriptor(proto, 'length');
         proto.getItem = function (key) {
             return this === nativeStorage ? shim.getItem(key) : nativeGet.call(this, key);
         };
@@ -205,15 +207,18 @@
     }
 
     window.__desktopConfigStorage = {
-        snapshot: snapshot,
         flush: flush
     };
 
     window.setTimeout(function () {
-        if (pending) flush();
+        if (pending) {
+            flush().catch(function () {});
+        }
     }, 200);
     window.addEventListener('load', function () {
-        if (pending) flush();
+        if (pending) {
+            flush().catch(function () {});
+        }
     });
     window.addEventListener('pagehide', sendFinal);
     window.addEventListener('beforeunload', sendFinal);
