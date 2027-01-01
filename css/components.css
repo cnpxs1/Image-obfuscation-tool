@@ -804,6 +804,23 @@ body.is-checkbox-dragging {
 }
 
 /* ==================== 查看器深色按钮 ==================== */
+.viewer-container .viewer-navbar {
+    background-color: var(--overlay);
+    -webkit-backdrop-filter: var(--backdrop-filter);
+    backdrop-filter: var(--backdrop-filter);
+}
+
+.viewer-container .viewer-list > li {
+    width: 50px;
+    height: 50px;
+}
+
+.viewer-container .viewer-list > li img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .basic-viewer-close {
     background-color: rgba(0, 0, 0, 0.5);
     color: #fff;
@@ -1439,6 +1456,17 @@ body.is-marquee-selecting {
         height: 34px;
     }
 
+    .log-panel-close .icon,
+    .log-tool-btn .icon {
+        width: 18px;
+        height: 18px;
+    }
+
+    /* 时间戳、自动滚动为文字图标，需与复制图标保持同样的触控尺寸 */
+    .log-tool-btn {
+        font-size: var(--fs-18);
+    }
+
     .log-stat-btn,
     .log-clear-btn {
         height: 32px;
@@ -1457,4 +1485,44 @@ body.is-marquee-selecting {
     .toggle-switch input:checked + .toggle-slider::before {
         transform: translateX(18px);
     }
+}
+
+/* Windows 桌面端由原生会话文件层接管，隐藏不适用的浏览器缓存方案设置 */
+html[data-native-desktop="true"] .desktop-hide {
+    display: none !important;
+}
+
+/* ==================== Windows 桌面端原生窗口适配 ==================== */
+/* 原生标题栏已显示应用名，隐藏网页顶栏中重复的品牌区域 */
+@media (min-width: 1024px) {
+    html[data-native-desktop="true"] .topbar-brand {
+        display: none;
+    }
+
+    html[data-native-desktop="true"] .topbar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding-left: var(--sp-4);
+    }
+
+    html[data-native-desktop="true"] .topbar-actions {
+        padding-left: 0;
+    }
+
+    html[data-native-desktop="true"] .topbar-actions::before {
+        display: none;
+    }
+}
+
+/* 窄窗口保留抽屉菜单按钮，只隐藏重复的徽标与名称 */
+@media (max-width: 1023px) {
+    html[data-native-desktop="true"] .topbar-brand .brand-mark,
+    html[data-native-desktop="true"] .topbar-brand .brand-name {
+        display: none;
+    }
+}
+
+/* 主界面使用 Windows 11 的 UI 字体；网页端保持原字体设置。
+   日志不覆盖字体与渲染参数，沿用网页端的 12px 等宽字体链和默认渲染。 */
+html[data-native-desktop="true"] {
+    --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 }

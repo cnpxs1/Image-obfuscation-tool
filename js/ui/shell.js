@@ -53,6 +53,36 @@
         themeColorMeta.setAttribute('content', effectiveTheme() === 'dark' ? '#0E1116' : '#F6F8FB');
     }
 
+    function syncNativeTitleBarTheme() {
+        const bridge = window.DesktopBridge;
+        if (!bridge || !bridge.isDesktop || typeof bridge.setWindowTheme !== 'function') return;
+        /** @type {'light'|'dark'} */
+        const theme = effectiveTheme() === 'dark' ? 'dark' : 'light';
+        // 只有用户显式固定亮暗时才覆盖窗口主题；未保存主题时交还系统决定，
+        // 避免切换过主题后 WebView 的 prefers-color-scheme 被固定住。
+        /** @type {'light'|'dark'|'system'} */
+        const windowTheme = readStoredTheme() || 'system';
+        const dark = theme === 'dark';
+        const styles = getComputedStyle(document.documentElement);
+        const fallback = dark
+            ? { background: '#151a21', foreground: '#e8edf5', border: '#262e3a' }
+            : { background: '#ffffff', foreground: '#141821', border: '#e2e7ef' };
+        const readColor = function (/** @type {string} */ name, /** @type {string} */ fallbackColor) {
+            const value = styles.getPropertyValue(name).trim();
+            return /^#[0-9a-f]{6}$/i.test(value) ? value : fallbackColor;
+        };
+        void bridge.setWindowTheme(
+            windowTheme,
+            readColor('--surface', fallback.background),
+            readColor('--text', fallback.foreground),
+            readColor('--border', fallback.border)
+        ).catch(function (error) {
+            if (window.console && typeof console.warn === 'function') {
+                console.warn('无法同步窗口标题栏主题', error);
+            }
+        });
+    }
+
     /**
      * @param {string} theme
      * @param {boolean} persist
@@ -70,6 +100,7 @@
             }
         }
         syncThemeColorMeta();
+        syncNativeTitleBarTheme();
     }
 
     function toggleTheme() {
@@ -78,6 +109,7 @@
 
     // 首屏内联脚本已写入 data-theme；这里只同步 theme-color
     syncThemeColorMeta();
+    syncNativeTitleBarTheme();
     if (themeToggleBtn) themeToggleBtn.addEventListener('click', toggleTheme);
 
     // 未显式选择主题时跟随系统
@@ -404,7 +436,9 @@
         I18n.getReferenceJson().then(function (text) {
             let blob = new Blob([text], { type: 'application/json;charset=utf-8' });
             if (typeof downloadBlob === 'function') {
-                downloadBlob(blob, 'i18n-template.json');
+                void downloadBlob(blob, 'i18n-template.json').catch(function (error) {
+                    alert(t('i18n.invalidFile', { msg: error && error.message ? error.message : error }));
+                });
             }
         }).catch(function (err) {
             alert(t('i18n.invalidFile', { msg: err && err.message ? err.message : err }));
@@ -678,6 +712,19 @@
         let textEl = document.getElementById('storageUsage');
         let barEl = document.getElementById('storage-bar');
         if (!textEl) return;
+        if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
+            // 桌面端不使用浏览器缓存：只展示本次会话临时文件的实际占用。
+            if (barEl) barEl.style.width = '0%';
+            window.DesktopBridge.getSessionUsage().then(function (usage) {
+                textEl.textContent = t('shell.desktopStorageUsed', {
+                    size: formatFileSize(usage && usage.bytes ? usage.bytes : 0)
+                });
+                if (barEl) barEl.style.width = '0%';
+            }).catch(function () {
+                textEl.textContent = t('shell.storageUnavailable');
+            });
+            return;
+        }
         if (!navigator.storage || typeof navigator.storage.estimate !== 'function') {
             textEl.textContent = t('shell.storageUnavailable');
             return;

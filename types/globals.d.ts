@@ -83,11 +83,17 @@ interface I18nCustomLanguage {
     json: string;
 }
 
+interface I18nFonts {
+    ui?: string[];
+    mono?: string[];
+}
+
 interface I18nApi {
     dict: Record<string, string>;
     fallbackDict: Record<string, string>;
     langId: string;
     locale: string;
+    fonts: I18nFonts | null;
     languages: I18nLanguage[];
     customLangs: I18nCustomLanguage[];
     _ready: Promise<unknown> | null;
@@ -124,6 +130,41 @@ interface BrowserSupportApi {
 
 // js/utils/browser-support.js 统一记录浏览器能力预检与运行期回退状态。
 declare var BrowserSupport: BrowserSupportApi;
+
+interface DesktopImportEntry {
+    token: string;
+    /** Rust 会话图片记录 ID；仅图片条目非空。 */
+    imageId: string;
+    name: string;
+    size: number;
+    mime: string;
+    kind: 'image' | 'archive' | 'other';
+    header: number[];
+}
+
+// js/desktop/bridge.js：仅在 Tauri 中注入 window.__TAURI__ 时启用原生文件流程。
+interface DesktopBridgeApi {
+    isDesktop: boolean;
+    init(): Promise<void>;
+    importPaths(paths: string[]): Promise<void>;
+    pickAndImport(): Promise<void>;
+    prepareImageReference(id: string, file: File): Promise<AppImageData>;
+    readStorageKey(key: string): Promise<ArrayBuffer | null>;
+    getOriginalStamps(imageIds: string[]): Promise<Record<string, string | null>>;
+    openExternal(url: string): Promise<void>;
+    setWindowTheme(theme: 'light' | 'dark' | 'system', background: string, foreground: string, border: string): Promise<void>;
+    setWindowTitle(title: string): Promise<void>;
+    writeTemp(key: string, blob: Blob): Promise<void>;
+    deleteStorageKey(key: string): Promise<void>;
+    deleteImage(imageId: string): Promise<void>;
+    confirmAction(message: string): Promise<boolean>;
+    clearSession(): Promise<void>;
+    getSessionUsage(): Promise<{ bytes: number; files: number }>;
+    saveImagesAsZip(format: string): Promise<void>;
+    saveBlob(blob: Blob, fileName: string): Promise<boolean>;
+    beginImageSaveBatch(targetCount: number): Promise<boolean>;
+    endImageSaveBatch(): Promise<void>;
+}
 
 // 图片元数据对象：prepareImageData 创建，images 数组以及处理 / 展示函数共享。
 interface AppImageData {
@@ -169,6 +210,15 @@ interface Window {
     // 单文件构建注入的标记
     __SINGLE_FILE__?: boolean;
     __INLINE_ASSETS__?: Record<string, any>;
+
+    // Tauri 2 的 withGlobalTauri 注入对象；网页端为 undefined
+    __TAURI__?: {
+        core?: { invoke: Function };
+        event?: { listen: (event: string, handler: (event: { payload: any }) => void) => Promise<Function> };
+    };
+    /** 桌面端只读本机媒体服务基础地址；普通浏览器中不存在。 */
+    __DESKTOP_MEDIA_BASE__?: string;
+    DesktopBridge: DesktopBridgeApi;
 
     // 由 js/ui/*.js 挂到 window 上的 UI 入口
     LogWindow: any;

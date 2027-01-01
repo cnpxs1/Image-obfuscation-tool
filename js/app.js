@@ -46,8 +46,15 @@ let hasImportedFiles = false;
  * @property {function(): void} show - 显示查看器
  * @property {function(number): void} view - 切换到指定索引的图片
  * @property {function(): void} [update] - 更新查看器状态
+ * @property {function(number): void} [initList] - 重建指定索引附近的缩略图窗口
+ * @property {function(): void} [renderList] - 居中当前缩略图窗口
  * @property {HTMLImageElement[]} [images] - 图片元素列表（运行时由 Viewer.js 提供）
+ * @property {HTMLElement[]} [items] - 缩略图列表项（运行时由 Viewer.js 提供）
+ * @property {HTMLElement} [list] - 缩略图列表容器（运行时由 Viewer.js 提供）
+ * @property {HTMLElement} [navbar] - 缩略图可见容器（运行时由 Viewer.js 提供）
+ * @property {{ navbar?: boolean | { show?: boolean, visibleItemCount?: number } }} [options] - 运行时配置
  * @property {number} [index] - 当前显示的图片索引
+ * @property {number} [length] - 图片数量（运行时由 Viewer.js 提供）
  * @property {boolean} [viewed] - 当前图片是否已加载完成
  */
 
@@ -161,8 +168,8 @@ function guardEmptySelection() {
 /**
  * 批量遍历目标图片的通用循环骨架，消除 processBatch / saveImages 中的重复代码
  * @param {string} actionVerbKey - 动作动词的翻译键（action.process / action.save ...）
- * @param {Function} processorFn - (imageData, imageId) => Promise<void>
- * @returns {Promise<{successCount: number, failureCount: number}|null>}
+ * @param {Function} processorFn - (imageData, imageId) => Promise<void|boolean>；返回 false 表示用户取消
+ * @returns {Promise<{successCount: number, failureCount: number, cancelled?: boolean}|null>}
  */
 async function forEachTargetImage(actionVerbKey, processorFn) {
     const targetIds = guardEmptySelection();
@@ -183,7 +190,9 @@ async function forEachTargetImage(actionVerbKey, processorFn) {
         }
 
         try {
-            await processorFn(imageData, imageId, i);
+            const result = await processorFn(imageData, imageId, i);
+            // 原生“另存为”被取消不算失败，也不再继续后续图片。
+            if (result === false) return { successCount, failureCount, cancelled: true };
             successCount++;
         } catch (error) {
             failureCount++;
@@ -204,7 +213,12 @@ async function processBatch(operation) {
     if (isProcessing) return;
     isProcessing = true;
     showActivePreviewLoading();
+    const pauseNativePersistence = storage.native;
     try {
+        if (pauseNativePersistence) {
+            storage.beginNativeBatch();
+            await storage.prepareNativeOriginalBatch(getTargetImageIds());
+        }
         const timerStarted = await processBatchConcurrent(operation);
         if (timerStarted) stopProcessingTimer();
         await refreshActivePreviewAfterChange();
@@ -215,6 +229,10 @@ async function processBatch(operation) {
     } finally {
         hideActivePreviewLoading();
         isProcessing = false;
+        if (pauseNativePersistence) {
+            storage.endNativeOriginalBatch();
+            storage.endNativeBatch();
+        }
     }
 }
 
@@ -223,18 +241,39 @@ async function processBatch(operation) {
  * @param {string} format
  */
 async function saveImages(format) {
+    let nativeBatchStarted = false;
+    let nativePersistencePaused = false;
     try {
+        if (storage.native) {
+            storage.beginNativeBatch();
+            nativePersistencePaused = true;
+        }
         const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
+        if (window.DesktopBridge && window.DesktopBridge.isDesktop && !zipToggle?.checked) {
+            const ready = await window.DesktopBridge.beginImageSaveBatch(getTargetImageIds().length);
+            if (!ready) return;
+            nativeBatchStarted = true;
+        }
         if (zipToggle?.checked) {
-            await saveImagesAsZip(format);
+            if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
+                await window.DesktopBridge.saveImagesAsZip(format);
+            } else {
+                await saveImagesAsZip(format);
+            }
         } else {
-            await forEachTargetImage('action.save', async (/** @type {any} */ imageData) => {
-                await saveImageInFormat(imageData, format);
+            const result = await forEachTargetImage('action.save', async (/** @type {any} */ imageData) => {
+                return await saveImageInFormat(imageData, format);
             });
+            if (result && result.cancelled && batchStatusEl) batchStatusEl.innerHTML = '';
         }
     } catch (error) {
         logError(t('log.batchSave'), t('log.common.failed', { msg: error.message || t('error.unknown') }));
         showTempStatus(t('toast.saveFailed'));
+    } finally {
+        if (nativeBatchStarted) {
+            await window.DesktopBridge.endImageSaveBatch();
+        }
+        if (nativePersistencePaused) storage.endNativeBatch();
     }
 }
 
@@ -242,6 +281,7 @@ async function saveImages(format) {
  * 保存图片到本地（公共函数）
  * @param {AppImageData} imageData
  * @param {string} format
+ * @returns {Promise<boolean>} 用户取消原生保存对话框时返回 false
  */
 async function saveImageInFormat(imageData, format) {
     const blob = await storage.getCurrent(imageData.id);
@@ -256,7 +296,8 @@ async function saveImageInFormat(imageData, format) {
     const ext = getOutputExtension(targetFormat);
     const statusSuffix = getStatusInfo(imageData.scrambleLevel).suffix;
     const fileName = `${imageData.name.replace(/\.[^/.]+$/, '').replace(/[\\/:*?"<>|]/g, '_')}_${statusSuffix}.${ext}`;
-    downloadBlob(outputBlob, fileName);
+    const saved = await downloadBlob(outputBlob, fileName);
+    return saved !== false;
 }
 
 // =============================================

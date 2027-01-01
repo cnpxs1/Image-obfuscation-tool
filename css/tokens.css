@@ -42,10 +42,19 @@
     --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
     --shadow-2: 0 10px 30px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
     --shadow-3: 0 24px 60px rgba(15, 23, 42, 0.22);
+    /* 悬浮操作岛与图片预览共用的背景模糊 */
+    --backdrop-filter: blur(16px) saturate(1.1);
 
     /* ---- 尺寸 ---- */
     --topbar-h: 56px;
     --bottombar-h: 64px;
+    /* 平板悬浮操作岛：按钮高度 + 上下内边距 + 上下边框 */
+    --bottombar-island-action-h: 44px;
+    --bottombar-island-pad: 6px;
+    --bottombar-island-h: calc(var(--bottombar-island-action-h) + var(--bottombar-island-pad) * 2 + 2px);
+    --bottombar-island-gap: 16px;
+    /* 日志停靠时由脚本写入操作岛，未停靠时为 0 */
+    --bottombar-dock-offset: 0px;
     --sidebar-w: 240px;
     --settings-w: 440px;
     --content-max: 1280px;
@@ -74,7 +83,11 @@
 
     /* ---- 字体 ---- */
     --font: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    --font-mono: "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+    /* 拉丁等宽字体优先；中文显式回退到等宽 CJK 字体或系统 UI 字体，避免落到 NSimSun */
+    --font-mono:
+        "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono",
+        "Sarasa Mono SC", "Noto Sans Mono CJK SC", "Microsoft YaHei UI", "Microsoft YaHei",
+        "PingFang SC", "Noto Sans CJK SC", monospace;
     --fs-12: 12px;
     --fs-13: 13px;
     --fs-14: 14px;
@@ -94,9 +107,11 @@
 
     /* ---- 层级 ---- */
     --z-topbar: 100;
-    --z-drawer: 400;
+    /* 抽屉需浮在日志窗口与日志悬浮按钮之上，设置面板和 Toast 仍在抽屉之上 */
+    --z-drawer: 660;
     --z-settings: 700;
-    --z-log-fab: 600;
+    /* 低于移动端 ViewerJS 的 60，查看器打开时不应浮在预览上方 */
+    --z-log-fab: 50;
     --z-log: 650;
     --z-toast: 800;
 }

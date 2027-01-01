@@ -3,7 +3,32 @@
         "id": "en-US",
         "name": "English",
         "lang": "en-US",
-        "author": ""
+        "author": "",
+        "fonts": {
+            "ui": [
+                "Segoe UI Variable Text",
+                "Segoe UI",
+                "system-ui",
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "PingFang SC",
+                "Noto Sans CJK SC",
+                "sans-serif"
+            ],
+            "mono": [
+                "SFMono-Regular",
+                "Cascadia Code",
+                "Consolas",
+                "Liberation Mono",
+                "Sarasa Mono SC",
+                "Noto Sans Mono CJK SC",
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "PingFang SC",
+                "Noto Sans CJK SC",
+                "monospace"
+            ]
+        }
     },
     "app": {
         "title": "Image Obfuscation Tool",
@@ -33,7 +58,8 @@
         "import": "Import",
         "encrypt": "Obfuscate",
         "restore": "Restore",
-        "save": "Save"
+        "save": "Save",
+        "desktopStorageUsed": "Session temporary files {size}"
     },
     "common": {
         "encrypt": "Obfuscate",
@@ -199,7 +225,8 @@
         "unavailable": "Unavailable",
         "indicatorCacheApi": "Currently using Cache API storage (better performance)",
         "indicatorIndexedDb": "Currently using IndexedDB storage",
-        "switchTargetAuto": "Auto (neither Cache API nor IndexedDB available)"
+        "switchTargetAuto": "Auto (neither Cache API nor IndexedDB available)",
+        "indicatorNative": "Original files referenced in place; processed results last for this session"
     },
     "log": {
         "title": "Logs",
@@ -276,7 +303,8 @@
             "indexedDbFallbackFailed": "IndexedDB fallback failed: {msg}",
             "clearNoBackend": "No backend available, cannot run cleanup",
             "deleteNoBackend": "No backend available when deleting image {id}; cache residue may remain",
-            "readTimeout": "Storage read timeout"
+            "readTimeout": "Storage read timeout",
+            "usingNative": "Using desktop original references and session temporary files"
         },
         "localStorage": {
             "label": "localStorage",
@@ -386,6 +414,7 @@
         "invalidFile": "Could not parse language file: {msg}",
         "reservedId": "Language id \"{id}\" is reserved by a built-in language. Change [meta] id",
         "missingMeta": "Language file is missing a [meta] section or name field",
+        "invalidFonts": "Invalid [meta] fonts configuration (ui/mono must be non-empty arrays of font family names)",
         "removeConfirm": "Remove custom language \"{name}\"?"
     },
     "license": {
@@ -402,6 +431,57 @@
         "viewFull": "View full license",
         "ccViewFull": "View the full CC BY-NC-SA 4.0 license",
         "loadFailed": "Failed to load license file"
+    },
+    "desktop": {
+        "label": "Desktop Files",
+        "pickImportTitle": "Choose images or archives",
+        "importFilter": "Images and archives",
+        "pickExportFolder": "Choose batch export folder",
+        "saveAsTitle": "Save As",
+        "confirmTitle": "Confirm",
+        "confirmOk": "OK",
+        "confirmCancel": "Cancel",
+        "outputFilter": "{ext} File",
+        "sourceUnavailable": "The original file was moved, deleted, or cannot be read: {name}",
+        "fileUnavailable": "The file cannot be read: {name}",
+        "originalMissing": "The original file reference does not exist",
+        "dialogUnavailable": "The system file dialog is unavailable",
+        "tempFailed": "Failed to read or write session temporary files: {msg}",
+        "saveFailed": "Failed to save the file: {msg}",
+        "invalidImage": "The file is not a recognized image: {name}",
+        "importFailed": "Import failed: {msg}",
+        "dragUnavailable": "Native file drag and drop is unavailable: {msg}",
+        "unsupportedInBrowser": "Original file path references are only available in the desktop app",
+        "extractingArchive": "Extracting archive...",
+        "noImagesInArchive": "No supported images found in the archive",
+        "archiveEngineFailed": "7z.dll is unavailable: {msg}",
+        "archiveFailed": "Failed to extract the archive: {msg}",
+        "archiveCacheFailed": "Failed to write to the .cache folder next to the program: {msg}",
+        "errors": {
+            "archiveOpenFailed": "Failed to open the archive (unsupported, corrupted, or password-protected): {name}",
+            "archiveFileOpenFailed": "Failed to read the archive: {msg}",
+            "archiveEncrypted": "The archive contains encrypted images; password-protected archives are not supported: {name}",
+            "archiveReferenceMissing": "The archive reference is no longer valid",
+            "configWriteFailed": "Failed to write the configuration file: {msg}",
+            "exportPackFailed": "Failed to create the export ZIP: {msg}",
+            "exportReplaceFailed": "Failed to replace the export target: {msg}",
+            "exportStageFailed": "Failed to prepare export content: {msg}",
+            "folderMissing": "The export folder does not exist or is no longer valid",
+            "headerReadFailed": "Failed to read the image header: {msg}",
+            "invalidBody": "Invalid local request body",
+            "invalidFilter": "No file extension was specified for saving",
+            "invalidFolder": "The selected export folder does not exist or is no longer valid",
+            "invalidKind": "Unsupported image cache type",
+            "invalidSavePath": "The save path is invalid or its folder does not exist",
+            "missingHeader": "The request is missing required information: {name}",
+            "openExternalUnsupported": "Only http/https links are supported",
+            "openExternalInvalidUrl": "Invalid URL format: {msg}",
+            "openExternalFailed": "Failed to open the link in the default browser: {msg}",
+            "saveTargetMissing": "The save target is no longer valid",
+            "sessionLocked": "The session file lock is unavailable",
+            "sessionInitFailed": "Failed to initialize the session: {msg}",
+            "windowThemeFailed": "Failed to sync the window theme"
+        }
     },
     "zip": {
         "fileNamePrefix": "obfuscated-images",

@@ -22,7 +22,7 @@ Image-obfuscation-tool 是一个完全在浏览器本地运行的图像工具。
 - **筛选与选择**：左侧栏可按全部、原始、已混淆、已解混淆筛选；支持网格 / 列表视图和已选图片批量操作。
 - **多格式输出**：支持保存为 PNG、JPG、BMP 或 WebP，可设置 JPG / WebP 质量、无损 WebP 以及无透明格式的背景色；支持逐个下载和 ZIP 打包下载。
 - **图片预览**：集成 Viewer.js，支持缩放、旋转、翻转、切换和播放；加载失败时自动降级到内置基础查看器。
-- **响应式与主题**：桌面端使用侧栏工作区，移动端使用抽屉、底部操作栏与内容区预览；支持浅色和深色主题。
+- **响应式与主题**：桌面端使用侧栏工作区，平板使用抽屉与悬浮操作岛，移动端使用抽屉、底部操作栏与内容区预览；支持浅色和深色主题。
 - **高效计算与存储**：使用 Web Worker 池处理像素任务，图片临时存放在 Cache API 或 IndexedDB 中。
 - **国际化与离线**：内置简体中文和英文界面，支持导入自定义语言文件；多文件静态站点支持 PWA。
 
@@ -67,6 +67,34 @@ pnpm preview
 
 压缩包根目录包含站点文件和 `server.py`，但 `server.py` 不会复制到 `dist/static/`。多文件站点建议通过 HTTP 服务访问；单文件产物可直接在浏览器中打开。GitHub Pages 由 Actions 直接发布 `dist/static`，本地构建的 `dist/` 不入库。
 
+### Windows 桌面端（Tauri 2）
+
+Windows 桌面端使用 Tauri 2 动态加载外置网页资源，像素处理和预览逻辑仍由同一份 `dist/static` 提供；桌面端归档解压与“打包下载”由同目录的完整 `7z.dll` 完成。需要 Windows 10/11 x64、WebView2 Runtime、Node.js、pnpm、Rust 1.94+、Visual Studio C++ 桌面生成工具和 Windows SDK。
+
+```bash
+pnpm install
+pnpm desktop:dev      # 启动 Vite + Tauri 开发窗口
+pnpm desktop:test     # 运行 Rust 会话存储、归档解压与 7z.dll 导出的单元测试
+pnpm desktop:build    # 生成 Windows 前端并打包便携式 ZIP
+```
+
+便携式压缩包输出到 `dist/desktop/image-obfuscation-tool_<版本>_x64-portable.zip`。压缩包根目录包含 `Image Obfuscation Tool.exe`、完整的 `7z.dll`、`7-Zip-LICENSE.txt`、可见的 `web/` 网页目录、原样包含的 `README.md` 和项目许可证文件，完整解压后直接运行 EXE 即可，无需安装，也不会生成独立安装程序。EXE 不内嵌网页；启动时动态读取同目录的 `web/`，通过本地 `iotweb` 协议加载。`web/` 缺失或缺少必要入口文件（`index.html`、`js/app.js`、`js/desktop/bridge.js`）时会直接弹出错误并退出，不使用内嵌回退。更新 Web 时用 `pnpm build:static` 的 `dist/static` 内容替换整个 `web/` 后重启程序即可。`7z.dll` 必须与 EXE 保持同级，缺失时导入压缩包会显示 `7z.dll 不可用` 的错误。`pnpm desktop:dev` 开发模式仍由 Vite 提供页面。运行需要 Windows 10/11 x64 与 WebView2 Runtime（Windows 通常已预装，便携包不内置运行时）。应用图标直接复用 `img/icons/favicon/RGBA/Image_obfuscation_tool_alpha.ico`，并复制到 `src-tauri/icons/icon.ico` 供 Tauri 使用。
+
+桌面端与网页端的文件行为不同：
+
+- 普通图片导入后只记录原文件路径，不把原图复制到 Cache API、IndexedDB 或应用临时目录。为加速首次处理，导入后会把原图字节预取到上限 192 MB 的内存；每次批量处理前使用文件大小和修改时间校验，原文件被修改、移动或删除时立即丢弃快照并重新读取或提示不可用。预览和导出仍读取最新原图，应用不会写回原文件。
+- 压缩包由完整 `7z.dll` 打开，其中直接包含的受支持图片（PNG、JPEG、GIF、BMP、WebP）会解压到 **EXE 同级的 `.cache`**：`<EXE 目录>\.cache\session-*`。7-Zip 支持 ZIP、7Z、RAR、TAR、CAB、ISO 等常见归档；不递归解压归档内再次打包的归档，暂不支持带密码的归档。删除图片时会删除对应的解压文件；无可用图片时不会保留空的解压目录。
+- 桌面端会话图片记录、原图引用、处理结果、缩略图、导出暂存和删除清理由 Rust 后端统一管理。处理结果（`current_`）和缩略图先进入上限 256 MB 的内存 LRU，批处理和导出期间暂停后台写回；结束后按每张图片的最新版本合并写回本次启动的 `<EXE 目录>\.cache\session-<pid>-<毫秒>`，超过内存上限时也会写回并淘汰已落盘条目，未写回的结果不会被淘汰。导出暂存位于同一 `.cache` 会话目录；归档解压图片保存到 `<EXE 目录>\.cache\session-<pid>-<nonce>`。导出完成或取消会清理本次导出暂存。原压缩包不被修改，也不会读入 JS 内存。
+- 桌面端开启“打包下载”时，会逐张转码到 Rust 导出暂存目录，再由 `7z.dll` 写出 ZIP 并替换用户确认的目标文件；网页端仍由 fflate 在浏览器内生成 ZIP。当前桌面端导出格式仍为 ZIP。
+- 正常退出会删除本次 `.cache` 会话目录并移除空的 `.cache`；异常结束遗留的会话目录会在后续启动时清理超过 24 小时的部分。程序所在目录需要可写。
+- 界面设置和自定义语言以格式化 JSON 保存到 `<EXE 目录>\config.json`（键和值均为字符串）；设置变更会立即写入 JSON，“清除配置”会等待写入完成后才刷新。WebView2 的运行数据目录指定为 `<EXE 目录>\.webview2`。应用不再把会话缓存或设置写到 `%LOCALAPPDATA%`；旧版本遗留的 AppData 目录不会被新版本使用。
+- 图片和压缩包的导入、拖放以及图片导出使用 Windows 原生选择器。单张图片使用“另存为”；一次保存多张图片时只选择一次目标目录，重名文件自动追加 ` (1)` 等序号，不覆盖已有文件。取消保存不会记为失败。
+- 清除配置、删除或替换自定义语言等确认操作在桌面端使用 Windows 原生警告确认框；网页端仍使用浏览器 `confirm()`，网页业务逻辑不变。
+- 桌面端窗口隐藏网页顶栏的品牌区域并禁用网页右键菜单；许可证等外部 `http`/`https` 链接使用系统默认浏览器打开。主题切换会同步原生标题栏的亮暗模式与颜色，桌面主界面使用 Windows UI 字体；日志保持网页端的 12px 等宽字体，并显式配置中文字体回退，避免中文落到 `NSimSun`。
+- 桌面端不注册 Service Worker，也不使用 Cache API / IndexedDB 保存图片；高级设置中的浏览器“缓存方案”会隐藏，侧栏改为显示会话临时文件占用。
+- 桌面端启动一个仅监听 `127.0.0.1` 的只读本机媒体服务，使用每次启动随机生成的令牌，仅按会话图片 ID 提供已导入的原图或派生缓存；不接受文件路径或写操作，也不监听局域网或公网。该服务用于提高 WebView2 读取大图的吞吐量。
+- `web/` 中的文件可以直接查看和修改，请只使用可信网页资源：替换网页后，其中的脚本拥有与桌面程序相同的本机文件访问能力。
+
 ### 无 Node 环境预览
 
 发布包（ZIP / 7z 解压后的目录）可直接使用：`server.py` 已放在与 `index.html` 同级的包根目录，在该目录执行：
@@ -77,7 +105,17 @@ python server.py
 
 或使用任意静态服务器托管站点。`server.py` 默认监听 `8080`，支持 gzip、ETag 与 no-cache。仅使用源码根目录部署时，第三方库的本地降级副本需要先通过 `pnpm sync-assets` 生成，内联语言快照需要先通过 `pnpm gen-langs` 生成。
 
-## 使用说明
+## 使用方法
+
+### Windows 便携版
+
+1. 下载并完整解压 `image-obfuscation-tool_<版本>_x64-portable.zip` 到任意可写目录，不要直接在压缩包预览窗口中运行。
+2. 双击根目录的 `Image Obfuscation Tool.exe` 启动。运行需要 Windows 10/11 x64 与 Microsoft Edge WebView2 Runtime；Windows 通常已预装，缺失时请安装 Microsoft 官方 WebView2 Runtime。
+3. 保持 `Image Obfuscation Tool.exe`、`web/`、`7z.dll` 和许可证文件在同一目录，不要单独移动可执行文件或 `7z.dll`。`web/` 缺失、缺少必要入口文件或 `7z.dll` 不可用时，程序会报错退出或无法使用对应功能。
+4. 通过「添加图片」选择文件，或将图片 / 压缩包拖入窗口；然后按下方说明进行筛选、处理、预览和保存。
+5. 首次运行会在程序目录创建 `.cache`、`.webview2` 与 `config.json`，请确保目录可写。导出完成后会清理本次导出暂存，正常退出会清理本次 `.cache` 会话缓存。
+
+以下操作说明同时适用于网页版和 Windows 桌面端。
 
 ### 1. 导入图片
 
@@ -176,13 +214,25 @@ python server.py
 
 ```json
 {
-  "meta": { "id": "my-lang", "name": "我的语言", "lang": "zh-CN", "author": "作者名" },
+  "meta": {
+    "id": "my-lang",
+    "name": "我的语言",
+    "lang": "zh-CN",
+    "author": "作者名",
+    "fonts": {
+      "ui": ["Segoe UI", "Microsoft YaHei UI", "sans-serif"],
+      "mono": ["Cascadia Code", "Microsoft YaHei UI", "monospace"]
+    }
+  },
   "app": { "title": "图片混淆工具" },
   "common": { "encrypt": "混淆" }
 }
 ```
 
 - `meta.name` 必填，用于在语言菜单中显示；`meta.id` 缺省时使用文件名。
+- `meta.lang` 会写入 `<html lang>`，同时影响中文、日文、韩文等 CJK 字形的语言区域选择，请填写正确的 BCP 47 语言代码。
+- `meta.fonts.ui` 和 `meta.fonts.mono` 可选，分别指定该语言的界面字体与等宽字体，值为字体族名称数组，按优先级排列；可使用 `sans-serif`、`monospace`、`system-ui` 等通用族。省略时使用 `css/tokens.css` 中的默认字体栈；配置非法时语言文件会被拒绝导入。
+- 字体顺序按字形逐个匹配，语言文件不会打包字体文件；请只填写系统已安装的字体并保留通用族回退。英文界面也可能显示中文文件名，等宽字体栈建议同时保留 CJK 回退，避免再次回退到 `NSimSun`。
 - 嵌套键会展开为「段.键」形式；缺失的键会回退到 `zh-CN`。
 - 日志文案按「功能 > 类型 > 动作」组织为 `log.<类型>.<动作>`；各类型的中文名放在 `label`，跨类型复用的文案放在 `log.common`。
 - `{n}`、`{name}` 等占位符由程序替换，翻译时请保留占位符并调整语序。
@@ -208,6 +258,7 @@ Image-obfuscation-tool/
 │   ├── cdn.js                     # CDN 加载与本地 / 内联回退
 │   ├── app.js                     # 全局状态与批量操作
 │   ├── events.js                  # DOMContentLoaded 事件绑定
+│   ├── desktop/bridge.js          # Windows Tauri 原生文件桥接（网页端不启用）
 │   ├── utils/                     # 常量、DOM 工具、日志、Canvas 池
 │   ├── core/                      # 希尔伯特曲线、图像处理、存储适配
 │   ├── io/                        # 文件导入、格式编码、缩略图、ZIP
@@ -223,16 +274,18 @@ Image-obfuscation-tool/
 │   ├── build.mjs                  # 完整构建入口，解析 --langs 并串联构建步骤
 │   ├── build-entry.js             # Vite 构建占位入口
 │   ├── build-single.mjs           # 生成完全自包含的单文件 HTML
+│   ├── package-desktop.mjs        # 将 Windows EXE、外置 web/、README.md 与项目许可证组装为便携式 ZIP
 │   └── zip-static.mjs             # 调用 7-Zip 打包静态站点
 ├── dist/                          # 本地构建产物（不入库）
+├── src-tauri/                     # Tauri 2 Windows 桌面壳、权限、图标、Rust 会话存储与 7z.dll 归档层；empty-web/ 为不内嵌网页的占位 frontendDist
 ├── server.py                      # 支持 gzip / no-cache 的本地静态服务器
 ├── sw.js                          # Service Worker
 ├── manifest.json                  # PWA 清单
 ├── favicon.svg                    # 网站图标
 ├── LICENSE                        # MIT 许可证
-├── LICENSE-FAVICON.md             # Favicon 素材许可证说明
-├── LICENSE-CC-BY-NC-SA-4.0        # CC BY-NC-SA 4.0 协议全文
-├── README.md                      # 项目说明
+├── FAVICON-LICENSE.md             # Favicon 素材许可证说明
+├── CC-BY-NC-SA-4.0-LICENSE        # CC BY-NC-SA 4.0 协议全文
+├── README.md                      # 项目说明（便携包内同名原样包含）
 ├── .jscpd.json                    # 重复代码检测的范围与阈值
 ├── tsconfig.json                  # tsc --checkJs 配置（allowJs + checkJs + noEmit）
 ├── types/
@@ -259,6 +312,10 @@ Image-obfuscation-tool/
 | `pnpm typecheck` | 使用 `tsc --checkJs` 与 suggestion diagnostics 检查 `js/` 与 `sw.js`（不产出文件） |
 | `pnpm check:duplicates` | 使用 jscpd 检查 JS / CSS 源码中的重复代码块 |
 | `pnpm preview` | 预览 `dist/static`（默认监听 `0.0.0.0:4173`） |
+| `pnpm desktop:dev` | 启动 Vite 与 Tauri 桌面开发窗口 |
+| `pnpm desktop:test` | 运行 `src-tauri` 下的 Rust 单元测试 |
+| `pnpm desktop:build` | 构建 `dist/static`、不内嵌网页的 Windows EXE 与带外置 `web/`、`7z.dll` 的便携式 ZIP |
+| `pnpm desktop:package` | 将已构建的 Windows EXE、`7z.dll` 和外置 `web/` 重新组装为便携式 ZIP |
 
 `pnpm build` 的流程为：同步第三方资源并生成语言快照，然后执行 `vite build`、单文件构建和压缩包构建。
 
@@ -296,6 +353,7 @@ pnpm build --langs=zh-CN,en-US
 ### CI 与部署
 
 - 推送到 `main` 或手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
+- `.github/workflows/windows-desktop.yml` 在手动触发或推送 `v*` 标签时，在 `windows-latest` 上执行类型检查、Rust 测试和便携式压缩包构建，并上传 ZIP artifact。
 - 仓库的 Pages 来源必须设为 **GitHub Actions**（`Settings → Pages → Build and deployment → Source`），发布内容来自 Actions 上传的 Pages artifact，不写入仓库。
 - CI 只构建多文件静态站点，不构建单文件 HTML、ZIP 或 7z；这两类产物需要在本地运行 `pnpm build` 生成。
 - `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
@@ -306,7 +364,7 @@ pnpm build --langs=zh-CN,en-US
 - 仅建议解混淆本工具生成的混淆图片；其他工具或随机打乱后的图片无法保证恢复结果。
 - PNG / WebP 导入时按图像解码结果处理透明通道；输出 JPG / BMP 等格式时会使用设置中的背景色填充透明区域。
 - 大分辨率图片会显著增加内存占用与处理时间；超大图建议先拆分，或使用性能更好的设备处理。
-- 图片缓存属于当前会话的临时数据：初始化、正常刷新或关闭页面时，旧缓存会被清理；界面偏好与自定义语言保存在 `localStorage`，可在设置中清除配置。
+- 网页端的图片缓存属于当前会话的临时数据：初始化、正常刷新或关闭页面时，旧缓存会被清理；网页端的界面偏好与自定义语言保存在 `localStorage`，可在设置中清除配置。桌面端配置与缓存位置见上方 Windows 桌面端说明。
 - 应使用支持现代 Web API（Web Worker、Canvas、Cache API / IndexedDB 等）的浏览器，不支持 IE 等老旧浏览器。
 - 多文件站点部署时需要保证 `assets/` 中的第三方库可访问；使用单文件产物时无需此目录。
 
@@ -322,7 +380,7 @@ pnpm build --langs=zh-CN,en-US
 
 本项目源代码与文档采用 **MIT License**，可自由使用、修改和分发，但需保留原始版权声明。详见 [LICENSE](LICENSE)。
 
-根目录的 `favicon.svg` 以及 `img/icons/favicon/` 下的全部 PNG、ICO、SVG 素材采用 **CC BY-NC-SA 4.0** 协议，详见 [LICENSE-FAVICON.md](LICENSE-FAVICON.md) 与 [协议全文](LICENSE-CC-BY-NC-SA-4.0)。这些素材的授权条款为：
+根目录的 `favicon.svg` 以及 `img/icons/favicon/` 下的全部 PNG、ICO、SVG 素材采用 **CC BY-NC-SA 4.0** 协议，详见 [FAVICON-LICENSE.md](FAVICON-LICENSE.md) 与 [协议全文](CC-BY-NC-SA-4.0-LICENSE)。这些素材的授权条款为：
 
 - **署名（BY）**：需给出适当署名、提供协议链接，并说明是否作出修改。
 - **非商业性使用（NC）**：不得将素材用于商业目的。
@@ -337,8 +395,9 @@ pnpm build --langs=zh-CN,en-US
 | 库 | 版本 | 用途 | 许可证 |
 | --- | --- | --- | --- |
 | [ViewerJS](https://github.com/fengyuanchen/viewerjs) | 1.15.2 | 图片预览、缩放、旋转、翻转与播放 | MIT |
-| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | ZIP 压缩与解压缩 | MIT |
+| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | 网页端 ZIP 压缩与解压缩 | MIT |
 | [Pickr](https://github.com/Simonwep/pickr) | 1.10.3 | 颜色选择器 | MIT |
+| [7-Zip](https://www.7-zip.org/)（桌面端 `7z.dll`） | 26.07 | 桌面端归档解压与 ZIP 导出打包 | GNU LGPL 2.1+、unRAR 限制、BSD 3-clause / BSD 2-clause |
 
 ### 构建依赖
 
