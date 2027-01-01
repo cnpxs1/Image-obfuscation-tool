@@ -275,7 +275,7 @@ impl SessionState {
             inner.next_id("archive")
         };
         let destination = self.zip_cache_root.join(extraction_id);
-        let extracted = match crate::sevenzip::extract_images(&archive_path, &destination) {
+        let extracted = match sevenzip::extract_images(&archive_path, &destination) {
             Ok(extracted) => extracted,
             Err(error) => {
                 let _ = fs::remove_dir_all(&destination);
@@ -1506,7 +1506,7 @@ fn apply_windows_title_bar_colors(
                 hwnd,
                 attribute,
                 (&value as *const u32).cast(),
-                std::mem::size_of::<u32>() as u32,
+                size_of::<u32>() as u32,
             )
         };
     }
@@ -1764,7 +1764,7 @@ fn create_main_window(
         .parent()
         .ok_or_else(|| std::io::Error::other("executable directory is unavailable"))?;
     let webview_data_dir = executable_dir.join(WEBVIEW_DATA_DIR_NAME);
-    std::fs::create_dir_all(&webview_data_dir)?;
+    fs::create_dir_all(&webview_data_dir)?;
     let config_script = format!(
         "window.__DESKTOP_MEDIA_BASE__ = {};\nwindow.__DESKTOP_INITIAL_CONFIG__ = {};\n{}",
         serde_json::to_string(media_base)?,

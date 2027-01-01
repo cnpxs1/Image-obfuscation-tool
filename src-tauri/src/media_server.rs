@@ -13,7 +13,7 @@ use std::{
 };
 
 use percent_encoding::percent_decode_str;
-use rand::{rngs::OsRng, RngCore};
+use rand::{rngs::SysRng, TryRng};
 use tauri::{AppHandle, Manager};
 
 use crate::{DerivedKind, SessionState};
@@ -45,7 +45,9 @@ fn start_with_loader(loader: Box<MediaLoader>) -> Result<String, String> {
         .map_err(|error| format!("media server port unavailable: {error}"))?
         .port();
     let mut token_bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut token_bytes);
+    SysRng
+        .try_fill_bytes(&mut token_bytes)
+        .map_err(|error| format!("failed to generate media server token: {error}"))?;
     let token: String = token_bytes
         .iter()
         .map(|byte| format!("{byte:02x}"))
