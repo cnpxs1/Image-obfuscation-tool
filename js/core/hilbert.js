@@ -392,6 +392,8 @@
             'const traverseCurveRect = ' + traverseCurveRect.toString() + ';',
             'const createOrderSink = ' + createOrderSink.toString() + ';',
             'const buildTemplateOffsets = ' + buildTemplateOffsets.toString() + ';',
+            'const directionCodeOf = ' + directionCodeOf.toString() + ';',
+            'const traverseCurveForSize = ' + traverseCurveForSize.toString() + ';',
             'const createPackedSink = ' + createPackedSink.toString() + ';',
             'const hilbert2DPacked = ' + hilbert2DPacked.toString() + ';',
             'const createTemplateCurveSink = ' + createTemplateCurveSink.toString() + ';',
@@ -912,6 +914,21 @@
     }
 
     /**
+     * 将相邻像素的线性索引差值映射为 2bit 方向码。
+     * 该函数会被注入曲线 Worker，必须保持自包含。
+     * @param {number} delta
+     * @param {number} width
+     * @returns {number} 2bit 方向码；不是相邻步长时返回 -1
+     */
+    function directionCodeOf(delta, width) {
+        if (delta === 1) return 0;
+        if (delta === -1) return 1;
+        if (delta === width) return 2;
+        if (delta === -width) return 3;
+        return -1;
+    }
+
+    /**
      * 创建紧凑曲线写出器：直接拼装 2bit 方向码与稀疏异常表，不产生完整索引数组。
      * 输出为统一的 PackedCurve 结构，与旧版打包结果逐字节一致。
      * @param {number} width
@@ -928,18 +945,6 @@
         let step = 0, prevPixel = 0, first = 0, started = false;
 
         /**
-         * @param {number} delta
-         * @returns {number} 2bit 方向码；不是相邻步长时返回 -1
-         */
-        const codeOf = function(delta) {
-            if (delta === 1) return 0;
-            if (delta === -1) return 1;
-            if (delta === width) return 2;
-            if (delta === -width) return 3;
-            return -1;
-        };
-
-        /**
          * 写出一段像素的第一个索引：整条曲线的第一个点只记录 first，
          * 之后每个点都编码为相对前一个点的方向码（必要时进入异常表）。
          * @param {number} pixel
@@ -951,7 +956,7 @@
                 started = true;
                 return;
             }
-            let code = codeOf(pixel - prevPixel);
+            let code = directionCodeOf(pixel - prevPixel, width);
             if (code < 0) {
                 exceptions.push(step, pixel - prevPixel);
                 code = 0;
@@ -981,7 +986,7 @@
             const localExceptions = [];
             for (let k = 0; k < len - 1; k++) {
                 const delta = offsets[k + 1] - offsets[k];
-                let code = codeOf(delta);
+                let code = directionCodeOf(delta, width);
                 if (code < 0) {
                     localExceptions.push(k, delta);
                     code = 0;
@@ -1018,7 +1023,7 @@
                 if (count <= 0) return;
                 emitBoundary(start);
                 if (count <= 1) return;
-                const code = codeOf(lineStep);
+                const code = directionCodeOf(lineStep, width);
                 if (code >= 0) {
                     const startStep = step;
                     const stepsToWrite = count - 1;
@@ -1046,6 +1051,22 @@
     }
 
     /**
+     * 按图像宽高选择遍历起点方向，统一横向与纵向矩形的调用。
+     * 该函数会被注入曲线 Worker，依赖 traverseCurveRect。
+     * @param {number} width
+     * @param {number} height
+     * @param {number} templateLimit
+     * @param {CurveSink} sink
+     */
+    function traverseCurveForSize(width, height, templateLimit, sink) {
+        if (width >= height) {
+            traverseCurveRect(width, 0, 0, width, 0, 0, height, templateLimit, sink);
+        } else {
+            traverseCurveRect(width, 0, 0, 0, height, width, 0, templateLimit, sink);
+        }
+    }
+
+    /**
      * 直接生成紧凑曲线（2bit 方向码 + 稀疏异常表），不分配完整 order 数组。
      * 输出与改造前的完整顺序生成再打包的结果逐项一致（已通过等价性回归验证）。
      * @param {number} width
@@ -1058,11 +1079,7 @@
         /** @type {Map<string, PackedCurveTemplate>} */
         const templates = new Map();
         const sink = createPackedSink(width, height, templates);
-        if (width >= height) {
-            traverseCurveRect(width, 0, 0, width, 0, 0, height, templateLimit, sink);
-        } else {
-            traverseCurveRect(width, 0, 0, 0, height, width, 0, templateLimit, sink);
-        }
+        traverseCurveForSize(width, height, templateLimit, sink);
         return sink.finish();
     }
 
@@ -1091,18 +1108,6 @@
         let totalCodeBytes = 0;
 
         /**
-         * @param {number} delta
-         * @returns {number}
-         */
-        const codeOf = function(delta) {
-            if (delta === 1) return 0;
-            if (delta === -1) return 1;
-            if (delta === width) return 2;
-            if (delta === -width) return 3;
-            return -1;
-        };
-
-        /**
          * @param {number} cellW
          * @param {number} cellH
          * @param {number} sX1
@@ -1129,7 +1134,7 @@
             const codes = new Uint8Array(Math.ceil((len > 1 ? len - 1 : 0) / 4));
             for (let k = 0; k < len - 1; k++) {
                 const delta = offsets[k + 1] - offsets[k];
-                let code = codeOf(delta);
+                let code = directionCodeOf(delta, width);
                 if (code < 0) {
                     templateExceptions.push(k, delta);
                     code = 0;
@@ -1152,7 +1157,7 @@
                 stepCodes.push(0);
             },
             line: function(start, step, count) {
-                const code = codeOf(step);
+                const code = directionCodeOf(step, width);
                 if (code < 0) {
                     const error = /** @type {Error & { code?: string }} */ (new Error('curve template line step is not adjacent'));
                     error.code = 'CURVE_TEMPLATE_FALLBACK';
@@ -1200,11 +1205,7 @@
      */
     function hilbert2DTemplate(width, height, templateLimit) {
         const sink = createTemplateCurveSink(width, height);
-        if (width >= height) {
-            traverseCurveRect(width, 0, 0, width, 0, 0, height, templateLimit, sink);
-        } else {
-            traverseCurveRect(width, 0, 0, 0, height, width, 0, templateLimit, sink);
-        }
+        traverseCurveForSize(width, height, templateLimit, sink);
         return sink.finish();
     }
 

@@ -20,7 +20,12 @@
     "pretypecheck": "node scripts/gen-builtin-langs.mjs",
     "typecheck": "tsc -p tsconfig.json && node scripts/check-ts-suggestions.mjs",
     "check:duplicates": "jscpd js scripts sw.js vite.config.js css --config .jscpd.json",
-    "preview": "vite preview --outDir dist/static --host 0.0.0.0"
+    "preview": "vite preview --outDir dist/static --host 0.0.0.0",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build --no-bundle && node scripts/package-desktop.mjs",
+    "desktop:package": "node scripts/package-desktop.mjs",
+    "desktop:test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@simonwep/pickr": "1.10.3",
@@ -28,6 +33,7 @@
     "viewerjs": "1.15.2"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
     "esbuild": "^0.28.2",
     "html-minifier-terser": "^8.0.0",
     "jscpd": "5.4.4",
