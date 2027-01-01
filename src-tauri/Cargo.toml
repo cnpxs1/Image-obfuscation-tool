@@ -1,6 +1,6 @@
 [package]
 name = "image-obfuscation-tool"
-version = "1.0.0"
+version = "1.0.0-rc1"
 description = "基于希尔伯特曲线的 Windows 桌面图像混淆工具"
 authors = ["cnpxs1"]
 license = "MIT"
