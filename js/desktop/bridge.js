@@ -60,12 +60,79 @@
                 message = t('desktop.archiveEngineFailed', { msg: detail || raw });
                 break;
             case 'ARCHIVE_OPEN_FAILED':
+                message = t('desktop.errors.archiveOpenFailed', { name: detail || t('error.unknown') });
+                break;
+            case 'ARCHIVE_FILE_OPEN_FAILED':
+                message = t('desktop.errors.archiveFileOpenFailed', { msg: detail || t('error.unknown') });
+                break;
             case 'ARCHIVE_EXTRACT_FAILED':
-            case 'ARCHIVE_ENCRYPTED':
                 message = t('desktop.archiveFailed', { msg: detail || raw });
+                break;
+            case 'ARCHIVE_ENCRYPTED':
+                message = t('desktop.errors.archiveEncrypted', { name: detail || t('error.unknown') });
+                break;
+            case 'ARCHIVE_REFERENCE_MISSING':
+                message = t('desktop.errors.archiveReferenceMissing');
                 break;
             case 'ARCHIVE_CACHE_FAILED':
                 message = t('desktop.archiveCacheFailed', { msg: detail || raw });
+                break;
+            case 'CONFIG_WRITE_FAILED':
+                message = t('desktop.errors.configWriteFailed', { msg: detail || t('error.unknown') });
+                break;
+            case 'EXPORT_PACK_FAILED':
+                message = t('desktop.errors.exportPackFailed', { msg: detail || t('error.unknown') });
+                break;
+            case 'EXPORT_REPLACE_FAILED':
+                message = t('desktop.errors.exportReplaceFailed', { msg: detail || t('error.unknown') });
+                break;
+            case 'EXPORT_STAGE_FAILED':
+                message = t('desktop.errors.exportStageFailed', { msg: detail || t('error.unknown') });
+                break;
+            case 'FOLDER_MISSING':
+                message = t('desktop.errors.folderMissing');
+                break;
+            case 'HEADER_READ_FAILED':
+                message = t('desktop.errors.headerReadFailed', { msg: detail || t('error.unknown') });
+                break;
+            case 'INVALID_BODY':
+                message = t('desktop.errors.invalidBody');
+                break;
+            case 'INVALID_FILTER':
+                message = t('desktop.errors.invalidFilter');
+                break;
+            case 'INVALID_FOLDER':
+                message = t('desktop.errors.invalidFolder');
+                break;
+            case 'INVALID_KIND':
+                message = t('desktop.errors.invalidKind');
+                break;
+            case 'INVALID_SAVE_PATH':
+                message = t('desktop.errors.invalidSavePath');
+                break;
+            case 'MISSING_HEADER':
+                message = t('desktop.errors.missingHeader', { name: detail || t('error.unknown') });
+                break;
+            case 'OPEN_EXTERNAL_UNSUPPORTED':
+                message = t('desktop.errors.openExternalUnsupported');
+                break;
+            case 'OPEN_EXTERNAL_INVALID_URL':
+                message = t('desktop.errors.openExternalInvalidUrl', { msg: detail || t('error.unknown') });
+                break;
+            case 'OPEN_EXTERNAL_FAILED':
+                message = t('desktop.errors.openExternalFailed', { msg: detail || t('error.unknown') });
+                break;
+            case 'SAVE_TARGET_MISSING':
+                message = t('desktop.errors.saveTargetMissing');
+                break;
+            case 'SESSION_LOCKED':
+                message = t('desktop.errors.sessionLocked');
+                break;
+            case 'SESSION_INIT_FAILED':
+                message = t('desktop.errors.sessionInitFailed', { msg: detail || t('error.unknown') });
+                break;
+            case 'WINDOW_THEME_FAILED':
+                message = t('desktop.errors.windowThemeFailed');
                 break;
             default:
                 message = detail || raw || t('error.unknown');
@@ -175,6 +242,17 @@
             foreground: foreground,
             border: border,
         });
+    }
+
+    /**
+     * 同步原生窗口标题。
+     * @param {string} title
+     */
+    async function setWindowTitle(title) {
+        if (!isDesktop) return;
+        const normalized = String(title || '').trim();
+        if (!normalized) return;
+        await call('desktop_set_window_title', { title: normalized });
     }
 
     /**
@@ -340,7 +418,14 @@
                     batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('desktop.extractingArchive');
                 }
                 /** @type {DesktopImportEntry[]} */
-                const extracted = await call('desktop_extract_archive', { token: entry.token });
+                let extracted;
+                try {
+                    extracted = await call('desktop_extract_archive', { token: entry.token });
+                } catch (error) {
+                    // 解压失败时不能把状态栏永久留在“正在解压压缩包...”。
+                    if (batchStatusEl) batchStatusEl.innerHTML = '';
+                    throw error;
+                }
                 if (extracted.length === 0) {
                     emptyArchiveCount++;
                 } else {
@@ -626,6 +711,19 @@
             event.preventDefault();
         }, true);
 
+        function syncNativeWindowTitle() {
+            if (!document.title) return;
+            void setWindowTitle(document.title).catch(function (error) {
+                logWarn(t('desktop.label'), error.message || String(error));
+            });
+        }
+
+        window.addEventListener('i18n:changed', syncNativeWindowTitle);
+        if (typeof I18n !== 'undefined' && I18n._ready) {
+            I18n._ready.then(syncNativeWindowTitle).catch(function () {});
+        }
+        syncNativeWindowTitle();
+
         /**
          * 外部 http/https 链接交给系统默认浏览器，避免在桌面窗口内打开新页面。
          * @param {MouseEvent} event
@@ -701,6 +799,7 @@
         getOriginalStamps,
         openExternal,
         setWindowTheme,
+        setWindowTitle,
         writeTemp,
         deleteStorageKey,
         deleteImage,

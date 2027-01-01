@@ -456,7 +456,32 @@
         "noImagesInArchive": "压缩包中未找到支持的图片",
         "archiveEngineFailed": "7z.dll 不可用：{msg}",
         "archiveFailed": "压缩包解压失败：{msg}",
-        "archiveCacheFailed": "无法写入程序目录下的 .cache：{msg}"
+        "archiveCacheFailed": "无法写入程序目录下的 .cache：{msg}",
+        "errors": {
+            "archiveOpenFailed": "无法打开压缩包（格式不受支持、已损坏或需要密码）：{name}",
+            "archiveFileOpenFailed": "无法读取压缩包：{msg}",
+            "archiveEncrypted": "压缩包内图片已加密，当前不支持带密码的归档：{name}",
+            "archiveReferenceMissing": "压缩包引用已失效",
+            "configWriteFailed": "无法写入配置文件：{msg}",
+            "exportPackFailed": "无法生成导出 ZIP：{msg}",
+            "exportReplaceFailed": "无法替换导出目标文件：{msg}",
+            "exportStageFailed": "无法准备导出内容：{msg}",
+            "folderMissing": "导出目录不存在或已失效",
+            "headerReadFailed": "读取图片文件头失败：{msg}",
+            "invalidBody": "无效的本地请求体",
+            "invalidFilter": "保存文件缺少扩展名",
+            "invalidFolder": "所选导出目录不存在或已失效",
+            "invalidKind": "不支持的图片缓存类型",
+            "invalidSavePath": "保存路径无效或保存目录不存在",
+            "missingHeader": "请求缺少必要信息：{name}",
+            "openExternalUnsupported": "仅支持 http/https 链接",
+            "openExternalInvalidUrl": "链接格式无效：{msg}",
+            "openExternalFailed": "无法使用系统浏览器打开链接：{msg}",
+            "saveTargetMissing": "保存目标已失效",
+            "sessionLocked": "会话文件锁不可用",
+            "sessionInitFailed": "无法初始化会话：{msg}",
+            "windowThemeFailed": "无法同步窗口主题"
+        }
     },
     "zip": {
         "fileNamePrefix": "混淆图片",
