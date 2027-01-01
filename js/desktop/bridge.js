@@ -143,6 +143,7 @@
     /**
      * @param {string} command
      * @param {Record<string, unknown>} [args]
+     * @returns {Promise<any>}
      */
     async function call(command, args) {
         try {
@@ -221,6 +222,8 @@
      */
     async function openExternal(url) {
         if (!isDesktop) {
+            // noopener 是 window.open 的标准特性名，不是拼写错误。
+            // noinspection SpellCheckingInspection
             window.open(url, '_blank', 'noopener');
             return;
         }
@@ -359,6 +362,7 @@
             throw new Error(t('desktop.invalidImage', { name: source.name }));
         }
 
+        let registered = false;
         try {
             let width = 0;
             let height = 0;
@@ -384,7 +388,7 @@
             }
 
             await storage.registerOriginal(id, mime);
-            return {
+            const metadata = {
                 id,
                 name: source.name,
                 originalName: source.name,
@@ -394,9 +398,12 @@
                 height,
                 format: mime ? mime.split('/')[1].toUpperCase() : 'UNKNOWN',
             };
-        } catch (error) {
-            await call('desktop_delete_image', { imageId: id }).catch(function () {});
-            throw error;
+            registered = true;
+            return metadata;
+        } finally {
+            if (!registered) {
+                await call('desktop_delete_image', { imageId: id }).catch(function () {});
+            }
         }
     }
 
@@ -407,6 +414,7 @@
      */
     async function importPaths(paths) {
         if (!isDesktop || !paths || paths.length === 0) return;
+        /** @type {DesktopImportEntry[]} */
         const entries = await call('desktop_inspect_paths', { paths });
         /** @type {any[]} */
         const files = [];
@@ -452,7 +460,7 @@
         }
         const prefetchPromise = prefetchTargets.length > 0 && typeof storage !== 'undefined' && storage.native
             ? storage.prefetchOriginals(prefetchTargets).catch(function () {})
-            : Promise.resolve();
+            : null;
         try {
             if (files.length > 0) {
                 await handleFiles(files);
@@ -461,7 +469,7 @@
                 showTempStatus(t('desktop.noImagesInArchive'), 3000);
             }
         } finally {
-            await prefetchPromise;
+            if (prefetchPromise) await prefetchPromise;
         }
     }
 
@@ -485,6 +493,7 @@
     async function saveBlob(blob, fileName) {
         if (!isDesktop) return false;
         const extension = (fileName.split('.').pop() || 'bin').toLowerCase();
+        /** @type {{ token: string, name: string } | null} */
         let target = null;
 
         if (activeSaveFolderToken) {
@@ -789,7 +798,7 @@
         }
     }
 
-    const api = {
+    window.DesktopBridge = {
         isDesktop,
         init,
         importPaths,
@@ -811,8 +820,6 @@
         beginImageSaveBatch,
         endImageSaveBatch,
     };
-
-    window.DesktopBridge = api;
     if (isDesktop) {
         document.addEventListener('DOMContentLoaded', function () { void init(); });
     }
