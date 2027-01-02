@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Image Obfuscation Tool",
-  "version": "1.0.0-rc1",
+  "version": "1.0.0-rc2",
   "identifier": "com.cnpxs1.imageobfuscation",
   "build": {
     "frontendDist": "./empty-web",
