@@ -1585,6 +1585,25 @@ html[data-native-desktop="true"] {
     pointer-events: none;
 }
 
+.custom-select-option-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.custom-select-option-code {
+    flex: 0 0 auto;
+    color: var(--text-faint);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.custom-select-option[aria-selected="true"] .custom-select-option-code {
+    color: var(--accent);
+    opacity: 0.8;
+}
+
 .custom-select-option::after {
     content: "";
     flex: 0 0 auto;
