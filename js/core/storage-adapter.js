@@ -31,8 +31,8 @@
             this.nativeCache = new Map();
             /** @type {Map<string, { blob: Blob, version: number }>} */
             this.nativePending = new Map();
-            /** @type {Map<string, Promise<void>>} */
-            this.nativeInflight = new Map();
+            /** @type {Record<string, Promise<void>>} */
+            this.nativeInflight = Object.create(null);
             /** @type {Map<string, number>} */
             this.nativeVersions = new Map();
             this.nativeCacheBytes = 0;
@@ -478,7 +478,7 @@
                     const task = (async () => {
                         await /** @type {any} */ (window.WindowsBridge).writeTemp(key, job.blob);
                     })();
-                    this.nativeInflight.set(key, task);
+                    this.nativeInflight[key] = task;
                     try {
                         await task;
                         if ((this.nativeVersions.get(key) || 0) === job.version) {
@@ -504,7 +504,7 @@
                             }, 2000);
                         }
                     } finally {
-                        if (this.nativeInflight.get(key) === task) this.nativeInflight.delete(key);
+                        if (this.nativeInflight[key] === task) delete this.nativeInflight[key];
                     }
                 }
             } finally {
@@ -644,7 +644,7 @@
                 this.nativePending.delete(key);
                 this._nativeCacheRemove(key);
                 this.nativeTypes.delete(key);
-                const inflight = this.nativeInflight.get(key);
+                const inflight = this.nativeInflight[key];
                 if (inflight) {
                     try { await inflight; } catch (_) { /* 在途写入失败由该任务自行记录 */ }
                 }
@@ -666,7 +666,7 @@
                 const keys = new Set([
                     ...this.nativeCache.keys(),
                     ...this.nativePending.keys(),
-                    ...this.nativeInflight.keys()
+                    ...Object.keys(this.nativeInflight)
                 ]);
                 for (const key of keys) {
                     this.nativeVersions.set(key, (this.nativeVersions.get(key) || 0) + 1);
@@ -742,7 +742,6 @@
                 }
                 this._nativeOriginalRemove(id);
                 await /** @type {any} */ (window.WindowsBridge).deleteImage(id);
-                return;
             } else if (this.backend) {
                 // Cache API：三路并发删除安全
                 await Promise.all([

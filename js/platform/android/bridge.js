@@ -54,6 +54,14 @@
         const files = [];
         /** @type {string[]} */
         const failures = [];
+        /**
+         * @param {string} name
+         * @param {unknown} error
+         */
+        const recordFailure = (name, error) => {
+            failures.push(name);
+            logError(name, t('log.common.addFailed', { msg: errorMessage(error) }));
+        };
         for (const entry of picked) {
             const sourceName = entry && typeof entry.name === 'string' && entry.name
                 ? entry.name
@@ -70,14 +78,16 @@
                 } else if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
                     part = /** @type {BlobPart} */ (raw);
                 }
-                if (!part) throw new Error(t('native.fileUnavailable', { name: sourceName }));
+                if (!part) {
+                    recordFailure(sourceName, t('native.fileUnavailable', { name: sourceName }));
+                    continue;
+                }
                 files.push(new File([part], sourceName, {
                     type: entry.mime || guessMimeType(sourceName),
                     lastModified: Date.now(),
                 }));
             } catch (error) {
-                failures.push(sourceName);
-                logError(sourceName, t('log.common.addFailed', { msg: errorMessage(error) }));
+                recordFailure(sourceName, error);
             }
         }
 
