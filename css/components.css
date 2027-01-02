@@ -589,7 +589,7 @@
     }
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
     .image-item:not(.list-view):hover,
     .image-item:not(.list-view):focus-within {
         /* 高于下一行卡片内部复选框，低于主区固定工具栏 */
@@ -695,7 +695,7 @@ body.is-marquee-selecting .image-item:not(.list-view):focus-within .image-action
 }
 
 /* 触屏设备不依赖悬停 */
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
     .image-actions {
         display: flex;
     }
@@ -1525,4 +1525,74 @@ html[data-native-desktop="true"] .desktop-hide {
    日志不覆盖字体与渲染参数，沿用网页端的 12px 等宽字体链和默认渲染。 */
 html[data-native-desktop="true"] {
     --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+}
+
+/* ==================== Android 自绘下拉菜单 ==================== */
+/* WebView 110 不支持 appearance: base-select，原生 select 会退回系统弹层；
+   Android 桥接脚本拦截 select 后统一使用页面内菜单，保持与语言菜单一致的观感。 */
+.android-select-menu {
+    position: fixed;
+    z-index: 790;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: min(280px, calc(100vw - 16px));
+    padding: var(--sp-1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-2);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.android-select-option {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--fs-13);
+    line-height: 1.35;
+    text-align: left;
+    white-space: normal;
+    cursor: pointer;
+}
+
+.android-select-option::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.android-select-option.is-active {
+    background: var(--surface-2);
+}
+
+.android-select-option[aria-selected="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.android-select-option[aria-selected="true"]::after {
+    background: var(--accent);
+}
+
+.android-select-option:disabled {
+    opacity: 0.45;
+    cursor: default;
 }

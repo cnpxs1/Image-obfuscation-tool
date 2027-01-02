@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android-files",
+  "description": "Android 原生文件选择、读取与确认对话框所需权限",
+  "platforms": [
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "dialog:default",
+    "fs:allow-read-file"
+  ]
+}

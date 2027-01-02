@@ -1,4 +1,8 @@
+#[cfg(target_os = "android")]
+mod android_files;
+#[cfg(desktop)]
 mod media_server;
+#[cfg(windows)]
 mod sevenzip;
 
 use std::{
@@ -262,6 +266,7 @@ impl SessionState {
 
     /// 使用 7z.dll 流式解压归档中的图片到 EXE 同级的 .cache 会话目录。
     /// 原压缩包不经 IPC 读入 JS 内存；解压出的图片立即登记为 Rust 会话图片。
+    #[cfg(windows)]
     fn extract_archive(&self, token: &str) -> Result<Vec<ImportEntry>, String> {
         let archive_path = {
             let mut inner = self.lock()?;
@@ -681,6 +686,7 @@ impl SessionState {
     }
 
     /// 用 7z.dll 将暂存文件打包到用户确认的目标路径，成功后原子替换目标文件。
+    #[cfg(windows)]
     fn finish_export(&self, export_token: &str) -> Result<(), String> {
         let (export, target) = {
             let mut inner = self.lock()?;
@@ -1280,6 +1286,7 @@ fn desktop_inspect_paths(
     session.inspect_paths(&paths)
 }
 
+#[cfg(windows)]
 #[tauri::command]
 async fn desktop_extract_archive(
     token: String,
@@ -1384,6 +1391,7 @@ async fn desktop_confirm(
         .title(title)
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(ok_label, cancel_label));
+    #[cfg(desktop)]
     let builder = match app.get_webview_window("main") {
         Some(window) => builder.parent(&window),
         None => builder,
@@ -1585,6 +1593,7 @@ fn desktop_export_stage(
     )
 }
 
+#[cfg(windows)]
 #[tauri::command]
 async fn desktop_export_finish(export_token: String, app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1704,6 +1713,7 @@ async fn desktop_pick_save_file(
     Ok(Some(session.create_save_target(path)?))
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 async fn desktop_pick_save_folder(
     app: AppHandle,
@@ -1741,6 +1751,7 @@ fn webview_browser_args() -> String {
     args
 }
 
+#[cfg(desktop)]
 fn create_main_window(
     app: &mut tauri::App,
     initial_config: &BTreeMap<String, String>,
@@ -1803,6 +1814,14 @@ fn create_main_window(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(desktop)]
+    run_desktop();
+    #[cfg(mobile)]
+    run_mobile();
+}
+
+#[cfg(desktop)]
+fn run_desktop() {
     // 发布版必须从 EXE 同级的 web/ 读取网页；开发模式继续使用 beforeDevCommand 启动的 Vite。
     let (web_root, startup_error) = if tauri::is_dev() {
         (None, None)
@@ -1893,6 +1912,33 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(mobile)]
+fn run_mobile() {
+    #[cfg(target_os = "android")]
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(android_files::init())
+        .append_invoke_initialization_script("window.__APP_PLATFORM__ = 'android';")
+        .invoke_handler(tauri::generate_handler![
+            android_files::android_pick_documents,
+            android_files::android_save_document,
+            android_files::android_write_document,
+            android_files::android_write_download,
+            android_files::android_move_to_background,
+            android_files::android_open_external,
+        ]);
+    #[cfg(not(target_os = "android"))]
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .append_invoke_initialization_script("window.__APP_PLATFORM__ = 'ios';");
+
+    builder
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
 }
 
 #[cfg(test)]

@@ -23,6 +23,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2.8.0"
 
 [dev-dependencies]
 zip = "=9.10.1"

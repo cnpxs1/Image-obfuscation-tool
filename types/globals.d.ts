@@ -166,6 +166,22 @@ interface DesktopBridgeApi {
     endImageSaveBatch(): Promise<void>;
 }
 
+// js/mobile/android-bridge.js：Android 构建使用系统 SAF 文件选择/保存接口。
+interface AndroidBridgeApi {
+    isAndroid: boolean;
+    init(): void;
+    pickAndImport(): Promise<void>;
+    saveBlob(blob: Blob, fileName: string): Promise<boolean>;
+    confirmAction(message: string): Promise<boolean>;
+    openExternal(url: string): Promise<void>;
+}
+
+// js/mobile/android-select.js：Android WebView 不支持 base-select 时的自绘下拉菜单。
+interface AndroidSelectApi {
+    isOpen(): boolean;
+    close(): boolean;
+}
+
 // 图片元数据对象：prepareImageData 创建，images 数组以及处理 / 展示函数共享。
 interface AppImageData {
     id: string;
@@ -215,10 +231,19 @@ interface Window {
     __TAURI__?: {
         core?: { invoke: Function };
         event?: { listen: (event: string, handler: (event: { payload: any }) => void) => Promise<Function> };
+        app?: {
+            onBackButtonPress?: (
+                handler: (payload: { canGoBack: boolean }) => void
+            ) => Promise<{ unregister: () => Promise<void> }>;
+        };
     };
     /** 桌面端只读本机媒体服务基础地址；普通浏览器中不存在。 */
     __DESKTOP_MEDIA_BASE__?: string;
+    /** Tauri 移动端启动时注入的平台标识；桌面端和普通浏览器中不存在。 */
+    __APP_PLATFORM__?: string;
     DesktopBridge: DesktopBridgeApi;
+    AndroidBridge: AndroidBridgeApi;
+    AndroidSelect?: AndroidSelectApi;
 
     // 由 js/ui/*.js 挂到 window 上的 UI 入口
     LogWindow: any;

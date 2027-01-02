@@ -483,6 +483,10 @@
             "windowThemeFailed": "无法同步窗口主题"
         }
     },
+    "android": {
+        "label": "系统文件",
+        "savedToDownloads": "保存位置暂不可写，已改存到系统“下载”目录"
+    },
     "zip": {
         "fileNamePrefix": "混淆图片",
         "noImages": "ZIP 文件中未找到支持的图片格式",
