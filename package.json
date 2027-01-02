@@ -35,7 +35,7 @@
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",
     "esbuild": "^0.28.2",
-    "html-minifier-terser": "^8.0.0",
+    "html-minifier": "^5.8.10",
     "jscpd": "5.4.4",
     "typescript": "6.0.3",
     "vite": "^8.4.6"

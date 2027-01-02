@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import { transform } from 'esbuild';
-import { minify } from 'html-minifier-terser';
+import { minify } from 'html-minifier';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

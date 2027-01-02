@@ -2,5 +2,6 @@ allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - fflate@0.8.4
+  - html-minifier@5.8.10
 overrides:
   terser: ^5.51.4

@@ -343,7 +343,7 @@ pnpm build --langs=zh-CN,en-US
 
 ### 构建说明
 
-- 多文件静态站点保留原目录结构，`js/`、`css/` 由 esbuild 压缩，`index.html` 由 html-minifier-terser 处理；第三方库的版权注释会保留。
+- 多文件静态站点保留原目录结构，`js/`、`css/` 由 esbuild 压缩，`index.html` 由 html-minifier 处理；第三方库的版权注释会保留。
 - 单文件构建会把样式、脚本、图标与第三方库内联到一个 HTML 文件，并移除 PWA 注册、manifest 与 apple-touch-icon。项目自身的图标、空状态插画和失败占位使用内联 SVG；favicon 与第三方 Pickr/Viewer 样式自带的图标仍以 data URI 内嵌。
 - 静态站点打包依赖本机 7-Zip；脚本会探测常见安装位置，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe`。
 - `assets/` 是生成目录，不要手工修改；`pnpm dev` 与 `pnpm build` 会自动执行同步。
@@ -405,7 +405,7 @@ pnpm build --langs=zh-CN,en-US
 | --- | --- | --- |
 | [Vite](https://vite.dev/) | 开发服务器与静态构建驱动 | MIT |
 | [esbuild](https://esbuild.github.io/) | JavaScript / CSS 压缩转换 | MIT |
-| [html-minifier-terser](https://github.com/terser/html-minifier-terser) | HTML 压缩清理 | MIT |
+| [html-minifier](https://github.com/j9t/html-minifier) | HTML 压缩清理 | MIT |
 | [jscpd](https://github.com/kucherenko/jscpd) | 重复代码自动检测 | MIT |
 | [TypeScript](https://www.typescriptlang.org/) | 通过 `tsc --checkJs` 对 JS 源码做静态检查 | Apache-2.0 |
 
