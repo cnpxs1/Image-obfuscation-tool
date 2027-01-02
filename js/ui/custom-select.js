@@ -111,7 +111,17 @@
             button.setAttribute('aria-selected', option.selected ? 'true' : 'false');
             button.tabIndex = -1;
             button.disabled = option.disabled;
-            button.textContent = (option.textContent || option.value || '').trim();
+            const label = document.createElement('span');
+            label.className = 'custom-select-option-label';
+            label.textContent = (option.textContent || option.value || '').trim();
+            button.appendChild(label);
+            const code = option.dataset.code;
+            if (code) {
+                const codeEl = document.createElement('span');
+                codeEl.className = 'custom-select-option-code';
+                codeEl.textContent = code;
+                button.appendChild(codeEl);
+            }
             button.addEventListener('click', function (event) {
                 event.preventDefault();
                 event.stopPropagation();

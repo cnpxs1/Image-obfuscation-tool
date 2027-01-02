@@ -489,6 +489,7 @@
             const option = document.createElement('option');
             option.value = lang.id;
             option.textContent = lang.name + (lang.author ? '（' + lang.author + '）' : '');
+            option.dataset.code = lang.lang || lang.id;
             select.appendChild(option);
         });
         select.value = I18n.langId;
