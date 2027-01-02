@@ -1,4 +1,4 @@
-//! 桌面端只读本机媒体服务。
+//! Windows 端只读本机媒体服务。
 //!
 //! WebView2 的自定义协议读取大图时吞吐明显低于本机 HTTP。这里只监听回环地址，
 //! 页面必须携带每次启动随机生成的令牌，并通过图片 ID 访问会话中已登记的图片；
@@ -16,7 +16,7 @@ use percent_encoding::percent_decode_str;
 use rand::{rngs::SysRng, TryRng};
 use tauri::{AppHandle, Manager};
 
-use crate::{DerivedKind, SessionState};
+use super::session::{DerivedKind, SessionState};
 
 const MAX_REQUEST_HEADER_BYTES: usize = 16 * 1024;
 

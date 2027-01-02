@@ -12,8 +12,6 @@ declare var logInfo: (fileName: unknown, reason: unknown, metadata?: unknown) =>
 declare var logWarn: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logError: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 
-declare function loadCDNFallback(resourceType: 'css' | 'js', failedCDN: string): void;
-
 // 小图曲线的紧凑编码：2 bit/步 + 稀疏异常表，Worker 内再还原为 Uint32Array。
 interface PackedCurve {
     format?: 'packed';
@@ -142,9 +140,9 @@ interface DesktopImportEntry {
     header: number[];
 }
 
-// js/desktop/bridge.js：仅在 Tauri 中注入 window.__TAURI__ 时启用原生文件流程。
-interface DesktopBridgeApi {
-    isDesktop: boolean;
+// js/platform/windows/bridge.js：仅在 Windows Tauri 构建注入 __TAURI__ 与平台标识时启用原生文件流程。
+interface WindowsBridgeApi {
+    isWindows: boolean;
     init(): Promise<void>;
     importPaths(paths: string[]): Promise<void>;
     pickAndImport(): Promise<void>;
@@ -164,6 +162,22 @@ interface DesktopBridgeApi {
     saveBlob(blob: Blob, fileName: string): Promise<boolean>;
     beginImageSaveBatch(targetCount: number): Promise<boolean>;
     endImageSaveBatch(): Promise<void>;
+}
+
+// js/platform/android/bridge.js：Android 构建使用系统 SAF 文件选择/保存接口。
+interface AndroidBridgeApi {
+    isAndroid: boolean;
+    init(): void;
+    pickAndImport(): Promise<void>;
+    saveBlob(blob: Blob, fileName: string): Promise<boolean>;
+    confirmAction(message: string): Promise<boolean>;
+    openExternal(url: string): Promise<void>;
+}
+
+// js/ui/custom-select.js：所有端统一使用的自绘下拉菜单。
+interface CustomSelectApi {
+    isOpen(): boolean;
+    close(): boolean;
 }
 
 // 图片元数据对象：prepareImageData 创建，images 数组以及处理 / 展示函数共享。
@@ -194,15 +208,18 @@ declare const fflate: any;
 declare const Pickr: any;
 declare const Viewer: any;
 
+// js/ui/custom-select.js：所有端统一使用的自绘下拉菜单。
+interface CustomSelectApi {
+    isOpen(): boolean;
+    close(): boolean;
+}
+
 interface Window {
     // 第三方资源加载状态（js/cdn.js、js/app.js 等共享）
     viewerResources: any;
     pickrResources: any;
     fflateResources: any;
     viewerLoadPromise: Promise<unknown> | null;
-    loadLocalViewerResource: (type: 'css' | 'js') => any;
-    loadCDNFallback: typeof loadCDNFallback;
-    createViewerFallback: (tag: 'script' | 'link', url: string, onLoad?: () => void, onError?: () => void) => HTMLElement | null;
     Viewer: any;
     Pickr: any;
     I18n: I18nApi;
@@ -215,10 +232,23 @@ interface Window {
     __TAURI__?: {
         core?: { invoke: Function };
         event?: { listen: (event: string, handler: (event: { payload: any }) => void) => Promise<Function> };
+        app?: {
+            onBackButtonPress?: (
+                handler: (payload: { canGoBack: boolean }) => void
+            ) => Promise<{ unregister: () => Promise<void> }>;
+        };
     };
-    /** 桌面端只读本机媒体服务基础地址；普通浏览器中不存在。 */
-    __DESKTOP_MEDIA_BASE__?: string;
-    DesktopBridge: DesktopBridgeApi;
+    /** Windows 端只读本机媒体服务基础地址；普通浏览器和其它平台中不存在。 */
+    __WINDOWS_MEDIA_BASE__?: string;
+    /** Windows 启动时注入的配置快照；config_shim.js 读取后删除。 */
+    __WINDOWS_INITIAL_CONFIG__?: Record<string, string>;
+    /** Tauri 启动时注入的平台标识；普通浏览器中不存在。 */
+    __APP_PLATFORM__?: 'windows' | 'android';
+    /** Windows 配置桥暴露的同步写入入口。 */
+    __windowsConfigStorage?: { flush: () => Promise<boolean> };
+    WindowsBridge: WindowsBridgeApi;
+    AndroidBridge: AndroidBridgeApi;
+    CustomSelect?: CustomSelectApi;
 
     // 由 js/ui/*.js 挂到 window 上的 UI 入口
     LogWindow: any;

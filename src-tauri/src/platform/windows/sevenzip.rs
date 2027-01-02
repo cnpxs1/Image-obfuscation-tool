@@ -1425,8 +1425,8 @@ pub fn extract_images(
         if raw_name.is_empty() {
             continue;
         }
-        let display_name = crate::sanitize_file_name(&raw_name);
-        if !crate::is_supported_image_name(&display_name) {
+        let display_name = super::files::sanitize_file_name(&raw_name);
+        if !super::files::is_supported_image_name(&display_name) {
             continue;
         }
         if opened.archive.property_bool(index, KPID_ENCRYPTED) {

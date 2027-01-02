@@ -59,7 +59,7 @@
         "encrypt": "混淆",
         "restore": "还原",
         "save": "保存",
-        "desktopStorageUsed": "会话临时文件 {size}"
+        "nativeStorageUsed": "会话临时文件 {size}"
     },
     "common": {
         "encrypt": "混淆",
@@ -432,7 +432,7 @@
         "ccViewFull": "查看 CC BY-NC-SA 4.0 协议全文",
         "loadFailed": "许可证文件加载失败"
     },
-    "desktop": {
+    "native": {
         "label": "桌面文件",
         "pickImportTitle": "选择图片或压缩包",
         "importFilter": "图片和压缩包",
@@ -482,6 +482,10 @@
             "sessionInitFailed": "无法初始化会话：{msg}",
             "windowThemeFailed": "无法同步窗口主题"
         }
+    },
+    "android": {
+        "label": "系统文件",
+        "savedToDownloads": "保存位置暂不可写，已改存到系统“下载”目录"
     },
     "zip": {
         "fileNamePrefix": "混淆图片",

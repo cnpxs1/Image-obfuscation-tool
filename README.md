@@ -73,12 +73,12 @@ Windows 桌面端使用 Tauri 2 动态加载外置网页资源，像素处理和
 
 ```bash
 pnpm install
-pnpm desktop:dev      # 启动 Vite + Tauri 开发窗口
-pnpm desktop:test     # 运行 Rust 会话存储、归档解压与 7z.dll 导出的单元测试
-pnpm desktop:build    # 生成 Windows 前端并打包便携式 ZIP 与同名解压目录
+pnpm windows:dev      # 启动 Vite + Tauri 开发窗口
+pnpm windows:test     # 运行 Rust 会话存储、归档解压与 7z.dll 导出的单元测试
+pnpm windows:build    # 生成 Windows 前端并打包便携式 ZIP 与同名解压目录
 ```
 
-便携式压缩包输出到 `dist/desktop/image-obfuscation-tool_<版本>_x64-portable.zip`；同时在同目录生成同名解压目录 `dist/desktop/image-obfuscation-tool_<版本>_x64-portable/`，内容与 ZIP 一致，可直接运行其中的 EXE。压缩包根目录包含 `Image Obfuscation Tool.exe`、完整的 `7z.dll`、`7-Zip-LICENSE.txt`、可见的 `web/` 网页目录、原样包含的 `README.md` 和项目许可证文件，完整解压后直接运行 EXE 即可，无需安装，也不会生成独立安装程序。EXE 不内嵌网页；启动时动态读取同目录的 `web/`，通过本地 `iotweb` 协议加载。`web/` 缺失或缺少必要入口文件（`index.html`、`js/app.js`、`js/desktop/bridge.js`）时会直接弹出错误并退出，不使用内嵌回退。更新 Web 时用 `pnpm build:static` 的 `dist/static` 内容替换整个 `web/` 后重启程序即可。`7z.dll` 必须与 EXE 保持同级，缺失时导入压缩包会显示 `7z.dll 不可用` 的错误。`pnpm desktop:dev` 开发模式仍由 Vite 提供页面。运行需要 Windows 10/11 x64 与 WebView2 Runtime（Windows 通常已预装，便携包不内置运行时）。应用图标直接复用 `img/icons/favicon/RGBA/Image_obfuscation_tool_alpha.ico`，并复制到 `src-tauri/icons/icon.ico` 供 Tauri 使用。
+便携式压缩包输出到 `dist/windows/image-obfuscation-tool_<版本>_x64-portable.zip`；同时在同目录生成同名解压目录 `dist/windows/image-obfuscation-tool_<版本>_x64-portable/`，内容与 ZIP 一致，可直接运行其中的 EXE。压缩包根目录包含 `Image Obfuscation Tool.exe`、完整的 `7z.dll`、`7-Zip-LICENSE.txt`、可见的 `web/` 网页目录、原样包含的 `README.md` 和项目许可证文件，完整解压后直接运行 EXE 即可，无需安装，也不会生成独立安装程序。EXE 不内嵌网页；启动时动态读取同目录的 `web/`，通过本地 `iotweb` 协议加载。`web/` 缺失或缺少必要入口文件（`index.html`、`js/app.js`、`js/platform/windows/bridge.js`）时会直接弹出错误并退出，不使用内嵌回退。更新 Web 时用 `pnpm build:static` 的 `dist/static` 内容替换整个 `web/` 后重启程序即可。`7z.dll` 必须与 EXE 保持同级，缺失时导入压缩包会显示 `7z.dll 不可用` 的错误。`pnpm windows:dev` 开发模式仍由 Vite 提供页面。运行需要 Windows 10/11 x64 与 WebView2 Runtime（Windows 通常已预装，便携包不内置运行时）。应用图标直接复用 `img/icons/favicon/RGBA/Image_obfuscation_tool_alpha.ico`，并复制到 `src-tauri/icons/icon.ico` 供 Tauri 使用。
 
 桌面端与网页端的文件行为不同：
 
@@ -242,7 +242,7 @@ python server.py
 
 ```plaintext
 Image-obfuscation-tool/
-├── .github/workflows/ci.yml       # GitHub Actions：构建并部署 GitHub Pages
+├── .github/workflows/              # GitHub Actions：Pages、Windows 便携包、Android release 与平台检查
 ├── package.json                   # 依赖与构建脚本
 ├── pnpm-lock.yaml                 # 依赖锁定文件
 ├── pnpm-workspace.yaml            # pnpm 工作区与构建脚本许可配置
@@ -258,7 +258,9 @@ Image-obfuscation-tool/
 │   ├── cdn.js                     # CDN 加载与本地 / 内联回退
 │   ├── app.js                     # 全局状态与批量操作
 │   ├── events.js                  # DOMContentLoaded 事件绑定
-│   ├── desktop/bridge.js          # Windows Tauri 原生文件桥接（网页端不启用）
+│   ├── platform/
+│   │   ├── windows/bridge.js      # Windows Tauri 原生文件桥接（网页端不启用）
+│   │   └── android/bridge.js      # Android Tauri 原生文件桥接（网页端不启用）
 │   ├── utils/                     # 常量、DOM 工具、日志、Canvas 池
 │   ├── core/                      # 希尔伯特曲线、图像处理、存储适配
 │   ├── io/                        # 文件导入、格式编码、缩略图、ZIP
@@ -274,10 +276,10 @@ Image-obfuscation-tool/
 │   ├── build.mjs                  # 完整构建入口，解析 --langs 并串联构建步骤
 │   ├── build-entry.js             # Vite 构建占位入口
 │   ├── build-single.mjs           # 生成完全自包含的单文件 HTML
-│   ├── package-desktop.mjs        # 将 Windows EXE、外置 web/、README.md 与项目许可证组装为便携式 ZIP 与同名解压目录
+│   ├── package-windows.mjs        # 将 Windows EXE、外置 web/、README.md 与项目许可证组装为便携式 ZIP 与同名解压目录
 │   └── zip-static.mjs             # 调用 7-Zip 打包静态站点
 ├── dist/                          # 本地构建产物（不入库）
-├── src-tauri/                     # Tauri 2 Windows 桌面壳、权限、图标、Rust 会话存储与 7z.dll 归档层；empty-web/ 为不内嵌网页的占位 frontendDist
+├── src-tauri/                     # Tauri 2 Windows 与 Android 壳层；平台源码分层与配置对应关系见 src-tauri/README.md
 ├── server.py                      # 支持 gzip / no-cache 的本地静态服务器
 ├── sw.js                          # Service Worker
 ├── manifest.json                  # PWA 清单
@@ -312,10 +314,10 @@ Image-obfuscation-tool/
 | `pnpm typecheck` | 使用 `tsc --checkJs` 与 suggestion diagnostics 检查 `js/` 与 `sw.js`（不产出文件） |
 | `pnpm check:duplicates` | 使用 jscpd 检查 JS / CSS 源码中的重复代码块 |
 | `pnpm preview` | 预览 `dist/static`（默认监听 `0.0.0.0:4173`） |
-| `pnpm desktop:dev` | 启动 Vite 与 Tauri 桌面开发窗口 |
-| `pnpm desktop:test` | 运行 `src-tauri` 下的 Rust 单元测试 |
-| `pnpm desktop:build` | 构建 `dist/static`、不内嵌网页的 Windows EXE 与带外置 `web/`、`7z.dll` 的便携式 ZIP 及同名解压目录 |
-| `pnpm desktop:package` | 将已构建的 Windows EXE、`7z.dll` 和外置 `web/` 重新组装为便携式 ZIP 及同名解压目录 |
+| `pnpm windows:dev` | 启动 Vite 与 Tauri 桌面开发窗口 |
+| `pnpm windows:test` | 运行 `src-tauri` 下的 Rust 单元测试 |
+| `pnpm windows:build` | 构建 `dist/static`、不内嵌网页的 Windows EXE 与带外置 `web/`、`7z.dll` 的便携式 ZIP 及同名解压目录 |
+| `pnpm windows:package` | 将已构建的 Windows EXE、`7z.dll` 和外置 `web/` 重新组装为便携式 ZIP 及同名解压目录 |
 
 `pnpm build` 的流程为：同步第三方资源并生成语言快照，然后执行 `vite build`、单文件构建和压缩包构建。
 
@@ -343,7 +345,7 @@ pnpm build --langs=zh-CN,en-US
 
 ### 构建说明
 
-- 多文件静态站点保留原目录结构，`js/`、`css/` 由 esbuild 压缩，`index.html` 由 html-minifier-terser 处理；第三方库的版权注释会保留。
+- 多文件静态站点保留原目录结构，`js/`、`css/` 由 esbuild 压缩，`index.html` 由 html-minifier 处理；第三方库的版权注释会保留。
 - 单文件构建会把样式、脚本、图标与第三方库内联到一个 HTML 文件，并移除 PWA 注册、manifest 与 apple-touch-icon。项目自身的图标、空状态插画和失败占位使用内联 SVG；favicon 与第三方 Pickr/Viewer 样式自带的图标仍以 data URI 内嵌。
 - 静态站点打包依赖本机 7-Zip；脚本会探测常见安装位置，也可通过环境变量 `SEVEN_ZIP` 指定 `7z.exe`。
 - `assets/` 是生成目录，不要手工修改；`pnpm dev` 与 `pnpm build` 会自动执行同步。
@@ -352,11 +354,14 @@ pnpm build --langs=zh-CN,en-US
 
 ### CI 与部署
 
-- 推送到 `main` 或手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
-- `.github/workflows/windows-desktop.yml` 在手动触发或推送 `v*` 标签时，在 `windows-latest` 上执行类型检查、Rust 测试和便携式压缩包构建，并上传 ZIP artifact。
+- 推送到 `main` 或从 `main` 手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
+- `.github/workflows/windows-portable.yml` 在推送到 `main` 或从 `main` 手动触发时，在 `windows-latest` 上执行类型检查、Rust 测试和便携式压缩包构建，并上传 `windows-portable` ZIP artifact。
+- `.github/workflows/android-release.yml` 在推送到 `main` 或从 `main` 手动触发时，使用 `aarch64` 与 `x86_64` 目标构建 Android release APK，使用 `apksigner` 签名并验证 v2/v3 签名，上传 `android-release` artifact 及 `SHA256SUMS.txt`。
+- Android release 签名依赖仓库 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。缺少任一 Secret 时工作流会直接失败，密钥文件不会写入仓库。
+- 构建/打包工作流（Pages、Windows 便携包、Android release）仅在 `main` 分支执行，手动触发也必须选择 `main`。`.github/workflows/platform-check.yml` 是独立的质量检查工作流，仍在推送到 `main` / `dev`、Pull Request 和手动触发时运行 Windows Rust 测试与 Android 目标编译检查。
 - 仓库的 Pages 来源必须设为 **GitHub Actions**（`Settings → Pages → Build and deployment → Source`），发布内容来自 Actions 上传的 Pages artifact，不写入仓库。
-- CI 只构建多文件静态站点，不构建单文件 HTML、ZIP 或 7z；这两类产物需要在本地运行 `pnpm build` 生成。
-- `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
+- Web 的 CI 不生成单文件 HTML 或站点 ZIP/7z；Windows 便携包和 Android release APK 分别由上述构建工作流生成并上传 artifact，不创建 GitHub Release。
+- 构建工作流使用 Node.js 26；本地使用其他受支持版本即可。
 
 ## 注意事项
 
@@ -405,7 +410,7 @@ pnpm build --langs=zh-CN,en-US
 | --- | --- | --- |
 | [Vite](https://vite.dev/) | 开发服务器与静态构建驱动 | MIT |
 | [esbuild](https://esbuild.github.io/) | JavaScript / CSS 压缩转换 | MIT |
-| [html-minifier-terser](https://github.com/terser/html-minifier-terser) | HTML 压缩清理 | MIT |
+| [html-minifier](https://github.com/j9t/html-minifier) | HTML 压缩清理 | MIT |
 | [jscpd](https://github.com/kucherenko/jscpd) | 重复代码自动检测 | MIT |
 | [TypeScript](https://www.typescriptlang.org/) | 通过 `tsc --checkJs` 对 JS 源码做静态检查 | Apache-2.0 |
 

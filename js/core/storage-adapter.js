@@ -20,7 +20,7 @@
             /** @type {string} 实际使用的后端名称 */
             this.activeBackend = '';
             /** 桌面端由原生会话文件层接管，不接触 Cache API / IndexedDB */
-            this.native = !!(window.DesktopBridge && window.DesktopBridge.isDesktop);
+            this.native = !!(window.WindowsBridge && window.WindowsBridge.isWindows);
             /** @type {Map<string, string>} 当前应用会话内已知的键与 MIME 类型 */
             this.nativeTypes = new Map();
             /**
@@ -31,8 +31,8 @@
             this.nativeCache = new Map();
             /** @type {Map<string, { blob: Blob, version: number }>} */
             this.nativePending = new Map();
-            /** @type {Map<string, Promise<void>>} */
-            this.nativeInflight = new Map();
+            /** @type {Record<string, Promise<void>>} */
+            this.nativeInflight = Object.create(null);
             /** @type {Map<string, number>} */
             this.nativeVersions = new Map();
             this.nativeCacheBytes = 0;
@@ -387,7 +387,7 @@
             /** @type {Record<string, string | null> | null} */
             let stamps = null;
             try {
-                stamps = await /** @type {any} */ (window.DesktopBridge).getOriginalStamps(targets.map(item => item.id));
+                stamps = await /** @type {any} */ (window.WindowsBridge).getOriginalStamps(targets.map(item => item.id));
             } catch (_) {
                 return;
             }
@@ -399,7 +399,7 @@
                     const stamp = stamps && stamps[target.id];
                     if (!stamp || this.nativeOriginalCache.has(target.id)) continue;
                     try {
-                        const bytes = await /** @type {any} */ (window.DesktopBridge).readStorageKey(`original_${target.id}`);
+                        const bytes = await /** @type {any} */ (window.WindowsBridge).readStorageKey(`original_${target.id}`);
                         if (!bytes) continue;
                         this._nativeOriginalSet(target.id, new Blob([bytes], { type: target.mime }), String(stamp));
                     } catch (_) {
@@ -425,7 +425,7 @@
                 /** @type {Record<string, string | null> | null} */
                 let stamps = null;
                 try {
-                    stamps = await /** @type {any} */ (window.DesktopBridge).getOriginalStamps(cachedIds);
+                    stamps = await /** @type {any} */ (window.WindowsBridge).getOriginalStamps(cachedIds);
                 } catch (_) {
                     stamps = null;
                 }
@@ -476,9 +476,9 @@
                     if ((this.nativeVersions.get(key) || 0) !== job.version) continue;
 
                     const task = (async () => {
-                        await /** @type {any} */ (window.DesktopBridge).writeTemp(key, job.blob);
+                        await /** @type {any} */ (window.WindowsBridge).writeTemp(key, job.blob);
                     })();
-                    this.nativeInflight.set(key, task);
+                    this.nativeInflight[key] = task;
                     try {
                         await task;
                         if ((this.nativeVersions.get(key) || 0) === job.version) {
@@ -504,7 +504,7 @@
                             }, 2000);
                         }
                     } finally {
-                        if (this.nativeInflight.get(key) === task) this.nativeInflight.delete(key);
+                        if (this.nativeInflight[key] === task) delete this.nativeInflight[key];
                     }
                 }
             } finally {
@@ -586,7 +586,7 @@
                 }
                 const cached = this._nativeCacheGet(key);
                 if (cached) return cached;
-                const bytes = await /** @type {any} */ (window.DesktopBridge).readStorageKey(key);
+                const bytes = await /** @type {any} */ (window.WindowsBridge).readStorageKey(key);
                 if (!bytes) return null;
                 const blob = new Blob([bytes], { type: this.nativeTypes.get(key) || '' });
                 // 原图必须每次重新读取，确保外部修改原文件后能拿到最新内容。
@@ -609,7 +609,7 @@
          * @param {string} mime
          */
         async registerOriginal(imageId, mime) {
-            if (!this.native) throw new Error(t('desktop.unsupportedInBrowser'));
+            if (!this.native) throw new Error(t('native.unsupportedInBrowser'));
             this.nativeTypes.set(`original_${imageId}`, mime || '');
         }
 
@@ -644,13 +644,13 @@
                 this.nativePending.delete(key);
                 this._nativeCacheRemove(key);
                 this.nativeTypes.delete(key);
-                const inflight = this.nativeInflight.get(key);
+                const inflight = this.nativeInflight[key];
                 if (inflight) {
                     try { await inflight; } catch (_) { /* 在途写入失败由该任务自行记录 */ }
                 }
                 // 等待期间若又写入了新版本，则保留新版本，避免旧删除把新结果删掉。
                 if ((this.nativeVersions.get(key) || 0) !== version) return;
-                await /** @type {any} */ (window.DesktopBridge).deleteStorageKey(key);
+                await /** @type {any} */ (window.WindowsBridge).deleteStorageKey(key);
                 return;
             }
             if (this.backend) {
@@ -666,7 +666,7 @@
                 const keys = new Set([
                     ...this.nativeCache.keys(),
                     ...this.nativePending.keys(),
-                    ...this.nativeInflight.keys()
+                    ...Object.keys(this.nativeInflight)
                 ]);
                 for (const key of keys) {
                     this.nativeVersions.set(key, (this.nativeVersions.get(key) || 0) + 1);
@@ -681,7 +681,7 @@
                     window.clearTimeout(this.nativePersistTimer);
                     this.nativePersistTimer = 0;
                 }
-                await /** @type {any} */ (window.DesktopBridge).clearSession();
+                await /** @type {any} */ (window.WindowsBridge).clearSession();
                 return;
             }
             if (this.backend) {
@@ -741,8 +741,7 @@
                     this.nativeTypes.delete(key);
                 }
                 this._nativeOriginalRemove(id);
-                await /** @type {any} */ (window.DesktopBridge).deleteImage(id);
-                return;
+                await /** @type {any} */ (window.WindowsBridge).deleteImage(id);
             } else if (this.backend) {
                 // Cache API：三路并发删除安全
                 await Promise.all([

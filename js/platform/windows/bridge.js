@@ -1,6 +1,6 @@
 // 图片混淆工具 — Windows Tauri 桌面桥接
 // =============================================
-// 仅桌面构建注入 window.__TAURI__；网页端 isDesktop 为 false，不改变任何既有流程。
+// 仅 Windows Tauri 构建注入 window.__TAURI__ 与平台标识；网页端 isWindows 为 false。
 // 原图只保存由 Rust 会话层登记的路径引用，当前图/缩略图写入本次启动的临时目录。
 
 (function () {
@@ -10,13 +10,14 @@
     const invoke = tauri && tauri.core && typeof tauri.core.invoke === 'function'
         ? tauri.core.invoke.bind(tauri.core)
         : null;
-    const isDesktop = !!invoke;
-    const mediaBase = typeof window.__DESKTOP_MEDIA_BASE__ === 'string'
-        ? window.__DESKTOP_MEDIA_BASE__
+    // 只认 Windows 启动时显式注入的平台标识，避免后续平台误走 Windows 专属命令。
+    const isWindows = window.__APP_PLATFORM__ === 'windows' && !!invoke;
+    const mediaBase = typeof window.__WINDOWS_MEDIA_BASE__ === 'string'
+        ? window.__WINDOWS_MEDIA_BASE__
         : '';
-    if (isDesktop) {
-        // 在首屏样式生效前标记桌面端，避免品牌区域在样式加载后闪一下。
-        document.documentElement.dataset.nativeDesktop = 'true';
+    if (isWindows) {
+        // 在首屏样式生效前标记 Windows 原生端，避免品牌区域在样式加载后闪一下。
+        document.documentElement.dataset.nativeWindows = 'true';
     }
 
     /** 当前批量导出选中的目录 token；仅在连续保存多张图片期间有效。 */
@@ -36,103 +37,103 @@
 
         switch (code) {
             case 'SOURCE_UNAVAILABLE':
-                message = t('desktop.sourceUnavailable', { name: detail });
+                message = t('native.sourceUnavailable', { name: detail });
                 break;
             case 'FILE_UNAVAILABLE':
-                message = t('desktop.fileUnavailable', { name: detail });
+                message = t('native.fileUnavailable', { name: detail });
                 break;
             case 'ORIGINAL_MISSING':
-                message = t('desktop.originalMissing');
+                message = t('native.originalMissing');
                 break;
             case 'DIALOG_UNAVAILABLE':
-                message = t('desktop.dialogUnavailable');
+                message = t('native.dialogUnavailable');
                 break;
             case 'TEMP_WRITE_FAILED':
             case 'TEMP_READ_FAILED':
             case 'TEMP_DELETE_FAILED':
-                message = t('desktop.tempFailed', { msg: detail || raw });
+                message = t('native.tempFailed', { msg: detail || raw });
                 break;
             case 'SAVE_FAILED':
-                message = t('desktop.saveFailed', { msg: detail || raw });
+                message = t('native.saveFailed', { msg: detail || raw });
                 break;
             case 'ARCHIVE_ENGINE_MISSING':
             case 'ARCHIVE_ENGINE_FAILED':
-                message = t('desktop.archiveEngineFailed', { msg: detail || raw });
+                message = t('native.archiveEngineFailed', { msg: detail || raw });
                 break;
             case 'ARCHIVE_OPEN_FAILED':
-                message = t('desktop.errors.archiveOpenFailed', { name: detail || t('error.unknown') });
+                message = t('native.errors.archiveOpenFailed', { name: detail || t('error.unknown') });
                 break;
             case 'ARCHIVE_FILE_OPEN_FAILED':
-                message = t('desktop.errors.archiveFileOpenFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.archiveFileOpenFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'ARCHIVE_EXTRACT_FAILED':
-                message = t('desktop.archiveFailed', { msg: detail || raw });
+                message = t('native.archiveFailed', { msg: detail || raw });
                 break;
             case 'ARCHIVE_ENCRYPTED':
-                message = t('desktop.errors.archiveEncrypted', { name: detail || t('error.unknown') });
+                message = t('native.errors.archiveEncrypted', { name: detail || t('error.unknown') });
                 break;
             case 'ARCHIVE_REFERENCE_MISSING':
-                message = t('desktop.errors.archiveReferenceMissing');
+                message = t('native.errors.archiveReferenceMissing');
                 break;
             case 'ARCHIVE_CACHE_FAILED':
-                message = t('desktop.archiveCacheFailed', { msg: detail || raw });
+                message = t('native.archiveCacheFailed', { msg: detail || raw });
                 break;
             case 'CONFIG_WRITE_FAILED':
-                message = t('desktop.errors.configWriteFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.configWriteFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'EXPORT_PACK_FAILED':
-                message = t('desktop.errors.exportPackFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.exportPackFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'EXPORT_REPLACE_FAILED':
-                message = t('desktop.errors.exportReplaceFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.exportReplaceFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'EXPORT_STAGE_FAILED':
-                message = t('desktop.errors.exportStageFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.exportStageFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'FOLDER_MISSING':
-                message = t('desktop.errors.folderMissing');
+                message = t('native.errors.folderMissing');
                 break;
             case 'HEADER_READ_FAILED':
-                message = t('desktop.errors.headerReadFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.headerReadFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'INVALID_BODY':
-                message = t('desktop.errors.invalidBody');
+                message = t('native.errors.invalidBody');
                 break;
             case 'INVALID_FILTER':
-                message = t('desktop.errors.invalidFilter');
+                message = t('native.errors.invalidFilter');
                 break;
             case 'INVALID_FOLDER':
-                message = t('desktop.errors.invalidFolder');
+                message = t('native.errors.invalidFolder');
                 break;
             case 'INVALID_KIND':
-                message = t('desktop.errors.invalidKind');
+                message = t('native.errors.invalidKind');
                 break;
             case 'INVALID_SAVE_PATH':
-                message = t('desktop.errors.invalidSavePath');
+                message = t('native.errors.invalidSavePath');
                 break;
             case 'MISSING_HEADER':
-                message = t('desktop.errors.missingHeader', { name: detail || t('error.unknown') });
+                message = t('native.errors.missingHeader', { name: detail || t('error.unknown') });
                 break;
             case 'OPEN_EXTERNAL_UNSUPPORTED':
-                message = t('desktop.errors.openExternalUnsupported');
+                message = t('native.errors.openExternalUnsupported');
                 break;
             case 'OPEN_EXTERNAL_INVALID_URL':
-                message = t('desktop.errors.openExternalInvalidUrl', { msg: detail || t('error.unknown') });
+                message = t('native.errors.openExternalInvalidUrl', { msg: detail || t('error.unknown') });
                 break;
             case 'OPEN_EXTERNAL_FAILED':
-                message = t('desktop.errors.openExternalFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.openExternalFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'SAVE_TARGET_MISSING':
-                message = t('desktop.errors.saveTargetMissing');
+                message = t('native.errors.saveTargetMissing');
                 break;
             case 'SESSION_LOCKED':
-                message = t('desktop.errors.sessionLocked');
+                message = t('native.errors.sessionLocked');
                 break;
             case 'SESSION_INIT_FAILED':
-                message = t('desktop.errors.sessionInitFailed', { msg: detail || t('error.unknown') });
+                message = t('native.errors.sessionInitFailed', { msg: detail || t('error.unknown') });
                 break;
             case 'WINDOW_THEME_FAILED':
-                message = t('desktop.errors.windowThemeFailed');
+                message = t('native.errors.windowThemeFailed');
                 break;
             default:
                 message = detail || raw || t('error.unknown');
@@ -200,8 +201,8 @@
             }
         }
         const value = target.kind === 'original'
-            ? await call('desktop_read_image_original', { imageId: target.imageId })
-            : await call('desktop_read_image_derived', { imageId: target.imageId, kind: target.kind });
+            ? await call('windows_read_image_original', { imageId: target.imageId })
+            : await call('windows_read_image_derived', { imageId: target.imageId, kind: target.kind });
         const bytes = toArrayBuffer(value);
         return bytes.byteLength > 0 ? bytes : null;
     }
@@ -212,8 +213,8 @@
      * @returns {Promise<Record<string, string | null>>}
      */
     async function getOriginalStamps(imageIds) {
-        if (!isDesktop || !Array.isArray(imageIds) || imageIds.length === 0) return {};
-        return await call('desktop_original_stamps', { imageIds: imageIds });
+        if (!isWindows || !Array.isArray(imageIds) || imageIds.length === 0) return {};
+        return await call('windows_original_stamps', { imageIds: imageIds });
     }
 
     /**
@@ -221,13 +222,13 @@
      * @param {string} url
      */
     async function openExternal(url) {
-        if (!isDesktop) {
+        if (!isWindows) {
             // noopener 是 window.open 的标准特性名，不是拼写错误。
             // noinspection SpellCheckingInspection
             window.open(url, '_blank', 'noopener');
             return;
         }
-        await call('desktop_open_external', { url: url });
+        await call('windows_open_external', { url: url });
     }
 
     /**
@@ -238,8 +239,8 @@
      * @param {string} border
      */
     async function setWindowTheme(theme, background, foreground, border) {
-        if (!isDesktop) return;
-        await call('desktop_set_window_theme', {
+        if (!isWindows) return;
+        await call('windows_set_window_theme', {
             theme: theme,
             background: background,
             foreground: foreground,
@@ -252,10 +253,10 @@
      * @param {string} title
      */
     async function setWindowTitle(title) {
-        if (!isDesktop) return;
+        if (!isWindows) return;
         const normalized = String(title || '').trim();
         if (!normalized) return;
-        await call('desktop_set_window_title', { title: normalized });
+        await call('windows_set_window_title', { title: normalized });
     }
 
     /**
@@ -267,7 +268,7 @@
         if (!target || target.kind === 'original') throw new Error(t('error.unknown'));
         const bytes = new Uint8Array(await blob.arrayBuffer());
         try {
-            await invoke('desktop_write_image_derived', bytes, {
+            await invoke('windows_write_image_derived', bytes, {
                 headers: {
                     'x-image-id': target.imageId,
                     'x-derived-kind': target.kind,
@@ -288,7 +289,7 @@
             await deleteImage(target.imageId);
             return;
         }
-        await call('desktop_delete_image_derived', { imageId: target.imageId, kind: target.kind });
+        await call('windows_delete_image_derived', { imageId: target.imageId, kind: target.kind });
     }
 
     /**
@@ -296,7 +297,7 @@
      * @param {string} imageId
      */
     async function deleteImage(imageId) {
-        await call('desktop_delete_image', { imageId });
+        await call('windows_delete_image', { imageId });
     }
 
     /**
@@ -306,24 +307,24 @@
      * @returns {Promise<boolean>}
      */
     async function confirmAction(message) {
-        if (!isDesktop) return window.confirm(message);
-        return await call('desktop_confirm', {
-            title: t('desktop.confirmTitle'),
+        if (!isWindows) return window.confirm(message);
+        return await call('windows_confirm', {
+            title: t('native.confirmTitle'),
             message,
-            okLabel: t('desktop.confirmOk'),
-            cancelLabel: t('desktop.confirmCancel'),
+            okLabel: t('native.confirmOk'),
+            cancelLabel: t('native.confirmCancel'),
         });
     }
 
     async function clearSession() {
-        await call('desktop_clear_session');
+        await call('windows_clear_session');
     }
 
     /**
      * @returns {Promise<{ bytes: number, files: number }>}
      */
     async function getSessionUsage() {
-        return await call('desktop_session_usage');
+        return await call('windows_session_usage');
     }
 
     /**
@@ -336,7 +337,7 @@
             type: entry.mime || '',
             size: entry.size || 0,
             lastModified: Date.now(),
-            __desktopFile: entry,
+            __windowsFile: entry,
         };
         return /** @type {File} */ (/** @type {unknown} */ (source));
     }
@@ -350,16 +351,16 @@
      */
     async function prepareImageReference(id, file) {
         const source = /** @type {any} */ (file);
-        const entry = source.__desktopFile;
+        const entry = source.__windowsFile;
         const header = new Uint8Array(entry.header || []);
         const mime = entry.mime || source.type || '';
 
         if (!entry.imageId || id !== entry.imageId) {
-            throw new Error(t('desktop.invalidImage', { name: source.name }));
+            throw new Error(t('native.invalidImage', { name: source.name }));
         }
         if (!isValidImageBytes(header)) {
-            await call('desktop_delete_image', { imageId: id }).catch(function () {});
-            throw new Error(t('desktop.invalidImage', { name: source.name }));
+            await call('windows_delete_image', { imageId: id }).catch(function () {});
+            throw new Error(t('native.invalidImage', { name: source.name }));
         }
 
         let registered = false;
@@ -374,7 +375,7 @@
             } else {
                 // 仅当文件头不足以解析尺寸时才读取完整原文件，并立即关闭 ImageBitmap。
                 const bytes = await readStorageKey(`original_${id}`);
-                if (!bytes) throw new Error(t('desktop.originalMissing'));
+                if (!bytes) throw new Error(t('native.originalMissing'));
                 const bitmap = await createImageBitmap(
                     new Blob([bytes], { type: mime }),
                     { premultiplyAlpha: 'none' }
@@ -402,7 +403,7 @@
             return metadata;
         } finally {
             if (!registered) {
-                await call('desktop_delete_image', { imageId: id }).catch(function () {});
+                await call('windows_delete_image', { imageId: id }).catch(function () {});
             }
         }
     }
@@ -413,9 +414,9 @@
      * @param {string[]} paths
      */
     async function importPaths(paths) {
-        if (!isDesktop || !paths || paths.length === 0) return;
+        if (!isWindows || !paths || paths.length === 0) return;
         /** @type {DesktopImportEntry[]} */
-        const entries = await call('desktop_inspect_paths', { paths });
+        const entries = await call('windows_inspect_paths', { paths });
         /** @type {any[]} */
         const files = [];
         let emptyArchiveCount = 0;
@@ -423,12 +424,12 @@
         for (const entry of entries) {
             if (entry.kind === 'archive') {
                 if (batchStatusEl) {
-                    batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('desktop.extractingArchive');
+                    batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('native.extractingArchive');
                 }
                 /** @type {DesktopImportEntry[]} */
                 let extracted;
                 try {
-                    extracted = await call('desktop_extract_archive', { token: entry.token });
+                    extracted = await call('windows_extract_archive', { token: entry.token });
                 } catch (error) {
                     // 解压失败时不能把状态栏永久留在“正在解压压缩包...”。
                     if (batchStatusEl) batchStatusEl.innerHTML = '';
@@ -450,7 +451,7 @@
         // 在 handleFiles 建立界面状态的同时预取原图，导入完成后首次批量处理无需再等整图传输。
         const prefetchTargets = [];
         for (const file of files) {
-            const source = /** @type {any} */ (file).__desktopFile;
+            const source = /** @type {any} */ (file).__windowsFile;
             if (!source || !source.imageId) continue;
             prefetchTargets.push({
                 id: source.imageId,
@@ -466,7 +467,7 @@
                 await handleFiles(files);
             } else if (emptyArchiveCount > 0) {
                 if (batchStatusEl) batchStatusEl.innerHTML = '';
-                showTempStatus(t('desktop.noImagesInArchive'), 3000);
+                showTempStatus(t('native.noImagesInArchive'), 3000);
             }
         } finally {
             if (prefetchPromise) await prefetchPromise;
@@ -477,10 +478,10 @@
      * 打开原生文件选择器并导入选中的图片 / ZIP。
      */
     async function pickAndImport() {
-        if (!isDesktop) return;
-        const paths = await call('desktop_pick_import_files', {
-            title: t('desktop.pickImportTitle'),
-            filterName: t('desktop.importFilter'),
+        if (!isWindows) return;
+        const paths = await call('windows_pick_import_files', {
+            title: t('native.pickImportTitle'),
+            filterName: t('native.importFilter'),
         });
         if (paths && paths.length > 0) await importPaths(paths);
     }
@@ -491,21 +492,21 @@
      * @returns {Promise<boolean>} false 表示用户取消
      */
     async function saveBlob(blob, fileName) {
-        if (!isDesktop) return false;
+        if (!isWindows) return false;
         const extension = (fileName.split('.').pop() || 'bin').toLowerCase();
         /** @type {{ token: string, name: string } | null} */
         let target = null;
 
         if (activeSaveFolderToken) {
-            target = await call('desktop_prepare_save_in_folder', {
+            target = await call('windows_prepare_save_in_folder', {
                 folderToken: activeSaveFolderToken,
                 fileName,
             });
         } else {
-            target = await call('desktop_pick_save_file', {
-                title: t('desktop.saveAsTitle'),
+            target = await call('windows_pick_save_file', {
+                title: t('native.saveAsTitle'),
                 suggestedName: fileName,
-                filterName: t('desktop.outputFilter', { ext: extension.toUpperCase() }),
+                filterName: t('native.outputFilter', { ext: extension.toUpperCase() }),
                 extensions: [extension],
             });
             if (!target) return false;
@@ -514,7 +515,7 @@
         try {
             const bytes = new Uint8Array(await blob.arrayBuffer());
             try {
-                await invoke('desktop_write_save_target', bytes, {
+                await invoke('windows_write_save_target', bytes, {
                     headers: { 'x-save-token': target.token },
                 });
             } catch (error) {
@@ -522,7 +523,7 @@
             }
             return true;
         } finally {
-            await call('desktop_cancel_save_target', { token: target.token }).catch(function () {});
+            await call('windows_cancel_save_target', { token: target.token }).catch(function () {});
         }
     }
 
@@ -536,7 +537,7 @@
     async function stageExportEntry(exportToken, imageId, entryName, blob) {
         const bytes = new Uint8Array(await blob.arrayBuffer());
         try {
-            await invoke('desktop_export_stage', bytes, {
+            await invoke('windows_export_stage', bytes, {
                 headers: {
                     'x-export-token': exportToken,
                     'x-image-id': imageId,
@@ -574,7 +575,7 @@
      * @param {string} format
      */
     async function saveImagesAsZip(format) {
-        if (!isDesktop) return;
+        if (!isWindows) return;
         const targetIds = guardEmptySelection();
         if (!targetIds) return;
         if (batchStatusEl) {
@@ -594,10 +595,10 @@
         let completed = false;
 
         try {
-            target = await call('desktop_pick_save_file', {
-                title: t('desktop.saveAsTitle'),
+            target = await call('windows_pick_save_file', {
+                title: t('native.saveAsTitle'),
                 suggestedName: archiveName,
-                filterName: t('desktop.outputFilter', { ext: 'ZIP' }),
+                filterName: t('native.outputFilter', { ext: 'ZIP' }),
                 extensions: ['zip'],
             });
             if (!target) {
@@ -605,7 +606,7 @@
                 return;
             }
 
-            exportToken = await call('desktop_export_begin', {
+            exportToken = await call('windows_export_begin', {
                 saveToken: target.token,
                 compressionMethod,
             });
@@ -659,7 +660,7 @@
                 batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.finishingZip');
             }
             await new Promise(resolve => setTimeout(resolve, 10));
-            await call('desktop_export_finish', { exportToken });
+            await call('windows_export_finish', { exportToken });
             completed = true;
             showTempStatus(t('zip.packDone', {
                 n: successCount,
@@ -672,10 +673,10 @@
             logError(t('log.zip.label'), t('log.zip.createFailed', { msg: message }));
         } finally {
             if (exportToken && !completed) {
-                await call('desktop_export_cancel', { exportToken }).catch(function () {});
+                await call('windows_export_cancel', { exportToken }).catch(function () {});
             }
             if (target) {
-                await call('desktop_cancel_save_target', { token: target.token }).catch(function () {});
+                await call('windows_cancel_save_target', { token: target.token }).catch(function () {});
             }
         }
     }
@@ -686,9 +687,9 @@
      * @returns {Promise<boolean>} false 表示用户取消
      */
     async function beginImageSaveBatch(targetCount) {
-        if (!isDesktop || targetCount <= 1) return true;
-        const token = await call('desktop_pick_save_folder', {
-            title: t('desktop.pickExportFolder'),
+        if (!isWindows || targetCount <= 1) return true;
+        const token = await call('windows_pick_save_folder', {
+            title: t('native.pickExportFolder'),
         });
         if (!token) return false;
         activeSaveFolderToken = String(token);
@@ -698,7 +699,7 @@
     async function endImageSaveBatch() {
         const token = activeSaveFolderToken;
         activeSaveFolderToken = null;
-        if (token) await call('desktop_release_folder', { folderToken: token }).catch(function () {});
+        if (token) await call('windows_release_folder', { folderToken: token }).catch(function () {});
     }
 
     /**
@@ -713,7 +714,7 @@
      * 只拦截主界面导入入口；原生拖放由 Tauri 事件提供真实路径。
      */
     async function init() {
-        if (!isDesktop) return;
+        if (!isWindows) return;
 
         // 桌面端屏蔽网页右键菜单。
         document.addEventListener('contextmenu', function (event) {
@@ -723,7 +724,7 @@
         function syncNativeWindowTitle() {
             if (!document.title) return;
             void setWindowTitle(document.title).catch(function (error) {
-                logWarn(t('desktop.label'), error.message || String(error));
+                logWarn(t('native.label'), error.message || String(error));
             });
         }
 
@@ -756,7 +757,7 @@
             event.preventDefault();
             event.stopPropagation();
             void openExternal(url.href).catch(function (error) {
-                logError(t('desktop.label'), error.message || String(error));
+                logError(t('native.label'), error.message || String(error));
             });
         }
 
@@ -773,8 +774,8 @@
             event.preventDefault();
             event.stopImmediatePropagation();
             void pickAndImport().catch(function (error) {
-                showTempStatus(t('desktop.importFailed', { msg: error.message || error }), 3000);
-                logError(t('desktop.label'), error.message || String(error));
+                showTempStatus(t('native.importFailed', { msg: error.message || error }), 3000);
+                logError(t('native.label'), error.message || String(error));
             });
         }, true);
 
@@ -789,17 +790,17 @@
                 const paths = event && event.payload && event.payload.paths;
                 if (!Array.isArray(paths) || paths.length === 0) return;
                 void importPaths(paths).catch(function (error) {
-                    showTempStatus(t('desktop.importFailed', { msg: error.message || error }), 3000);
-                    logError(t('desktop.label'), error.message || String(error));
+                    showTempStatus(t('native.importFailed', { msg: error.message || error }), 3000);
+                    logError(t('native.label'), error.message || String(error));
                 });
             });
         } catch (error) {
-            logWarn(t('desktop.label'), t('desktop.dragUnavailable', { msg: error.message || error }));
+            logWarn(t('native.label'), t('native.dragUnavailable', { msg: error.message || error }));
         }
     }
 
-    window.DesktopBridge = {
-        isDesktop,
+    window.WindowsBridge = {
+        isWindows,
         init,
         importPaths,
         pickAndImport,
@@ -820,7 +821,7 @@
         beginImageSaveBatch,
         endImageSaveBatch,
     };
-    if (isDesktop) {
+    if (isWindows) {
         document.addEventListener('DOMContentLoaded', function () { void init(); });
     }
 })();

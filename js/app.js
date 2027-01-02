@@ -249,14 +249,14 @@ async function saveImages(format) {
             nativePersistencePaused = true;
         }
         const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
-        if (window.DesktopBridge && window.DesktopBridge.isDesktop && !zipToggle?.checked) {
-            const ready = await window.DesktopBridge.beginImageSaveBatch(getTargetImageIds().length);
+        if (window.WindowsBridge && window.WindowsBridge.isWindows && !zipToggle?.checked) {
+            const ready = await window.WindowsBridge.beginImageSaveBatch(getTargetImageIds().length);
             if (!ready) return;
             nativeBatchStarted = true;
         }
         if (zipToggle?.checked) {
-            if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
-                await window.DesktopBridge.saveImagesAsZip(format);
+            if (window.WindowsBridge && window.WindowsBridge.isWindows) {
+                await window.WindowsBridge.saveImagesAsZip(format);
             } else {
                 await saveImagesAsZip(format);
             }
@@ -271,7 +271,7 @@ async function saveImages(format) {
         showTempStatus(t('toast.saveFailed'));
     } finally {
         if (nativeBatchStarted) {
-            await window.DesktopBridge.endImageSaveBatch();
+            await window.WindowsBridge.endImageSaveBatch();
         }
         if (nativePersistencePaused) storage.endNativeBatch();
     }
@@ -496,8 +496,12 @@ async function saveSingleImage(imageId) {
     batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.savingSingle', { name: escapeHtml(imageData.name) });
 
     try {
-        await saveImageInFormat(imageData, format);
-        showTempStatus(t('toast.singleSaved', { name: imageData.name }));
+        const saved = await saveImageInFormat(imageData, format);
+        if (saved === false) {
+            batchStatusEl.innerHTML = '';
+        } else {
+            showTempStatus(t('toast.singleSaved', { name: imageData.name }));
+        }
     } catch (error) {
         logError(imageData.name, t('log.common.saveFailed', { msg: error.message || t('error.unknown') }));
         showTempStatus(t('toast.singleSaveFailed', { name: imageData.name }));

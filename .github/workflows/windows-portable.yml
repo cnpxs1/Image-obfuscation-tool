@@ -1,16 +1,17 @@
-name: Build Windows Desktop
+name: Build Windows Portable
 
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-windows-desktop:
+  build-windows-portable:
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -42,15 +43,15 @@ jobs:
         run: pnpm typecheck
 
       - name: Run Rust tests
-        run: pnpm desktop:test
+        run: pnpm windows:test
 
       - name: Build portable archive
-        run: pnpm desktop:build
+        run: pnpm windows:build
 
       - name: Upload Windows portable archive
         uses: actions/upload-artifact@v7
         with:
-          name: windows-desktop-portable
-          path: dist/desktop/*-portable.zip
+          name: windows-portable
+          path: dist/windows/*-portable.zip
           if-no-files-found: error
           retention-days: 14

@@ -1,5 +1,5 @@
 // 将 Tauri 构建出的 Windows 可执行文件与可编辑的 web/ 目录组装为便携式 ZIP 包与同名解压目录
-// 用法：node scripts/package-desktop.mjs（由 pnpm desktop:build 在 Tauri 构建后调用）
+// 用法：node scripts/package-windows.mjs（由 pnpm windows:build 在 Tauri 构建后调用）
 // 包根目录包含重命名后的 EXE、7z.dll、web/、原样包含的 README.md 与许可证；无需安装即可运行。
 
 import { createHash } from 'node:crypto';
@@ -24,7 +24,7 @@ if (tauriConfig.version !== version) {
 
 const sourceExe = path.join(ROOT, 'src-tauri', 'target', 'release', `${cargoName}.exe`);
 if (!fs.existsSync(sourceExe)) {
-    throw new Error(`未找到桌面可执行文件：${sourceExe}，请先运行 pnpm tauri build --no-bundle`);
+    throw new Error(`未找到 Windows 可执行文件：${sourceExe}，请先运行 pnpm windows:build`);
 }
 const sevenZipDll = path.join(ROOT, 'src-tauri', 'resources', '7zip', '7z.dll');
 const sevenZipLicense = path.join(ROOT, 'src-tauri', 'resources', '7zip', 'License.txt');
@@ -34,7 +34,7 @@ for (const required of [sevenZipDll, sevenZipLicense]) {
     }
 }
 const sourceWeb = path.join(ROOT, 'dist', 'static');
-const requiredWebFiles = ['index.html', 'js/app.js', 'js/desktop/bridge.js'];
+const requiredWebFiles = ['index.html', 'js/app.js', 'js/platform/windows/bridge.js'];
 for (const required of requiredWebFiles) {
     const file = path.join(sourceWeb, required);
     if (!fs.existsSync(file) || fs.statSync(file).size === 0) {
@@ -44,7 +44,7 @@ for (const required of requiredWebFiles) {
 
 const archiveName = `${packageJson.name}_${version}_x64-portable.zip`;
 const extractName = archiveName.replace(/\.zip$/, '');
-const outputDirectory = path.join(ROOT, 'dist', 'desktop');
+const outputDirectory = path.join(ROOT, 'dist', 'windows');
 const outputPath = path.join(outputDirectory, archiveName);
 const temporaryPath = outputPath + '.tmp';
 const extractDirectory = path.join(outputDirectory, extractName);
@@ -129,10 +129,10 @@ try {
     fs.renameSync(temporaryPath, outputPath);
 
     const sha256 = createHash('sha256').update(archive).digest('hex');
-    console.log(`[desktop-package] 已生成 ${path.relative(ROOT, outputPath)}（${(archive.byteLength / 1024 / 1024).toFixed(2)} MiB）`);
-    console.log(`[desktop-package] 已生成解压目录 ${path.relative(ROOT, extractDirectory)}（${Object.keys(entries).length} 个文件）`);
-    console.log(`[desktop-package] 包内条目：${Object.keys(entries).length} 个（含 ${webFiles.length} 个 web/ 文件）`);
-    console.log(`[desktop-package] SHA-256：${sha256}`);
+    console.log(`[windows-package] 已生成 ${path.relative(ROOT, outputPath)}（${(archive.byteLength / 1024 / 1024).toFixed(2)} MiB）`);
+    console.log(`[windows-package] 已生成解压目录 ${path.relative(ROOT, extractDirectory)}（${Object.keys(entries).length} 个文件）`);
+    console.log(`[windows-package] 包内条目：${Object.keys(entries).length} 个（含 ${webFiles.length} 个 web/ 文件）`);
+    console.log(`[windows-package] SHA-256：${sha256}`);
 } finally {
     fs.rmSync(temporaryPath, { force: true });
     fs.rmSync(temporaryExtractDirectory, { recursive: true, force: true });

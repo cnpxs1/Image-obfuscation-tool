@@ -1,0 +1,170 @@
+name: Build Android Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-release:
+    name: Build signed Android APK
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_PLATFORM_PACKAGE: 'platforms;android-37.0'
+      ANDROID_BUILD_TOOLS_PACKAGE: 'build-tools;36.0.0'
+      ANDROID_NDK_VERSION: '30.0.16248370'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Configure Android SDK and NDK
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$sdk" ] && [ -d /usr/local/lib/android/sdk ]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          if [ -z "$sdk" ] || [ ! -d "$sdk" ]; then
+            echo "Android SDK not found" >&2
+            exit 1
+          fi
+          sdkmanager="$(command -v sdkmanager || true)"
+          if [ -z "$sdkmanager" ] && [ -d "$sdk/cmdline-tools" ]; then
+            sdkmanager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$sdkmanager" ] || [ ! -x "$sdkmanager" ]; then
+            echo "Android sdkmanager not found" >&2
+            exit 1
+          fi
+          yes | "$sdkmanager" --sdk_root="$sdk" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" --sdk_root="$sdk" \
+            "$ANDROID_PLATFORM_PACKAGE" \
+            "$ANDROID_BUILD_TOOLS_PACKAGE" \
+            "ndk;$ANDROID_NDK_VERSION"
+          ndk="$sdk/ndk/$ANDROID_NDK_VERSION"
+          if [ ! -d "$ndk" ]; then
+            echo "Android NDK not found: $ndk" >&2
+            exit 1
+          fi
+          {
+            echo "ANDROID_HOME=$sdk"
+            echo "ANDROID_SDK_ROOT=$sdk"
+            echo "NDK_HOME=$ndk"
+            echo "ANDROID_NDK_HOME=$ndk"
+            echo "ANDROID_NDK_ROOT=$ndk"
+          } >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\n' "$sdk" > src-tauri/gen/android/local.properties
+          echo "Using Android NDK: $ndk"
+
+      - name: Build Android release APK
+        run: pnpm tauri android build --apk --ci --target aarch64 x86_64
+
+      - name: Sign and verify Android release APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::缺少 GitHub Secret: ${name}" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+          unsigned_apk="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*-release-unsigned.apk' -print -quit)"
+          if [ -z "$unsigned_apk" ]; then
+            echo "::error::未找到 Android release unsigned APK" >&2
+            exit 1
+          fi
+
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$apksigner" ] || [ ! -x "$apksigner" ]; then
+            echo "::error::未找到 apksigner" >&2
+            exit 1
+          fi
+          zipalign="$(dirname "$apksigner")/zipalign"
+          if [ ! -x "$zipalign" ]; then
+            echo "::error::未找到 zipalign" >&2
+            exit 1
+          fi
+
+          keystore="$RUNNER_TEMP/android-release.keystore"
+          aligned="$RUNNER_TEMP/android-release-aligned.apk"
+          output_dir="dist/android"
+          output="$output_dir/ImageObfuscationTool-android-release-arm64-x86_64.apk"
+          trap 'rm -f "$keystore" "$aligned"' EXIT
+
+          mkdir -p "$output_dir"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          "$zipalign" -f -p 4 "$unsigned_apk" "$aligned"
+          "$apksigner" sign \
+            --ks "$keystore" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled false \
+            --out "$output" \
+            "$aligned"
+          "$apksigner" verify --verbose --print-certs "$output"
+          (
+            cd "$output_dir"
+            sha256sum "$(basename "$output")" > SHA256SUMS.txt
+          )
+
+      - name: Upload Android release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release
+          path: |
+            dist/android/ImageObfuscationTool-android-release-arm64-x86_64.apk
+            dist/android/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

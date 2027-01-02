@@ -589,7 +589,7 @@
     }
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
     .image-item:not(.list-view):hover,
     .image-item:not(.list-view):focus-within {
         /* 高于下一行卡片内部复选框，低于主区固定工具栏 */
@@ -695,7 +695,7 @@ body.is-marquee-selecting .image-item:not(.list-view):focus-within .image-action
 }
 
 /* 触屏设备不依赖悬停 */
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
     .image-actions {
         display: flex;
     }
@@ -1279,6 +1279,10 @@ body.is-marquee-selecting {
     text-align: center;
 }
 
+.log-panel-bottom {
+    flex: 0 0 auto;
+}
+
 .log-mobile-tools {
     display: none;
 }
@@ -1488,41 +1492,141 @@ body.is-marquee-selecting {
 }
 
 /* Windows 桌面端由原生会话文件层接管，隐藏不适用的浏览器缓存方案设置 */
-html[data-native-desktop="true"] .desktop-hide {
+html[data-native-windows="true"] .windows-hide {
     display: none !important;
 }
 
 /* ==================== Windows 桌面端原生窗口适配 ==================== */
 /* 原生标题栏已显示应用名，隐藏网页顶栏中重复的品牌区域 */
 @media (min-width: 1024px) {
-    html[data-native-desktop="true"] .topbar-brand {
+    html[data-native-windows="true"] .topbar-brand {
         display: none;
     }
 
-    html[data-native-desktop="true"] .topbar {
+    html[data-native-windows="true"] .topbar {
         grid-template-columns: minmax(0, 1fr) auto;
         padding-left: var(--sp-4);
     }
 
-    html[data-native-desktop="true"] .topbar-actions {
+    html[data-native-windows="true"] .topbar-actions {
         padding-left: 0;
     }
 
-    html[data-native-desktop="true"] .topbar-actions::before {
+    html[data-native-windows="true"] .topbar-actions::before {
         display: none;
     }
 }
 
 /* 窄窗口保留抽屉菜单按钮，只隐藏重复的徽标与名称 */
 @media (max-width: 1023px) {
-    html[data-native-desktop="true"] .topbar-brand .brand-mark,
-    html[data-native-desktop="true"] .topbar-brand .brand-name {
+    html[data-native-windows="true"] .topbar-brand .brand-mark,
+    html[data-native-windows="true"] .topbar-brand .brand-name {
         display: none;
     }
 }
 
 /* 主界面使用 Windows 11 的 UI 字体；网页端保持原字体设置。
    日志不覆盖字体与渲染参数，沿用网页端的 12px 等宽字体链和默认渲染。 */
-html[data-native-desktop="true"] {
+html[data-native-windows="true"] {
     --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+}
+
+/* ==================== 通用自绘下拉菜单 ==================== */
+/* 所有平台统一用页面内菜单替换原生 select 弹层；比语言按钮的悬浮菜单更紧凑。 */
+.custom-select-menu {
+    position: fixed;
+    z-index: 790;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    max-width: calc(100vw - 16px);
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-2);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.custom-select-option {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-height: 32px;
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--fs-12);
+    line-height: 1.25;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.custom-select-option + .custom-select-option::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
+}
+
+.custom-select-option-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.custom-select-option-code {
+    flex: 0 0 auto;
+    color: var(--text-faint);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.custom-select-option[aria-selected="true"] .custom-select-option-code {
+    color: var(--accent);
+    opacity: 0.8;
+}
+
+.custom-select-option::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.custom-select-option.is-active {
+    background: var(--surface-2);
+}
+
+.custom-select-option[aria-selected="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.custom-select-option[aria-selected="true"]::after {
+    background: var(--accent);
+}
+
+.custom-select-option:disabled {
+    opacity: 0.45;
+    cursor: default;
 }

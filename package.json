@@ -22,10 +22,10 @@
     "check:duplicates": "jscpd js scripts sw.js vite.config.js css --config .jscpd.json",
     "preview": "vite preview --outDir dist/static --host 0.0.0.0",
     "tauri": "tauri",
-    "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build --no-bundle && node scripts/package-desktop.mjs",
-    "desktop:package": "node scripts/package-desktop.mjs",
-    "desktop:test": "cargo test --manifest-path src-tauri/Cargo.toml"
+    "windows:dev": "tauri dev",
+    "windows:build": "tauri build --no-bundle && node scripts/package-windows.mjs",
+    "windows:package": "node scripts/package-windows.mjs",
+    "windows:test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@simonwep/pickr": "1.10.3",
@@ -35,7 +35,7 @@
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",
     "esbuild": "^0.28.2",
-    "html-minifier-terser": "^8.0.0",
+    "html-minifier": "^5.8.10",
     "jscpd": "5.4.4",
     "typescript": "6.0.3",
     "vite": "^8.4.6"
