@@ -194,6 +194,12 @@ declare const fflate: any;
 declare const Pickr: any;
 declare const Viewer: any;
 
+// js/ui/custom-select.js：所有端统一使用的自绘下拉菜单。
+interface CustomSelectApi {
+    isOpen(): boolean;
+    close(): boolean;
+}
+
 interface Window {
     // 第三方资源加载状态（js/cdn.js、js/app.js 等共享）
     viewerResources: any;
@@ -219,6 +225,7 @@ interface Window {
     /** 桌面端只读本机媒体服务基础地址；普通浏览器中不存在。 */
     __DESKTOP_MEDIA_BASE__?: string;
     DesktopBridge: DesktopBridgeApi;
+    CustomSelect?: CustomSelectApi;
 
     // 由 js/ui/*.js 挂到 window 上的 UI 入口
     LogWindow: any;
