@@ -1,6 +1,6 @@
 // 图片混淆工具 — CDN 资源加载中心
 // =============================================
-// 统管：早期日志存根、loadScriptWithFallback、Viewer.js 回退管理、
+// 统管：早期日志存根、通用资源回退加载、Viewer.js 状态管理、
 //       Pickr / fflate CDN 加载、getViewerLoadPromise
 // 加载时机：<head> 中第一个脚本，早于所有 CDN 资源加载
 // =============================================
@@ -13,29 +13,124 @@ logInfo = function(fileName, reason, metadata) { console.info('[INFO] ' + fileNa
 logWarn = function(fileName, reason, metadata) { console.warn('[WARN] ' + fileName + ' - ' + reason, metadata || {}); };
 logError = function(fileName, reason, metadata) { console.error('[ERROR] ' + fileName + ' - ' + reason, metadata || {}); };
 
-// ---- 单文件构建内联资源标志 ----
-// 单文件 HTML 会把第三方库内联并设置 window.__INLINE_ASSETS__，
-// 此处用于在 CDN 与本地 assets 均不可用时使用内联副本，CDN 优先顺序保持不变
+// ---- 第三方资源加载环境 ----
+// 单文件 HTML 会把第三方库内联并设置 window.__INLINE_ASSETS__，资源已就绪时直接使用。
 let INLINE_ASSETS = window.__INLINE_ASSETS__ || {};
+/** 单个外部资源源最长等待时间，超时后继续尝试下一个备选源 */
+const RESOURCE_FALLBACK_TIMEOUT_MS = 5000;
+/** Tauri 桌面端（Windows）与 Android 均随包提供本地 assets */
+const isTauriRuntime = !!(window.__TAURI__ && window.__TAURI__.core);
 
-// ---- 通用 CDN 回退加载器 ----
 /**
- * 通用 CDN 回退加载函数
+ * Tauri 下把随包 assets 提到首位；Web 保持原 CDN 优先顺序。
+ * @param {string[]} urls
+ * @returns {string[]}
+ */
+function preferLocalAssetsInTauri(urls) {
+    if (!isTauriRuntime) return urls;
+    const localIndex = urls.findIndex(function(url) { return url.indexOf('./assets/') === 0; });
+    if (localIndex <= 0) return urls;
+    const ordered = urls.slice();
+    ordered.unshift(ordered.splice(localIndex, 1)[0]);
+    return ordered;
+}
+
+// ---- 通用资源回退加载器 ----
+/**
+ * 加载脚本或样式表：按顺序尝试各资源源，单源超时或失败后继续下一源。
+ * @param {Object} options
+ * @param {'script'|'link'} options.tag - 创建的资源元素类型
+ * @param {string[]} options.urls - 按优先级排列的资源地址
+ * @param {() => boolean} [options.inlineReady] - 内联资源已就绪时返回 true
+ * @param {() => boolean} [options.isReady] - 脚本加载后检查全局对象是否就绪
+ * @param {() => void} [options.onStart] - 每次开始尝试一个资源源时触发
+ * @param {(url: string) => void} options.onSuccess - 某一源加载成功
+ * @param {() => void} options.onFailure - 全部资源源加载失败
+ */
+function loadResourceWithFallback(options) {
+    if (options.inlineReady && options.inlineReady()) {
+        options.onSuccess('inline');
+        return;
+    }
+
+    const urls = preferLocalAssetsInTauri(options.urls);
+    let index = 0;
+
+    function loadNext() {
+        if (index >= urls.length) {
+            options.onFailure();
+            return;
+        }
+
+        const url = urls[index];
+        index += 1;
+        if (options.onStart) options.onStart();
+
+        /** @type {HTMLLinkElement | HTMLScriptElement} */
+        let el;
+        if (options.tag === 'link') {
+            el = document.createElement('link');
+            el.rel = 'stylesheet';
+            el.href = url;
+        } else {
+            el = document.createElement('script');
+            el.src = url;
+            el.defer = true;
+        }
+        let timerId = 0;
+        let finished = false;
+
+        /**
+         * @param {boolean} success
+         */
+        function finish(success) {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timerId);
+            el.onload = null;
+            el.onerror = null;
+            if (success) {
+                options.onSuccess(url);
+            } else {
+                el.remove();
+                loadNext();
+            }
+        }
+
+        el.onload = function() {
+            finish(options.isReady ? options.isReady() : true);
+        };
+        el.onerror = function() { finish(false); };
+        timerId = setTimeout(function() { finish(false); }, RESOURCE_FALLBACK_TIMEOUT_MS);
+        document.head.appendChild(el);
+    }
+
+    loadNext();
+}
+
+/**
+ * 加载带全局变量的第三方脚本，并把状态同步到 stateObj。
  * @param {string} globalName - 全局变量名，用于检测加载成功
  * @param {Object} stateObj - 状态对象 { loaded, loading, failed, _resolve, _reject }
  * @param {string} primaryUrl - 主 CDN 地址
  * @param {string[]} fallbackUrls - 备选 URL 列表
  * @param {Function} [onAllFailed] - 全部失败回调
  */
-function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, onAllFailed) {
-    /**
-     * @param {number} nextIndex
-     */
-    function tryNext(nextIndex) {
-        stateObj.loading = false;
-        if (nextIndex < fallbackUrls.length) {
-            load(fallbackUrls[nextIndex], nextIndex + 1);
-        } else {
+function loadGlobalScript(globalName, stateObj, primaryUrl, fallbackUrls, onAllFailed) {
+    loadResourceWithFallback({
+        tag: 'script',
+        urls: [primaryUrl].concat(fallbackUrls),
+        inlineReady: function() { return !!(INLINE_ASSETS[globalName] && window[globalName] !== undefined); },
+        isReady: function() { return window[globalName] !== undefined; },
+        onStart: function() { stateObj.loading = true; },
+        onSuccess: function(url) {
+            stateObj.loaded = true;
+            stateObj.loading = false;
+            stateObj.loadedUrl = url;
+            if (typeof stateObj._resolve === 'function') { stateObj._resolve(); }
+        },
+        onFailure: function() {
+            stateObj.loading = false;
             stateObj.failed = true;
             if (typeof stateObj._reject === 'function') { stateObj._reject(new Error(globalName + ' 所有源均加载失败')); }
             if (onAllFailed) {
@@ -46,49 +141,11 @@ function loadScriptWithFallback(globalName, stateObj, primaryUrl, fallbackUrls, 
                 console.error('[ERROR] ' + globalName + ' - 所有源均加载失败');
             }
         }
-    }
-
-    /**
-     * @param {string} cdnUrl
-     * @param {number} index
-     */
-    function load(cdnUrl, index) {
-        if (index === void 0) index = 0;
-        if (stateObj.loaded || stateObj.loading) return;
-
-        // 单文件构建：本地 assets 已内联，跳过不存在的 ./assets 请求
-        if (INLINE_ASSETS[globalName] && window[globalName] !== undefined && cdnUrl.indexOf('./assets/') === 0) {
-            stateObj.loaded = true;
-            stateObj.loading = false;
-            stateObj.loadedUrl = 'inline';
-            if (typeof stateObj._resolve === 'function') { stateObj._resolve(); }
-            return;
-        }
-
-        stateObj.loading = true;
-
-        let script = document.createElement('script');
-        script.src = cdnUrl;
-        script.onload = function() {
-            if (window[globalName] !== undefined) {
-                stateObj.loaded = true;
-                stateObj.loading = false;
-                stateObj.loadedUrl = cdnUrl;
-                if (typeof stateObj._resolve === 'function') { stateObj._resolve(); }
-            } else {
-                tryNext(index);
-            }
-        };
-        // 传入当前失败项的下标，tryNext 会从 fallbackUrls[index] 开始尝试，
-        // 避免跳过第一个备选 CDN（原 index + 1 会导致 off-by-one）
-        script.onerror = function() { tryNext(index); };
-        document.head.appendChild(script);
-    }
-    load(primaryUrl, 0);
+    });
 }
 
 // ---- Viewer.js 资源管理 ----
-/** Viewer.js 全局资源状态对象（在 CSS/JS CDN 加载前定义） */
+/** Viewer.js 全局资源状态对象（在 CSS/JS 加载前定义） */
 window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: false, promptShown: false, currentCDN: null };
 
 (function() {
@@ -107,46 +164,48 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
             viewerRes._reject(new Error(reason)); viewerRes._resolve = viewerRes._reject = null;
         }
     };
-    window.createViewerFallback = function(tag, url, onLoad, onError) {
-        if (viewerRes.localFallback) return null;
-        let el;
-        if (tag === 'link') {
-            el = document.createElement('link');
-            el.rel = 'stylesheet';
-            el.href = url;
-        } else {
-            el = document.createElement('script');
-            el.src = url;
-        }
-        el.onload = function() { if (onLoad) onLoad(); };
-        el.onerror = function() { if (onError) onError(); };
-        document.head.appendChild(el);
-        return el;
+
+    /** @type {{css: string[], js: string[]}} */
+    const viewerSources = {
+        css: [
+            'https://cdn.bootcdn.net/ajax/libs/viewerjs/1.15.2/viewer.min.css',
+            'https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.15.2/viewer.min.css',
+            './assets/viewerjs/viewer.min.css'
+        ],
+        js: [
+            'https://cdn.bootcdn.net/ajax/libs/viewerjs/1.15.2/viewer.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.15.2/viewer.min.js',
+            './assets/viewerjs/viewer.min.js'
+        ]
     };
-    window.loadLocalViewerResource = function(type) {
-        if (viewerRes.localFallback) return;
-        let isCss = type === 'css';
 
-        // 单文件构建：Viewer.js 的 CSS/JS 已内联，直接视为本地降级成功
-        if (INLINE_ASSETS.viewer && window.Viewer) {
-            if (isCss) viewerRes.cssLoaded = true; else viewerRes.jsLoaded = true;
-            viewerRes.currentCDN = 'inline';
-            viewerRes._notifyReady();
-            return;
-        }
+    /**
+     * @param {string} url
+     * @returns {string}
+     */
+    function viewerSourceName(url) {
+        if (url.indexOf('./assets/') === 0) return 'local';
+        if (url.indexOf('bootcdn') !== -1) return 'bootcdn';
+        if (url.indexOf('cdnjs') !== -1) return 'cdnjs';
+        return url;
+    }
 
-        let url = './assets/viewerjs/viewer.min.' + (isCss ? 'css' : 'js');
-        logWarn('Viewer.js', (typeof t === 'function')
-            ? t('log.viewer.usingLocalFallback', { type: type.toUpperCase() })
-            : 'CDN 加载失败，改用本地 ' + type.toUpperCase());
-
-        window.createViewerFallback(isCss ? 'link' : 'script', url,
-            function() {
+    /**
+     * @param {'css'|'js'} type
+     */
+    function loadViewerResource(type) {
+        const isCss = type === 'css';
+        loadResourceWithFallback({
+            tag: isCss ? 'link' : 'script',
+            urls: viewerSources[type],
+            inlineReady: function() { return !!(INLINE_ASSETS.viewer && window.Viewer); },
+            isReady: isCss ? undefined : function() { return window.Viewer !== undefined; },
+            onSuccess: function(url) {
                 if (isCss) viewerRes.cssLoaded = true; else viewerRes.jsLoaded = true;
-                viewerRes.currentCDN = 'local';
+                viewerRes.currentCDN = viewerSourceName(url);
                 viewerRes._notifyReady();
             },
-            function() {
+            onFailure: function() {
                 viewerRes.localFallback = true;
                 viewerRes._notifyFailed((typeof t === 'function') ? t('log.viewer.loadFailedDetail') : 'Viewer.js 资源加载失败');
                 if (!viewerRes.promptShown) {
@@ -156,27 +215,11 @@ window.viewerResources = { cssLoaded: false, jsLoaded: false, localFallback: fal
                     }, 100);
                 }
             }
-        );
-    };
-    window.loadCDNFallback = function(resourceType, failedCDN) {
-        if (resourceType === 'css') {
-            if (failedCDN === 'bootcdn') {
-                window.createViewerFallback('link',
-                    'https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.15.2/viewer.min.css',
-                    function() { viewerRes.cssLoaded = true; viewerRes.currentCDN = 'cdnjs'; viewerRes._notifyReady(); },
-                    function() { window.loadLocalViewerResource('css'); }
-                );
-            } else { window.loadLocalViewerResource('css'); }
-        } else if (resourceType === 'js') {
-            if (failedCDN === 'bootcdn') {
-                window.createViewerFallback('script',
-                    'https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.15.2/viewer.min.js',
-                    function() { viewerRes.jsLoaded = true; viewerRes.currentCDN = 'cdnjs'; viewerRes._notifyReady(); },
-                    function() { window.loadLocalViewerResource('js'); }
-                );
-            } else { window.loadLocalViewerResource('js'); }
-        }
-    };
+        });
+    }
+
+    loadViewerResource('css');
+    loadViewerResource('js');
 })();
 
 // ---- Pickr 颜色选择器 CDN 加载 | 许可证：MIT License ----
@@ -189,7 +232,7 @@ window.pickrResources.promise = new Promise(function(resolve, reject) {
 window.pickrResources.promise.catch(function() {});
 try {
     if (localStorage.getItem('pickrJs') !== 'false') {
-        loadScriptWithFallback(
+        loadGlobalScript(
             'Pickr', window.pickrResources,
             'https://fastly.jsdelivr.net/npm/@simonwep/pickr@1.10.3/dist/pickr.min.js',
             [
@@ -223,13 +266,14 @@ function disableZipToggle() {
     }
 }
 
-loadScriptWithFallback(
+const fflateCdnPrimary = 'https://fastly.jsdelivr.net/npm/fflate@0.8.4/umd/index.min.js';
+const fflateCdnFallback = 'https://unpkg.com/fflate@0.8.4/umd/index.js';
+const fflateLocalAsset = './assets/fflate/fflate.js';
+
+loadGlobalScript(
     'fflate', window.fflateResources,
-    'https://fastly.jsdelivr.net/npm/fflate@0.8.4/umd/index.min.js',
-    [
-        'https://unpkg.com/fflate@0.8.4/umd/index.js',
-        './assets/fflate/fflate.js'
-    ],
+    fflateCdnPrimary,
+    [fflateCdnFallback, fflateLocalAsset],
     function() {
         logError('fflate', (typeof t === 'function') ? t('log.common.sourcesFailed') : '所有源均加载失败，相关功能不可用');
         if (document.readyState === 'loading') {
@@ -268,39 +312,3 @@ function getViewerLoadPromise() {
 
     return window.viewerLoadPromise;
 }
-
-// ---- Viewer.js CSS 动态加载（主 CDN：bootcdn，降级链由 loadCDNFallback 处理） ----
-(function() {
-    let link = document.createElement('link');
-    link.id = 'viewer-css';
-    link.rel = 'stylesheet';
-    link.href = 'https://cdn.bootcdn.net/ajax/libs/viewerjs/1.15.2/viewer.min.css';
-    link.onload = function() {
-        if (window.viewerResources) {
-            window.viewerResources.cssLoaded = true;
-            window.viewerResources.currentCDN = 'bootcdn';
-            window.viewerResources._notifyReady();
-        }
-    };
-    link.onerror = function() {
-        if (window.viewerResources) { loadCDNFallback('css', 'bootcdn'); }
-    };
-    document.head.appendChild(link);
-})();
-
-// ---- Viewer.js JS 动态加载（defer，降级链同上） ----
-(function() {
-    let script = document.createElement('script');
-    script.id = 'viewer-js-bootcdn';
-    script.src = 'https://cdn.bootcdn.net/ajax/libs/viewerjs/1.15.2/viewer.min.js';
-    script.defer = true;
-    script.onload = function() {
-        if (window.viewerResources) {
-            window.viewerResources.jsLoaded = true;
-            window.viewerResources.currentCDN = 'bootcdn';
-            window.viewerResources._notifyReady();
-        }
-    };
-    script.onerror = function() { loadCDNFallback('js', 'bootcdn'); };
-    document.head.appendChild(script);
-})();

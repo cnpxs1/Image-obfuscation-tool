@@ -12,8 +12,6 @@ declare var logInfo: (fileName: unknown, reason: unknown, metadata?: unknown) =>
 declare var logWarn: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 declare var logError: (fileName: unknown, reason: unknown, metadata?: unknown) => void;
 
-declare function loadCDNFallback(resourceType: 'css' | 'js', failedCDN: string): void;
-
 // 小图曲线的紧凑编码：2 bit/步 + 稀疏异常表，Worker 内再还原为 Uint32Array。
 interface PackedCurve {
     format?: 'packed';
@@ -206,9 +204,6 @@ interface Window {
     pickrResources: any;
     fflateResources: any;
     viewerLoadPromise: Promise<unknown> | null;
-    loadLocalViewerResource: (type: 'css' | 'js') => any;
-    loadCDNFallback: typeof loadCDNFallback;
-    createViewerFallback: (tag: 'script' | 'link', url: string, onLoad?: () => void, onError?: () => void) => HTMLElement | null;
     Viewer: any;
     Pickr: any;
     I18n: I18nApi;
