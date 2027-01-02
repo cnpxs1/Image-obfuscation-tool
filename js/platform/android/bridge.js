@@ -2,7 +2,7 @@
 // =============================================
 // Android 构建通过系统 Storage Access Framework 选择图片/ZIP 和保存文件，
 // 文件内容走 Tauri fs 插件的 ContentResolver 文件描述符通道；网页端和 Windows
-// 桌面端不会进入这里的流程。
+// 端不会进入这里的流程。
 
 (function () {
     'use strict';
@@ -11,9 +11,7 @@
     const invoke = tauri && tauri.core && typeof tauri.core.invoke === 'function'
         ? tauri.core.invoke.bind(tauri.core)
         : null;
-    const platform = typeof window.__APP_PLATFORM__ === 'string' ? window.__APP_PLATFORM__ : '';
-    const isAndroid = platform === 'android' ||
-        (!!invoke && /Android/i.test(navigator.userAgent) && !/Windows NT/i.test(navigator.userAgent));
+    const isAndroid = window.__APP_PLATFORM__ === 'android' && !!invoke;
 
     /** @param {unknown} error */
     function errorMessage(error) {
@@ -72,7 +70,7 @@
                 } else if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
                     part = /** @type {BlobPart} */ (raw);
                 }
-                if (!part) throw new Error(t('desktop.fileUnavailable', { name: sourceName }));
+                if (!part) throw new Error(t('native.fileUnavailable', { name: sourceName }));
                 files.push(new File([part], sourceName, {
                     type: entry.mime || guessMimeType(sourceName),
                     lastModified: Date.now(),
@@ -84,7 +82,7 @@
         }
 
         if (failures.length > 0) {
-            showTempStatus(t('desktop.importFailed', { msg: failures.join(', ') }), 3000);
+            showTempStatus(t('native.importFailed', { msg: failures.join(', ') }), 3000);
         }
         if (files.length > 0) {
             await handleFiles(files);
@@ -133,7 +131,7 @@
             }
             return true;
         } catch (error) {
-            throw new Error(t('desktop.saveFailed', { msg: errorMessage(error) }));
+            throw new Error(t('native.saveFailed', { msg: errorMessage(error) }));
         }
     }
 
@@ -156,12 +154,12 @@
      */
     async function confirmAction(message) {
         if (!isAndroid || !invoke) return window.confirm(message);
-        const okLabel = t('desktop.confirmOk');
+        const okLabel = t('native.confirmOk');
         const result = await invoke('plugin:dialog|message', {
-            title: t('desktop.confirmTitle'),
+            title: t('native.confirmTitle'),
             message: String(message),
             kind: 'warning',
-            buttons: { OkCancelCustom: [okLabel, t('desktop.confirmCancel')] },
+            buttons: { OkCancelCustom: [okLabel, t('native.confirmCancel')] },
         });
         return result === okLabel;
     }
@@ -203,7 +201,7 @@
         event.stopPropagation();
         void openExternal(url.href).catch(function (/** @type {unknown} */ error) {
             const message = errorMessage(error);
-            showTempStatus(t('desktop.errors.openExternalFailed', { msg: message }), 3000);
+            showTempStatus(t('native.errors.openExternalFailed', { msg: message }), 3000);
             logError(t('android.label'), message);
         });
     }
@@ -261,7 +259,7 @@
             event.stopImmediatePropagation();
             void pickAndImport().catch(function (error) {
                 const message = errorMessage(error);
-                showTempStatus(t('desktop.importFailed', { msg: message }), 3000);
+                showTempStatus(t('native.importFailed', { msg: message }), 3000);
                 logError(t('android.label'), message);
             });
         }, true);

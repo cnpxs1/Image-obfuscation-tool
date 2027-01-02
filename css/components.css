@@ -1492,42 +1492,42 @@ body.is-marquee-selecting {
 }
 
 /* Windows 桌面端由原生会话文件层接管，隐藏不适用的浏览器缓存方案设置 */
-html[data-native-desktop="true"] .desktop-hide {
+html[data-native-windows="true"] .windows-hide {
     display: none !important;
 }
 
 /* ==================== Windows 桌面端原生窗口适配 ==================== */
 /* 原生标题栏已显示应用名，隐藏网页顶栏中重复的品牌区域 */
 @media (min-width: 1024px) {
-    html[data-native-desktop="true"] .topbar-brand {
+    html[data-native-windows="true"] .topbar-brand {
         display: none;
     }
 
-    html[data-native-desktop="true"] .topbar {
+    html[data-native-windows="true"] .topbar {
         grid-template-columns: minmax(0, 1fr) auto;
         padding-left: var(--sp-4);
     }
 
-    html[data-native-desktop="true"] .topbar-actions {
+    html[data-native-windows="true"] .topbar-actions {
         padding-left: 0;
     }
 
-    html[data-native-desktop="true"] .topbar-actions::before {
+    html[data-native-windows="true"] .topbar-actions::before {
         display: none;
     }
 }
 
 /* 窄窗口保留抽屉菜单按钮，只隐藏重复的徽标与名称 */
 @media (max-width: 1023px) {
-    html[data-native-desktop="true"] .topbar-brand .brand-mark,
-    html[data-native-desktop="true"] .topbar-brand .brand-name {
+    html[data-native-windows="true"] .topbar-brand .brand-mark,
+    html[data-native-windows="true"] .topbar-brand .brand-name {
         display: none;
     }
 }
 
 /* 主界面使用 Windows 11 的 UI 字体；网页端保持原字体设置。
    日志不覆盖字体与渲染参数，沿用网页端的 12px 等宽字体链和默认渲染。 */
-html[data-native-desktop="true"] {
+html[data-native-windows="true"] {
     --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 }
 

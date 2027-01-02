@@ -373,8 +373,8 @@ function downloadBlob(blob, fileName) {
     if (window.AndroidBridge && window.AndroidBridge.isAndroid) {
         return window.AndroidBridge.saveBlob(/** @type {Blob} */ (blob), fileName);
     }
-    if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
-        return window.DesktopBridge.saveBlob(/** @type {Blob} */ (blob), fileName);
+    if (window.WindowsBridge && window.WindowsBridge.isWindows) {
+        return window.WindowsBridge.saveBlob(/** @type {Blob} */ (blob), fileName);
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -403,8 +403,8 @@ async function confirmDangerousAction(message) {
             return false;
         }
     }
-    const bridge = window.DesktopBridge;
-    if (bridge && bridge.isDesktop && typeof bridge.confirmAction === 'function') {
+    const bridge = window.WindowsBridge;
+    if (bridge && bridge.isWindows && typeof bridge.confirmAction === 'function') {
         try {
             return await bridge.confirmAction(message);
         } catch (error) {

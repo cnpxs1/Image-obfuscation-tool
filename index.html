@@ -528,7 +528,7 @@
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
-                        <div class="setting-row desktop-hide">
+                        <div class="setting-row windows-hide">
                             <label for="cache-backend-select" class="setting-label" data-i18n="settings.cacheBackend">缓存方案</label>
                             <select id="cache-backend-select" class="setting-select">
                                 <option value="auto" data-i18n="storage.auto">Auto</option>
@@ -568,8 +568,8 @@
     <script src="js/utils/dom.js"></script>
     <script src="js/utils/canvas-pool.js"></script>
     <script src="js/utils/browser-support.js"></script>
-    <script src="js/desktop/bridge.js"></script>
-    <script src="js/mobile/android-bridge.js"></script>
+    <script src="js/platform/windows/bridge.js"></script>
+    <script src="js/platform/android/bridge.js"></script>
     <script src="js/ui/custom-select.js"></script>
 
     <!-- 3. 核心算法层：希尔伯特曲线 + 存储适配器 + 图片处理器 -->
@@ -609,7 +609,7 @@
     <!-- Service Worker 注册（单文件构建会移除本块） -->
     <script id="sw-register">
         if ('serviceWorker' in navigator &&
-            !(window.DesktopBridge && window.DesktopBridge.isDesktop) &&
+            !(window.WindowsBridge && window.WindowsBridge.isWindows) &&
             !(window.AndroidBridge && window.AndroidBridge.isAndroid)) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js', { scope: './' })

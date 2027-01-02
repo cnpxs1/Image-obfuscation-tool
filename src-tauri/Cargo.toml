@@ -1,7 +1,7 @@
 [package]
 name = "image-obfuscation-tool"
 version = "1.0.0-rc1"
-description = "基于希尔伯特曲线的 Windows 桌面图像混淆工具"
+description = "基于希尔伯特曲线的 Windows 桌面与 Android 移动端图像混淆工具"
 authors = ["cnpxs1"]
 license = "MIT"
 repository = "https://github.com/cnpxs1/Image-obfuscation-tool"
@@ -16,14 +16,18 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
-libloading = "0.9.1"
 percent-encoding = "2"
-rand = "0.10.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-dialog = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+libloading = "0.9.1"
+rand = "0.10.5"
+
+[target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-fs = "2.8.0"
 
-[dev-dependencies]
+[target.'cfg(target_os = "windows")'.dev-dependencies]
 zip = "=9.10.1"

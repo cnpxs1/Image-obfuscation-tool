@@ -1,8 +1,9 @@
-// Android 系统文件选择器桥接。
-// Kotlin 侧通过 Storage Access Framework 打开系统文档选择器，并把 content:// URI
-// 及其显示名称、大小和 MIME 返回给 Rust；读取由官方 fs 插件的 ContentResolver
-// 文件描述符通道完成，写入则由 Kotlin 原生输出流完成，并在目标不可写时回退到
-// MediaStore 系统下载目录。
+//! Android 系统文件选择器桥接。
+//!
+//! Kotlin 侧通过 Storage Access Framework 打开系统文档选择器，并把 content:// URI
+//! 及其显示名称、大小和 MIME 返回给 Rust；读取由官方 fs 插件的 ContentResolver
+//! 文件描述符通道完成，写入则由 Kotlin 原生输出流完成，并在目标不可写时回退到
+//! MediaStore 系统下载目录。
 
 use std::{
     fs,

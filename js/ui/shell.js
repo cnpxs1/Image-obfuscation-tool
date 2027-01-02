@@ -54,8 +54,8 @@
     }
 
     function syncNativeTitleBarTheme() {
-        const bridge = window.DesktopBridge;
-        if (!bridge || !bridge.isDesktop || typeof bridge.setWindowTheme !== 'function') return;
+        const bridge = window.WindowsBridge;
+        if (!bridge || !bridge.isWindows || typeof bridge.setWindowTheme !== 'function') return;
         /** @type {'light'|'dark'} */
         const theme = effectiveTheme() === 'dark' ? 'dark' : 'light';
         // 只有用户显式固定亮暗时才覆盖窗口主题；未保存主题时交还系统决定，
@@ -712,11 +712,11 @@
         let textEl = document.getElementById('storageUsage');
         let barEl = document.getElementById('storage-bar');
         if (!textEl) return;
-        if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
+        if (window.WindowsBridge && window.WindowsBridge.isWindows) {
             // 桌面端不使用浏览器缓存：只展示本次会话临时文件的实际占用。
             if (barEl) barEl.style.width = '0%';
-            window.DesktopBridge.getSessionUsage().then(function (usage) {
-                textEl.textContent = t('shell.desktopStorageUsed', {
+            window.WindowsBridge.getSessionUsage().then(function (usage) {
+                textEl.textContent = t('shell.nativeStorageUsed', {
                     size: formatFileSize(usage && usage.bytes ? usage.bytes : 0)
                 });
                 if (barEl) barEl.style.width = '0%';

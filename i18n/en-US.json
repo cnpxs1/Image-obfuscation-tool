@@ -59,7 +59,7 @@
         "encrypt": "Obfuscate",
         "restore": "Restore",
         "save": "Save",
-        "desktopStorageUsed": "Session temporary files {size}"
+        "nativeStorageUsed": "Session temporary files {size}"
     },
     "common": {
         "encrypt": "Obfuscate",
@@ -432,7 +432,7 @@
         "ccViewFull": "View the full CC BY-NC-SA 4.0 license",
         "loadFailed": "Failed to load license file"
     },
-    "desktop": {
+    "native": {
         "label": "Desktop Files",
         "pickImportTitle": "Choose images or archives",
         "importFilter": "Images and archives",

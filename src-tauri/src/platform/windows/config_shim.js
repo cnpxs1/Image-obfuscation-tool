@@ -1,5 +1,5 @@
-// 桌面端配置桥：把页面的 localStorage 访问重定向到 EXE 同级的 config.json。
-// 由 Rust 在页面脚本执行前注入，初始值来自 window.__DESKTOP_INITIAL_CONFIG__。
+// Windows 配置桥：把页面的 localStorage 访问重定向到 EXE 同级的 config.json。
+// 由 Rust 在页面脚本执行前注入，初始值来自 window.__WINDOWS_INITIAL_CONFIG__。
 (function () {
     'use strict';
 
@@ -8,7 +8,7 @@
     if (host !== 'iotweb.localhost' && host !== 'localhost') return;
 
     const RELOAD_CACHE_PREFIX = '__iot_config_reload__:';
-    let initial = window.__DESKTOP_INITIAL_CONFIG__ || {};
+    let initial = window.__WINDOWS_INITIAL_CONFIG__ || {};
     try {
         // 同一次浏览上下文刷新时 window.name 会保留最新值，避免继续使用启动时快照。
         if (window.name && window.name.indexOf(RELOAD_CACHE_PREFIX) === 0) {
@@ -17,9 +17,9 @@
         }
     } catch (_) { /* 回退到启动时注入的 config.json 内容 */ }
     try {
-        delete window.__DESKTOP_INITIAL_CONFIG__;
+        delete window.__WINDOWS_INITIAL_CONFIG__;
     } catch (_) {
-        window.__DESKTOP_INITIAL_CONFIG__ = null;
+        window.__WINDOWS_INITIAL_CONFIG__ = null;
     }
 
     let data = Object.create(null);
@@ -44,7 +44,7 @@
         const invoke = tauri && tauri.core && tauri.core.invoke;
         if (typeof invoke !== 'function') return null;
         try {
-            return Promise.resolve(invoke('desktop_save_config', { config: config }));
+            return Promise.resolve(invoke('windows_save_config', { config: config }));
         } catch (error) {
             return Promise.reject(error);
         }
@@ -206,7 +206,7 @@
         }
     }
 
-    window.__desktopConfigStorage = {
+    window.__windowsConfigStorage = {
         flush: flush
     };
 

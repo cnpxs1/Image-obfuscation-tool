@@ -249,14 +249,14 @@ async function saveImages(format) {
             nativePersistencePaused = true;
         }
         const zipToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('zip-download-toggle'));
-        if (window.DesktopBridge && window.DesktopBridge.isDesktop && !zipToggle?.checked) {
-            const ready = await window.DesktopBridge.beginImageSaveBatch(getTargetImageIds().length);
+        if (window.WindowsBridge && window.WindowsBridge.isWindows && !zipToggle?.checked) {
+            const ready = await window.WindowsBridge.beginImageSaveBatch(getTargetImageIds().length);
             if (!ready) return;
             nativeBatchStarted = true;
         }
         if (zipToggle?.checked) {
-            if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
-                await window.DesktopBridge.saveImagesAsZip(format);
+            if (window.WindowsBridge && window.WindowsBridge.isWindows) {
+                await window.WindowsBridge.saveImagesAsZip(format);
             } else {
                 await saveImagesAsZip(format);
             }
@@ -271,7 +271,7 @@ async function saveImages(format) {
         showTempStatus(t('toast.saveFailed'));
     } finally {
         if (nativeBatchStarted) {
-            await window.DesktopBridge.endImageSaveBatch();
+            await window.WindowsBridge.endImageSaveBatch();
         }
         if (nativePersistencePaused) storage.endNativeBatch();
     }

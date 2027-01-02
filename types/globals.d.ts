@@ -140,9 +140,9 @@ interface DesktopImportEntry {
     header: number[];
 }
 
-// js/desktop/bridge.js：仅在 Tauri 中注入 window.__TAURI__ 时启用原生文件流程。
-interface DesktopBridgeApi {
-    isDesktop: boolean;
+// js/platform/windows/bridge.js：仅在 Windows Tauri 构建注入 __TAURI__ 与平台标识时启用原生文件流程。
+interface WindowsBridgeApi {
+    isWindows: boolean;
     init(): Promise<void>;
     importPaths(paths: string[]): Promise<void>;
     pickAndImport(): Promise<void>;
@@ -164,7 +164,7 @@ interface DesktopBridgeApi {
     endImageSaveBatch(): Promise<void>;
 }
 
-// js/mobile/android-bridge.js：Android 构建使用系统 SAF 文件选择/保存接口。
+// js/platform/android/bridge.js：Android 构建使用系统 SAF 文件选择/保存接口。
 interface AndroidBridgeApi {
     isAndroid: boolean;
     init(): void;
@@ -238,11 +238,15 @@ interface Window {
             ) => Promise<{ unregister: () => Promise<void> }>;
         };
     };
-    /** 桌面端只读本机媒体服务基础地址；普通浏览器中不存在。 */
-    __DESKTOP_MEDIA_BASE__?: string;
-    /** Tauri 移动端启动时注入的平台标识；桌面端和普通浏览器中不存在。 */
-    __APP_PLATFORM__?: string;
-    DesktopBridge: DesktopBridgeApi;
+    /** Windows 端只读本机媒体服务基础地址；普通浏览器和其它平台中不存在。 */
+    __WINDOWS_MEDIA_BASE__?: string;
+    /** Windows 启动时注入的配置快照；config_shim.js 读取后删除。 */
+    __WINDOWS_INITIAL_CONFIG__?: Record<string, string>;
+    /** Tauri 启动时注入的平台标识；普通浏览器中不存在。 */
+    __APP_PLATFORM__?: 'windows' | 'android';
+    /** Windows 配置桥暴露的同步写入入口。 */
+    __windowsConfigStorage?: { flush: () => Promise<boolean> };
+    WindowsBridge: WindowsBridgeApi;
     AndroidBridge: AndroidBridgeApi;
     CustomSelect?: CustomSelectApi;
 
