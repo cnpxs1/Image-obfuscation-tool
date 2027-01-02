@@ -483,6 +483,10 @@
             "windowThemeFailed": "Failed to sync the window theme"
         }
     },
+    "android": {
+        "label": "System files",
+        "savedToDownloads": "The save location was not writable, so the file was saved to Downloads instead"
+    },
     "zip": {
         "fileNamePrefix": "obfuscated-images",
         "noImages": "No supported image formats found in the ZIP file",

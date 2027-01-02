@@ -496,8 +496,12 @@ async function saveSingleImage(imageId) {
     batchStatusEl.innerHTML = '<div class="loading"></div> ' + t('progress.savingSingle', { name: escapeHtml(imageData.name) });
 
     try {
-        await saveImageInFormat(imageData, format);
-        showTempStatus(t('toast.singleSaved', { name: imageData.name }));
+        const saved = await saveImageInFormat(imageData, format);
+        if (saved === false) {
+            batchStatusEl.innerHTML = '';
+        } else {
+            showTempStatus(t('toast.singleSaved', { name: imageData.name }));
+        }
     } catch (error) {
         logError(imageData.name, t('log.common.saveFailed', { msg: error.message || t('error.unknown') }));
         showTempStatus(t('toast.singleSaveFailed', { name: imageData.name }));

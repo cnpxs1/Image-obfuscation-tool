@@ -10,7 +10,11 @@
     const invoke = tauri && tauri.core && typeof tauri.core.invoke === 'function'
         ? tauri.core.invoke.bind(tauri.core)
         : null;
-    const isDesktop = !!invoke;
+    // Android 也注入 Tauri 全局对象，必须与 Windows 桌面桥接分开判断；
+    // 否则 Android WebView 会误走 7z / 窗口主题等桌面专属命令。
+    const isAndroid = window.__APP_PLATFORM__ === 'android' ||
+        (!!invoke && /Android/i.test(navigator.userAgent) && !/Windows NT/i.test(navigator.userAgent));
+    const isDesktop = !!invoke && !isAndroid;
     const mediaBase = typeof window.__DESKTOP_MEDIA_BASE__ === 'string'
         ? window.__DESKTOP_MEDIA_BASE__
         : '';

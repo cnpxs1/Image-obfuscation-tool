@@ -589,7 +589,7 @@
     }
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
     .image-item:not(.list-view):hover,
     .image-item:not(.list-view):focus-within {
         /* 高于下一行卡片内部复选框，低于主区固定工具栏 */
@@ -695,7 +695,7 @@ body.is-marquee-selecting .image-item:not(.list-view):focus-within .image-action
 }
 
 /* 触屏设备不依赖悬停 */
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
     .image-actions {
         display: flex;
     }

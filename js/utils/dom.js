@@ -370,6 +370,9 @@ function revokeBlobUrls(container) {
  * @returns {Promise<boolean>} 桌面端返回是否已保存；网页端始终返回 true
  */
 function downloadBlob(blob, fileName) {
+    if (window.AndroidBridge && window.AndroidBridge.isAndroid) {
+        return window.AndroidBridge.saveBlob(/** @type {Blob} */ (blob), fileName);
+    }
     if (window.DesktopBridge && window.DesktopBridge.isDesktop) {
         return window.DesktopBridge.saveBlob(/** @type {Blob} */ (blob), fileName);
     }
@@ -391,6 +394,15 @@ function downloadBlob(blob, fileName) {
  * @returns {Promise<boolean>}
  */
 async function confirmDangerousAction(message) {
+    const androidBridge = window.AndroidBridge;
+    if (androidBridge && androidBridge.isAndroid && typeof androidBridge.confirmAction === 'function') {
+        try {
+            return await androidBridge.confirmAction(message);
+        } catch (error) {
+            console.error('原生确认对话框不可用', error);
+            return false;
+        }
+    }
     const bridge = window.DesktopBridge;
     if (bridge && bridge.isDesktop && typeof bridge.confirmAction === 'function') {
         try {
