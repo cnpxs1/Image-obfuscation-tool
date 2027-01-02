@@ -673,6 +673,8 @@ function scheduleViewerListSync() {
                 movable: true,
                 zoomable: true,
                 rotatable: true,
+                rotateOnGesture: false,
+                rotateOnTouch: false,
                 scalable: true,
                 transition: false,   // 关闭动画
                 fullscreen: true,
