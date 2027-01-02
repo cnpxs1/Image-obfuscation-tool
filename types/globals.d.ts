@@ -176,8 +176,8 @@ interface AndroidBridgeApi {
     openExternal(url: string): Promise<void>;
 }
 
-// js/mobile/android-select.js：Android WebView 不支持 base-select 时的自绘下拉菜单。
-interface AndroidSelectApi {
+// js/ui/custom-select.js：所有端统一使用的自绘下拉菜单。
+interface CustomSelectApi {
     isOpen(): boolean;
     close(): boolean;
 }
@@ -243,7 +243,7 @@ interface Window {
     __APP_PLATFORM__?: string;
     DesktopBridge: DesktopBridgeApi;
     AndroidBridge: AndroidBridgeApi;
-    AndroidSelect?: AndroidSelectApi;
+    CustomSelect?: CustomSelectApi;
 
     // 由 js/ui/*.js 挂到 window 上的 UI 入口
     LogWindow: any;

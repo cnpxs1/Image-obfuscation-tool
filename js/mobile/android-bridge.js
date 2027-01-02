@@ -210,7 +210,7 @@
 
     /** 返回键优先关闭应用内最上层界面，根页面再退到后台。 */
     function handleBackButton() {
-        if (window.AndroidSelect && window.AndroidSelect.close()) return;
+        if (window.CustomSelect && window.CustomSelect.close()) return;
         if (typeof activeBasicViewerClose === 'function') {
             activeBasicViewerClose();
             return;

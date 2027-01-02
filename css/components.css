@@ -1527,19 +1527,18 @@ html[data-native-desktop="true"] {
     --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 }
 
-/* ==================== Android 自绘下拉菜单 ==================== */
-/* WebView 110 不支持 appearance: base-select，原生 select 会退回系统弹层；
-   Android 桥接脚本拦截 select 后统一使用页面内菜单，保持与语言菜单一致的观感。 */
-.android-select-menu {
+/* ==================== 通用自绘下拉菜单 ==================== */
+/* 所有平台统一用页面内菜单替换原生 select 弹层；比语言按钮的悬浮菜单更紧凑。 */
+.custom-select-menu {
     position: fixed;
     z-index: 790;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    max-width: min(280px, calc(100vw - 16px));
-    padding: var(--sp-1);
+    gap: 1px;
+    max-width: calc(100vw - 16px);
+    padding: 3px;
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-radius: var(--r-sm);
     background: var(--surface);
     box-shadow: var(--shadow-2);
     overflow-x: hidden;
@@ -1549,50 +1548,62 @@ html[data-native-desktop="true"] {
     user-select: none;
 }
 
-.android-select-option {
+.custom-select-option {
+    position: relative;
     display: flex;
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-2);
+    gap: 6px;
     width: 100%;
-    min-height: 40px;
-    padding: 6px 10px;
+    min-height: 32px;
+    padding: 3px 8px;
     border: 0;
-    border-radius: var(--r-sm);
+    border-radius: 4px;
     background: transparent;
     color: var(--text);
     font-family: inherit;
-    font-size: var(--fs-13);
-    line-height: 1.35;
+    font-size: var(--fs-12);
+    line-height: 1.25;
     text-align: left;
-    white-space: normal;
+    white-space: nowrap;
     cursor: pointer;
 }
 
-.android-select-option::after {
+.custom-select-option + .custom-select-option::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
+}
+
+.custom-select-option::after {
     content: "";
     flex: 0 0 auto;
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: transparent;
 }
 
-.android-select-option.is-active {
+.custom-select-option.is-active {
     background: var(--surface-2);
 }
 
-.android-select-option[aria-selected="true"] {
+.custom-select-option[aria-selected="true"] {
     background: var(--accent-soft);
     color: var(--accent);
 }
 
-.android-select-option[aria-selected="true"]::after {
+.custom-select-option[aria-selected="true"]::after {
     background: var(--accent);
 }
 
-.android-select-option:disabled {
+.custom-select-option:disabled {
     opacity: 0.45;
     cursor: default;
 }

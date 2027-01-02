@@ -409,10 +409,6 @@
         transform: translateY(-6px);
     }
 
-    .i18n-lang-select {
-        flex-basis: 100%;
-    }
-
     .color-picker-container {
         gap: var(--sp-3);
     }
@@ -430,21 +426,6 @@
         width: 100%;
     }
 
-    /* 原生 select 弹层宽度不受页面控制；支持 base-select 时将弹层对齐到选框宽度 */
-    @supports (appearance: base-select) {
-        #save-format-select {
-            appearance: base-select;
-            align-items: center;
-        }
-
-        #save-format-select::picker(select) {
-            appearance: base-select;
-            width: anchor-size(width);
-            /* UA 默认把弹层放到上方，这里强制在选框下方展开 */
-            position-area: block-end span-inline-end !important;
-            margin-top: 4px;
-        }
-    }
 }
 
 /* ==================== 窄屏微调 ==================== */

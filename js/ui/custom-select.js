@@ -1,31 +1,25 @@
-// 图片混淆工具 — Android 自绘下拉菜单
+// 图片混淆工具 — 通用自绘下拉菜单
 // =============================================
-// Android WebView 110 不支持 appearance: base-select，原生 select 会弹出
-// 系统列表。这里统一拦截 select，改用页面内锚定菜单，保留原有 select 元素
-// 和 change 事件，网页端与 Windows 桌面端完全不受影响。
+// 所有平台统一拦截原生 select，改用页面内紧凑菜单；保留原 select 节点和
+// change 事件，避免各浏览器/WebView 的原生弹层外观不一致。
 
 (function () {
     'use strict';
 
     /**
-     * @typedef {Object} AndroidSelectState
+     * @typedef {Object} CustomSelectState
      * @property {HTMLSelectElement} select
      * @property {HTMLElement} menu
      * @property {HTMLButtonElement[]} buttons
      * @property {number} activeIndex
      */
 
-    /** @type {AndroidSelectState | null} */
+    /** @type {CustomSelectState | null} */
     let state = null;
-
-    const isAndroid = !!(window.AndroidBridge && window.AndroidBridge.isAndroid);
-    if (!isAndroid) {
-        window.AndroidSelect = {
-            isOpen: function () { return false; },
-            close: function () { return false; },
-        };
-        return;
-    }
+    let menuSerial = 0;
+    /** @type {HTMLSelectElement | null} */
+    let suppressedClickSelect = null;
+    let suppressedClickUntil = 0;
 
     /**
      * @param {EventTarget | null} target
@@ -46,6 +40,7 @@
         const current = state;
         state = null;
         current.select.setAttribute('aria-expanded', 'false');
+        current.select.removeAttribute('aria-activedescendant');
         current.menu.remove();
         return true;
     }
@@ -71,7 +66,10 @@
             button.classList.toggle('is-active', buttonIndex === index);
         });
         const active = state.buttons[index];
-        if (active) active.scrollIntoView({ block: 'nearest' });
+        if (active) {
+            state.select.setAttribute('aria-activedescendant', active.id);
+            active.scrollIntoView({ block: 'nearest' });
+        }
     }
 
     /** @param {number} index */
@@ -81,6 +79,9 @@
         const option = current.select.options[index];
         if (!option || option.disabled) return;
         closeMenu();
+        try {
+            current.select.focus({ preventScroll: true });
+        } catch (_) { /* 某些环境不支持 focus 选项 */ }
         if (current.select.value !== option.value) {
             current.select.value = option.value;
             current.select.dispatchEvent(new Event('input', { bubbles: true }));
@@ -93,18 +94,22 @@
         closeMenu();
 
         const menu = document.createElement('div');
-        menu.className = 'android-select-menu';
+        menu.id = `custom-select-menu-${++menuSerial}`;
+        menu.className = 'custom-select-menu';
         menu.setAttribute('role', 'listbox');
-        menu.setAttribute('aria-label', select.getAttribute('aria-label') || select.title || '');
+        const label = select.getAttribute('aria-label') || select.title || '';
+        if (label) menu.setAttribute('aria-label', label);
 
         /** @type {HTMLButtonElement[]} */
         const buttons = [];
         Array.from(select.options).forEach(function (option, index) {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'android-select-option';
+            button.id = `${menu.id}-option-${index}`;
+            button.className = 'custom-select-option';
             button.setAttribute('role', 'option');
             button.setAttribute('aria-selected', option.selected ? 'true' : 'false');
+            button.tabIndex = -1;
             button.disabled = option.disabled;
             button.textContent = (option.textContent || option.value || '').trim();
             button.addEventListener('click', function (event) {
@@ -118,17 +123,20 @@
 
         const rect = select.getBoundingClientRect();
         const margin = 8;
-        const gap = 4;
+        const gap = 2;
         const viewportWidth = window.innerWidth;
         const viewportHeight = window.innerHeight;
         const belowSpace = viewportHeight - rect.bottom - margin - gap;
         const aboveSpace = rect.top - margin - gap;
-        const placeBelow = belowSpace >= 160 || belowSpace >= aboveSpace;
-        const width = Math.min(Math.max(rect.width, 160), 280, viewportWidth - margin * 2);
-        const availableHeight = Math.max(96, placeBelow ? belowSpace : aboveSpace);
+        const placeBelow = belowSpace >= 120 || belowSpace >= aboveSpace;
+        const viewportLimit = viewportWidth - margin * 2;
+        const width = rect.width > 0
+            ? Math.min(rect.width, viewportLimit)
+            : Math.min(108, viewportLimit);
+        const availableHeight = Math.max(80, placeBelow ? belowSpace : aboveSpace);
 
-        menu.style.width = `${Math.round(width)}px`;
-        menu.style.maxHeight = `${Math.round(Math.min(320, availableHeight))}px`;
+        menu.style.width = `${width}px`;
+        menu.style.maxHeight = `${Math.round(Math.min(216, availableHeight))}px`;
         menu.style.visibility = 'hidden';
         document.body.appendChild(menu);
 
@@ -139,8 +147,8 @@
             Math.max(margin, rect.left),
             Math.max(margin, viewportWidth - margin - width)
         );
-        menu.style.left = `${Math.round(left)}px`;
-        menu.style.top = `${Math.round(top)}px`;
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
         menu.style.visibility = '';
 
         let selectedIndex = select.selectedIndex;
@@ -148,7 +156,14 @@
             selectedIndex = buttons.findIndex(function (button) { return !button.disabled; });
         }
         state = { select: select, menu: menu, buttons: buttons, activeIndex: selectedIndex };
+        select.setAttribute('aria-haspopup', 'listbox');
+        select.setAttribute('aria-controls', menu.id);
         select.setAttribute('aria-expanded', 'true');
+        if (document.activeElement !== select) {
+            try {
+                select.focus({ preventScroll: true });
+            } catch (_) { /* 某些环境不支持 focus 选项 */ }
+        }
         if (selectedIndex >= 0) setActive(selectedIndex);
     }
 
@@ -159,7 +174,14 @@
             if (event.button !== 0) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            if (!state || state.select !== select) openMenu(select);
+            if (state && state.select === select) {
+                closeMenu();
+                suppressedClickSelect = select;
+                suppressedClickUntil = performance.now() + 500;
+                return;
+            }
+            suppressedClickSelect = null;
+            openMenu(select);
             return;
         }
         if (state && !(event.target instanceof Node && state.menu.contains(event.target))) {
@@ -168,9 +190,9 @@
     }
 
     document.addEventListener('pointerdown', handlePress, true);
-    // 某些 WebView 会在 mousedown 阶段触发原生 select 弹层，再保险阻止一次。
+    // 某些浏览器/WebView 会在 mousedown 阶段触发原生 select 弹层，再保险阻止一次。
     document.addEventListener('mousedown', function (event) {
-        if (!getSelect(event.target)) return;
+        if (event.button !== 0 || !getSelect(event.target)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
     }, true);
@@ -180,6 +202,11 @@
         if (!select) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (suppressedClickSelect === select && performance.now() <= suppressedClickUntil) {
+            suppressedClickSelect = null;
+            return;
+        }
+        suppressedClickSelect = null;
         if (!state || state.select !== select) openMenu(select);
     }, true);
 
@@ -247,8 +274,12 @@
         closeMenu();
     }, true);
     window.addEventListener('resize', function () { closeMenu(); });
+    window.addEventListener('blur', function () { closeMenu(); });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) closeMenu();
+    });
 
-    window.AndroidSelect = {
+    window.CustomSelect = {
         isOpen: function () { return !!state; },
         close: closeMenu,
     };
