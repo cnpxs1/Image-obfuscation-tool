@@ -242,7 +242,7 @@ python server.py
 
 ```plaintext
 Image-obfuscation-tool/
-├── .github/workflows/ci.yml       # GitHub Actions：构建并部署 GitHub Pages
+├── .github/workflows/              # GitHub Actions：Pages、Windows 便携包、Android release 与平台检查
 ├── package.json                   # 依赖与构建脚本
 ├── pnpm-lock.yaml                 # 依赖锁定文件
 ├── pnpm-workspace.yaml            # pnpm 工作区与构建脚本许可配置
@@ -354,12 +354,14 @@ pnpm build --langs=zh-CN,en-US
 
 ### CI 与部署
 
-- 推送到 `main` 或手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
-- `.github/workflows/windows-desktop.yml` 在手动触发或推送 `v*` 标签时，在 `windows-latest` 上执行类型检查、Rust 测试和便携式压缩包构建，并上传 ZIP artifact。
-- `.github/workflows/platform-check.yml` 在推送到 `main` / `dev`、Pull Request 和手动触发时运行 Windows Rust 测试与 Android 目标编译检查。
+- 推送到 `main` 或从 `main` 手动触发 `workflow_dispatch` 时，GitHub Actions 执行依赖安装、类型检查和 `pnpm build:static`，上传 `static-web` artifact，并通过 `actions/upload-pages-artifact` 与 `actions/deploy-pages` 直接部署 `dist/static`。
+- `.github/workflows/windows-portable.yml` 在推送到 `main` 或从 `main` 手动触发时，在 `windows-latest` 上执行类型检查、Rust 测试和便携式压缩包构建，并上传 `windows-portable` ZIP artifact。
+- `.github/workflows/android-release.yml` 在推送到 `main` 或从 `main` 手动触发时，使用 `aarch64` 与 `x86_64` 目标构建 Android release APK，使用 `apksigner` 签名并验证 v2/v3 签名，上传 `android-release` artifact 及 `SHA256SUMS.txt`。
+- Android release 签名依赖仓库 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。缺少任一 Secret 时工作流会直接失败，密钥文件不会写入仓库。
+- 构建/打包工作流（Pages、Windows 便携包、Android release）仅在 `main` 分支执行，手动触发也必须选择 `main`。`.github/workflows/platform-check.yml` 是独立的质量检查工作流，仍在推送到 `main` / `dev`、Pull Request 和手动触发时运行 Windows Rust 测试与 Android 目标编译检查。
 - 仓库的 Pages 来源必须设为 **GitHub Actions**（`Settings → Pages → Build and deployment → Source`），发布内容来自 Actions 上传的 Pages artifact，不写入仓库。
-- CI 不生成单文件 HTML、站点 ZIP/7z 或安装包；这些产物需要在本地或发布工作流中生成。
-- `.github/workflows/ci.yml` 使用 Node.js 26；本地使用其他受支持版本即可。
+- Web 的 CI 不生成单文件 HTML 或站点 ZIP/7z；Windows 便携包和 Android release APK 分别由上述构建工作流生成并上传 artifact，不创建 GitHub Release。
+- 构建工作流使用 Node.js 26；本地使用其他受支持版本即可。
 
 ## 注意事项
 

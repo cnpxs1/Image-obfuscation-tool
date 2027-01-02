@@ -1,16 +1,17 @@
-name: Build Windows Desktop
+name: Build Windows Portable
 
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-windows-desktop:
+  build-windows-portable:
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: windows-latest
     steps:
       - name: Checkout

@@ -85,6 +85,6 @@ Android 目标检查需要本机已配置 Android SDK/NDK 与对应 Rust 目标�
 cargo check --locked --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --lib
 ```
 
-以上检查只验证 Rust 编译与测试，不生成 APK；需要安装包时再使用 Tauri Android 构建流程。
+以上检查只验证 Rust 编译与测试，不生成 APK。完整的 Android release APK 由 `.github/workflows/android-release.yml` 在 `main` 推送或从 `main` 手动触发时使用 `pnpm tauri android build --apk --ci --target aarch64 x86_64` 构建、签名并上传 artifact；需要在仓库配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个 GitHub Secrets。
 
-`.github/workflows/platform-check.yml` 会在 `main` / `dev` 推送、Pull Request 和手动触发时执行 Windows Rust 测试与 Android 目标检查；修改平台边界后应同步检查该工作流。
+`.github/workflows/platform-check.yml` 作为质量检查工作流，仍会在 `main` / `dev` 推送、Pull Request 和手动触发时执行 Windows Rust 测试与 Android 目标检查；修改平台边界后应同步检查该工作流。
