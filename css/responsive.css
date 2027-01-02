@@ -355,13 +355,26 @@
         padding: var(--sp-1);
     }
 
+    .log-panel-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-2);
+        flex: 0 0 auto;
+        min-height: 32px;
+        padding: 0 var(--sp-2);
+        border-top: 1px solid var(--border);
+    }
+
     .log-mobile-tools {
         display: flex;
         align-items: center;
+        justify-content: flex-end;
         gap: var(--sp-2);
         flex: 0 0 auto;
-        padding: var(--sp-1) var(--sp-1);
-        border-top: 1px solid var(--border);
+        margin-left: auto;
+        padding: 0;
+        border-top: 0;
     }
 
     .log-mobile-tools .log-stat-btn {
@@ -386,12 +399,22 @@
     }
 
     .log-panel-footer {
-        min-height: 26px;
-        padding-bottom: 0;
+        flex: 1 1 auto;
+        justify-content: flex-start;
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+        border-top: 0;
+    }
+
+    .log-panel-footer #logStatusText {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .log-jump-latest {
-        bottom: 74px;
+        bottom: 46px;
     }
 
     .log-fab {

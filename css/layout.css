@@ -1094,6 +1094,7 @@
 
 #color-picker-mount .pcr-app {
     position: relative !important;
+    z-index: 0;
     display: flex;
     width: 100% !important;
     height: 200px;
@@ -1243,7 +1244,7 @@
 
 .log-panel.is-minimized .log-toolbar,
 .log-panel.is-minimized .log-panel-list,
-.log-panel.is-minimized .log-panel-footer,
+.log-panel.is-minimized .log-panel-bottom,
 .log-panel.is-minimized .log-jump-latest {
     display: none;
 }

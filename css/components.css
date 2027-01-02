@@ -1279,6 +1279,10 @@ body.is-marquee-selecting {
     text-align: center;
 }
 
+.log-panel-bottom {
+    flex: 0 0 auto;
+}
+
 .log-mobile-tools {
     display: none;
 }
